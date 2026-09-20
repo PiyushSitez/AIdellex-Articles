@@ -1,0 +1,380 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Audiowide&family=Bebas+Neue&family=Cinzel:wght@600&family=Exo+2:wght@400;600;800&family=Orbitron:wght@400;600;800&family=Rajdhani:wght@500;700&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Space Grotesk", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  
+  --color-cyber-blue: #06b6d4;
+  --color-cyber-purple: #a855f7;
+}
+
+/* Custom scrollbar and cyber elements */
+html {
+  scroll-behavior: smooth;
+  background-color: #020203;
+}
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #030303;
+}
+::-webkit-scrollbar-thumb {
+  background: #1f1f2e;
+  border-radius: 8px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #3b3b4f;
+}
+
+@keyframes hover-glow {
+  0%, 100% {
+    box-shadow: 0 0 5px rgba(6, 182, 212, 0.2), 0 0 10px rgba(168, 85, 247, 0.1);
+  }
+  50% {
+    box-shadow: 0 0 15px rgba(6, 182, 212, 0.4), 0 0 25px rgba(168, 85, 247, 0.3);
+  }
+}
+
+.cyber-glow {
+  animation: hover-glow 3s infinite ease-in-out;
+}
+
+.text-gradient {
+  background: linear-gradient(135deg, #ffffff 30%, #a855f7 70%, #06b6d4 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.text-gradient-cyan {
+  background: linear-gradient(135deg, #00f2fe 0%, #4facfe 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.text-gradient-purple {
+  background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* Custom futuristic scrollbar for dropdown containers */
+.cyber-dropdown-scrollbar::-webkit-scrollbar {
+  width: 4px;
+}
+.cyber-dropdown-scrollbar::-webkit-scrollbar-track {
+  background: rgba(3, 3, 5, 0.6);
+  border-radius: 9999px;
+}
+.cyber-dropdown-scrollbar::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, var(--color-cyber-purple) 0%, var(--color-cyber-blue) 100%);
+  border-radius: 9999px;
+}
+.cyber-dropdown-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, #d8b4fe 0%, #22d3ee 100%);
+}
+
+/* ==========================================================================
+   GLOBAL ARTICLE TYPOGRAPHY & LAYOUT SYSTEM (PROSE)
+   Fixes vertical spacing, random gaps, list alignment & heading padding
+   ========================================================================== */
+
+/* Wrapper and general properties */
+.prose {
+  font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  color: #d4d4d8; /* text-zinc-300 */
+}
+
+/* Base sequential element spacing (eliminates space-y-6 brute force) */
+.prose > * {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+/* Paragraph spacing */
+.prose p {
+  font-size: 0.95rem;
+  line-height: 1.625;
+  color: #d4d4d8; /* text-zinc-300 */
+  margin-top: 0px;
+  margin-bottom: 0.75rem !important; /* Proper compact paragraph gap */
+}
+
+/* Headings: Stay close to related text with reduced bottom margins */
+.prose h1, .prose h2, .prose h3, .prose h4 {
+  font-family: var(--font-display, "Space Grotesk"), sans-serif;
+  color: #ffffff;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+}
+
+.prose h1 {
+  font-size: 1.75rem;
+  margin-top: 1.75rem !important;
+  margin-bottom: 0.5rem !important;
+}
+
+.prose h2 {
+  font-size: 1.35rem;
+  margin-top: 1.5rem !important;
+  margin-bottom: 0.5rem !important;
+  padding-bottom: 0.25rem;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.prose h3 {
+  font-size: 1.15rem;
+  margin-top: 1.25rem !important;
+  margin-bottom: 0.4rem !important;
+}
+
+/* Tighten sibling heading elements */
+.prose h1 + h2, 
+.prose h2 + h3, 
+.prose h1 + h3,
+.prose h2 + p,
+.prose h3 + p {
+  margin-top: 0.5rem !important;
+}
+
+/* Lists formatting & compact styling */
+.prose ul {
+  list-style-type: disc !important;
+  margin-top: 0.35rem !important;
+  margin-bottom: 0.75rem !important;
+  padding-left: 1.4rem !important;
+}
+
+.prose ol {
+  list-style-type: decimal !important;
+  margin-top: 0.35rem !important;
+  margin-bottom: 0.75rem !important;
+  padding-left: 1.4rem !important;
+}
+
+.prose li {
+  font-size: 0.925rem;
+  line-height: 1.5;
+  color: #d4d4d8;
+  margin-top: 0.25rem !important;
+  margin-bottom: 0.25rem !important;
+}
+
+/* Handle secondary paragraph elements within lists */
+.prose li p {
+  margin: 0 !important;
+  display: inline !important;
+}
+
+/* Blockquotes with cyan accent highlight */
+.prose blockquote {
+  margin-top: 1.25rem !important;
+  margin-bottom: 1.25rem !important;
+  padding: 0.75rem 1.15rem !important;
+  border-left: 3px solid #06b6d4 !important; /* cyber-blue */
+  background: rgba(6, 182, 212, 0.03) !important;
+  border-radius: 0 0.5rem 0.5rem 0;
+  font-style: italic;
+  color: #e4e4e7; /* text-zinc-200 */
+}
+
+.prose blockquote p {
+  margin: 0 !important;
+}
+
+/* Controlled inline code & blocks styling */
+.prose code {
+  font-family: var(--font-mono), monospace;
+  font-size: 0.825rem;
+  background-color: rgba(255, 255, 255, 0.07);
+  padding: 0.15rem 0.3rem;
+  border-radius: 0.25rem;
+  color: #f43f5e; /* Rose */
+}
+
+.prose pre {
+  background-color: #070709 !important;
+  border: 1px solid rgba(255, 255, 255, 0.04) !important;
+  padding: 0.85rem !important;
+  border-radius: 0.5rem !important;
+  overflow-x: auto;
+  margin-top: 1.15rem !important;
+  margin-bottom: 1.15rem !important;
+}
+
+.prose pre code {
+  background-color: transparent !important;
+  padding: 0 !important;
+  color: #e4e4e7 !important;
+  font-size: 0.825rem !important;
+}
+
+/* Images Layout: fully responsive and correctly spaced */
+.prose img {
+  max-width: 100% !important;
+  height: auto !important;
+  border-radius: 0.65rem !important;
+  margin: 1rem auto !important;
+  display: block !important;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+/* Prevent accidental nested <br> elements from causing colossal gaps */
+.prose br {
+  content: "";
+  display: block;
+  margin-top: 0.25rem;
+  margin-bottom: 0.25rem;
+}
+
+/* Font scale overrides for larger desktop sizes */
+@media (min-width: 768px) {
+  .prose p {
+    font-size: 1rem;
+    line-height: 1.65;
+  }
+  .prose h1 { font-size: 2rem !important; }
+  .prose h2 { font-size: 1.5rem !important; }
+  .prose h3 { font-size: 1.25rem !important; }
+}
+
+/* ==========================================================================
+   HIGH-FIDELITY BLOG LAYOUTS, TABLES & SPECIFICATION COMPONENT SYSTEM
+   Supports specification sheets, product comparisons, custom alignments, and responsive grids.
+   ========================================================================== */
+
+/* Modern Tables block */
+.prose table {
+  width: 100% !important;
+  border-collapse: separate !important;
+  border-spacing: 0 !important;
+  margin-top: 1.5rem !important;
+  margin-bottom: 1.5rem !important;
+  font-size: 0.85rem !important;
+  line-height: 1.5 !important;
+  color: #e4e4e7 !important; /* text-zinc-200 */
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 0.75rem !important;
+  overflow: hidden !important;
+  background-color: #070709 !important; /* Rich deep black/zinc fill */
+}
+
+/* Table header block styling */
+.prose thead {
+  background-color: rgba(255, 255, 255, 0.03) !important;
+}
+
+.prose th {
+  font-weight: 700 !important;
+  color: #ffffff !important;
+  text-transform: uppercase !important;
+  font-size: 0.75rem !important;
+  letter-spacing: 0.05em !important;
+  font-family: var(--font-display, "Space Grotesk"), sans-serif !important;
+  padding: 0.85rem 1rem !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.06) !important;
+  text-align: left;
+}
+
+.prose td {
+  padding: 0.85rem 1rem !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05) !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.05) !important;
+  text-align: left;
+  white-space: normal !important;
+  word-break: break-word !important;
+  vertical-align: middle !important;
+  min-width: 130px !important; /* Avoid vertical alignment/pinched contents */
+}
+
+/* Clear outer right/bottom table borders */
+.prose th:last-child,
+.prose td:last-child {
+  border-right: none !important;
+}
+
+.prose tr:last-child td {
+  border-bottom: none !important;
+}
+
+/* Intelligent alternating rows */
+.prose tbody tr:nth-child(even) {
+  background-color: rgba(255, 255, 255, 0.01) !important;
+}
+
+.prose tbody tr:hover {
+  background-color: rgba(255, 255, 255, 0.02) !important;
+}
+
+/* Bold/High-fidelity comparisons specifically */
+.prose th.highlight-col,
+.prose td.highlight-col {
+  background-color: rgba(6, 182, 212, 0.03) !important;
+  color: #22d3ee !important; /* cyan-400 */
+}
+
+/* Responsive elements wrapper manually declared */
+.table-responsive {
+  width: 100% !important;
+  max-width: 100% !important;
+  overflow-x: auto !important;
+  -webkit-overflow-scrolling: touch !important;
+  margin: 1.5rem 0 !important;
+}
+
+/* Custom styled layout boxes (spec-box & info grids) */
+.prose .spec-box,
+.prose .comparison-card,
+.prose .custom-spec-sheet {
+  background-color: #0c0c0e !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 1rem !important;
+  padding: 1.25rem 1.5rem !important;
+  margin: 1.5rem 0 !important;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5) !important;
+}
+
+.prose .spec-box-header {
+  font-family: var(--font-display, "Space Grotesk"), sans-serif !important;
+  color: #22d3ee !important;
+  font-size: 0.95rem !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.02em !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important;
+  padding-bottom: 0.5rem !important;
+  margin-bottom: 0.75rem !important;
+}
+
+/* Double Grid Specifications responsive system */
+.prose .comparison-grid {
+  display: grid !important;
+  grid-template-columns: 1fr !important;
+  gap: 1rem !important;
+  margin: 1.5rem 0 !important;
+}
+
+@media (min-width: 640px) {
+  .prose .comparison-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+.prose .comparison-grid-3 {
+  display: grid !important;
+  grid-template-columns: 1fr !important;
+  gap: 1rem !important;
+  margin: 1.5rem 0 !important;
+}
+
+@media (min-width: 768px) {
+  .prose .comparison-grid-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+}
+
+
