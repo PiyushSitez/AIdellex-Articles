@@ -1,9 +1,11 @@
 import React from 'react';
-import { Cpu, Coins, Newspaper, TrendingUp, ArrowRight, GraduationCap, Search, Rocket, BookOpen, Globe, Brain } from 'lucide-react';
+import { Cpu, Coins, Newspaper, TrendingUp, ArrowRight, ArrowDown, GraduationCap, Search, Rocket, BookOpen, Globe, Brain } from 'lucide-react';
 import { EditableNode } from './EditableNode';
+import { SpaceBackground } from './SpaceBackground';
 
 interface HeroProps {
-  onExploreAI: () => void;
+  onExploreAI?: () => void;
+  onExploreArticles?: () => void;
   onExploreTrending: () => void;
   onNavigate?: (href: string) => void;
   customizations?: any;
@@ -14,6 +16,7 @@ interface HeroProps {
 
 export function Hero({ 
   onExploreAI, 
+  onExploreArticles,
   onExploreTrending,
   onNavigate,
   customizations,
@@ -144,6 +147,9 @@ export function Hero({
           </div>
         )}
 
+        {/* Premium Deep Space Starlight animated background */}
+        <SpaceBackground />
+
         <div className="absolute top-1/4 left-1/4 h-[250px] w-[250px] -translate-x-1/2 rounded-full bg-purple-600/5 blur-[80px]" />
         <div className="absolute bottom-1/4 right-1/4 h-[250px] w-[250px] translate-x-1/2 rounded-full bg-cyan-500/5 blur-[80px]" />
         
@@ -168,7 +174,7 @@ export function Hero({
       )}
 
       {/* 1. TOP OF HERO: HORIZONTAL TRENDING BAR */}
-      <div className="w-full border-y border-white/5 bg-black/40 py-2.5 relative mb-8 md:mb-12 overflow-hidden">
+      <div className="w-full border-y border-white/5 bg-black/40 py-2.5 relative mb-5 md:mb-8 overflow-hidden">
         <div className="absolute top-0 bottom-0 left-0 w-16 bg-gradient-to-r from-[#050505] to-transparent z-10 pointer-events-none" />
         <div className="absolute top-0 bottom-0 right-0 w-16 bg-gradient-to-l from-[#050505] to-transparent z-10 pointer-events-none" />
         
@@ -202,33 +208,18 @@ export function Hero({
       </div>
 
       {/* 2. MAIN LAYOUT */}
-      <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-12">
-        <div className="w-full text-left space-y-6 md:space-y-8 max-w-3xl">
-          <div className="space-y-4">
-            {/* Small LIVE indicator badge */}
-            <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/20 bg-emerald-950/10 px-3.5 py-1 uppercase text-emerald-400">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-ping" />
-              <EditableNode
-                id="hero_tagline"
-                defaultText="INTELLIGENCE RADAR LIVE"
-                asComponent="span"
-                isEditMode={isEditMode}
-                activeElementId={activeElementId}
-                onSelectElement={onSelectElement}
-                customizations={customizations}
-                defaultClass="text-[10px] font-bold tracking-widest"
-              />
-            </div>
-
+      <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-10">
+        <div className="w-full text-left space-y-5 md:space-y-6 max-w-3xl">
+          <div className="space-y-3.5">
             {/* Compact Futuristic Heading */}
-            {renderEditableNode('hero_heading', 'Discover The Future of AI, Tech & Money', 'mt-3 font-display font-black tracking-tighter text-3xl sm:text-4xl md:text-5xl lg:text-6xl text-white leading-[1.1]', 'h1')}
+            {renderEditableNode('hero_heading', 'Discover The Future of AI, Tech & Money', 'font-display font-black tracking-tighter text-3xl sm:text-4xl md:text-5xl lg:text-6xl text-white leading-[1.1]', 'h1')}
 
             {/* Short clean maximum 2-line Description */}
-            {renderEditableNode('hero_desc', 'Real-time premium digital pipelines tracking deep network reasoning frameworks, physical quantum computing layouts, and automated liquidity nodes.', 'mt-4 font-sans text-sm md:text-base text-zinc-400 leading-relaxed max-w-xl', 'p')}
+            {renderEditableNode('hero_desc', 'Real-time premium digital pipelines tracking deep network reasoning frameworks, physical quantum computing layouts, and automated liquidity nodes.', 'mt-3 font-sans text-sm md:text-base text-zinc-400 leading-relaxed max-w-xl', 'p')}
           </div>
 
-          {/* Buttons */}
-          <div className="flex flex-wrap items-center gap-4 pt-2">
+          {/* Buttons - strictly single row on mobile and desktop */}
+          <div className="flex flex-row items-center gap-2.5 sm:gap-4 pt-2 w-full max-w-md sm:max-w-none">
             <div 
               onClick={(e) => {
                 if (isEditMode && onSelectElement) {
@@ -236,27 +227,38 @@ export function Hero({
                   onSelectElement('hero_btn_left');
                 }
               }}
-              className="relative"
+              className="relative flex-1 sm:flex-initial"
             >
               <button
                 onClick={(e) => {
                   if (!isEditMode) {
-                    onExploreAI();
+                    if (onExploreArticles) {
+                      onExploreArticles();
+                    } else {
+                      const el = document.getElementById('top-categories') || document.getElementById('categories-section');
+                      if (el) {
+                        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      } else if (onNavigate) {
+                        onNavigate('/?scroll=categories');
+                      } else if (onExploreAI) {
+                        onExploreAI();
+                      }
+                    }
                   }
                 }}
-                className="group flex items-center gap-2 rounded-xl bg-gradient-to-r from-purple-600 to-cyan-500 px-6 py-3.5 text-zinc-350 shadow-lg transition-all duration-300 hover:scale-[1.02] hover:shadow-[0_0_20px_rgba(168,85,247,0.3)] cursor-pointer select-none"
+                className="group w-full sm:w-auto flex items-center justify-center gap-1.5 sm:gap-2 rounded-xl bg-gradient-to-r from-purple-600 to-cyan-500 px-3.5 sm:px-6 py-3 sm:py-3.5 text-zinc-350 shadow-lg transition-all duration-300 hover:scale-[1.02] hover:shadow-[0_0_20px_rgba(168,85,247,0.3)] cursor-pointer select-none"
               >
                 <EditableNode
                   id="hero_btn_left"
-                  defaultText="Explore AI"
+                  defaultText="Explore Articles"
                   asComponent="span"
                   isEditMode={isEditMode}
                   activeElementId={activeElementId}
                   onSelectElement={onSelectElement}
                   customizations={customizations}
-                  defaultClass="text-xs font-bold uppercase tracking-widest text-white block"
+                  defaultClass="text-[11px] sm:text-xs font-bold uppercase tracking-wider sm:tracking-widest text-white block whitespace-nowrap"
                 />
-                <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+                <ArrowDown className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-white shrink-0 transition-transform group-hover:translate-y-0.5" />
               </button>
             </div>
 
@@ -267,7 +269,7 @@ export function Hero({
                   onSelectElement('hero_btn_right');
                 }
               }}
-              className="relative"
+              className="relative flex-1 sm:flex-initial"
             >
               <button
                 onClick={(e) => {
@@ -275,7 +277,7 @@ export function Hero({
                     onExploreTrending();
                   }
                 }}
-                className="flex items-center gap-2 rounded-xl border border-white/10 bg-black px-6 py-3.5 cursor-pointer"
+                className="w-full sm:w-auto flex items-center justify-center gap-1.5 sm:gap-2 rounded-xl border border-white/10 bg-black/90 hover:bg-zinc-900 px-3.5 sm:px-6 py-3 sm:py-3.5 cursor-pointer transition-all duration-300 hover:border-white/20 select-none"
               >
                 <EditableNode
                   id="hero_btn_right"
@@ -285,7 +287,7 @@ export function Hero({
                   activeElementId={activeElementId}
                   onSelectElement={onSelectElement}
                   customizations={customizations}
-                  defaultClass="text-xs font-bold uppercase tracking-widest text-zinc-400 hover:text-white"
+                  defaultClass="text-[11px] sm:text-xs font-bold uppercase tracking-wider sm:tracking-widest text-zinc-300 hover:text-white block whitespace-nowrap"
                 />
               </button>
             </div>

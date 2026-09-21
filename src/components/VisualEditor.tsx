@@ -67,7 +67,7 @@ export const DEFAULT_CUSTOMIZATIONS: WebsiteCustomizations = {
       textAlign: "left" 
     },
     hero_btn_left: { 
-      text: "Explore AI", 
+      text: "Explore Articles", 
       borderRadius: "rounded-xl" 
     },
     hero_btn_right: { 

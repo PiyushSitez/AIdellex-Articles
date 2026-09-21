@@ -116,7 +116,11 @@ export default function App() {
       const saved = localStorage.getItem('aidellex_website_customizations_v1') || localStorage.getItem('textain_website_customizations_v1');
       if (saved) {
         try {
-          return JSON.parse(saved);
+          const parsed = JSON.parse(saved);
+          if (parsed?.elements?.hero_btn_left?.text === 'Explore AI') {
+            parsed.elements.hero_btn_left.text = 'Explore Articles';
+          }
+          return parsed;
         } catch {}
       }
     }
@@ -1000,7 +1004,22 @@ export default function App() {
         {/* HERO HEADER SECTION */}
         {visible.hero && (
           <Hero 
-            onExploreAI={() => handleNavigate('/ai')} 
+            onExploreArticles={() => {
+              const el = document.getElementById('top-categories') || document.getElementById('categories-section');
+              if (el) {
+                el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              } else {
+                handleNavigate('/?scroll=categories');
+              }
+            }}
+            onExploreAI={() => {
+              const el = document.getElementById('top-categories') || document.getElementById('categories-section');
+              if (el) {
+                el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              } else {
+                handleNavigate('/?scroll=categories');
+              }
+            }}
             onExploreTrending={() => handleNavigate('/trending')} 
             onNavigate={handleNavigate}
             customizations={customizations}
