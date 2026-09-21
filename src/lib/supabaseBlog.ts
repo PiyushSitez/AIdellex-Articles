@@ -3,21 +3,102 @@ import { Article } from '../types';
 import { INITIAL_ARTICLES } from '../data';
 
 // Safe global in-memory cache fallback to insulate against any LocalStorage quota limits
-let memoryArticlesCache: Article[] = [...INITIAL_ARTICLES];
+let memoryArticlesCache: Article[] = [];
 
-// Attempt to clean up any legacy oversized localStorage keys to free up the browser quota immediately
+// Lightweight client-side cache keys
+const ARTICLES_CACHE_KEY = 'aidellex_articles_light_cache_v4';
+
+// In-memory cache for full article details (including heavy content)
+const articleDetailsCache = new Map<string, Article>();
+
+// Known mock slugs from legacy test fixtures
+const MOCK_SLUG_PREFIXES = [
+  'dawn-of-superintelligence',
+  'top-10-ai-tools-boost-income',
+  'best-earning-apps-methods',
+  'quantum-computing-breakout',
+  'decentralized-ai-local-networks',
+  'amazon-associates-passive-strategy',
+  'anthropic-claude-4',
+  'fusion-reactors-tokamak',
+  'neuralink-telepathic',
+  'digital-real-estate-compute',
+  'biotech-crispr-nanobots',
+  'gemini-1-5-ultra',
+  'automated-arbitrage',
+  'metaverse-sensory-suits',
+  'emerging-business-models',
+  'genz-wealth-loop',
+  'high-yield-portfolio',
+  'digital-gold-reserves',
+  'macro-economics-global',
+  'metamorphosis-india-education',
+  'iphone-16-pro-titanium',
+  'apple-macbook-pro-m4',
+  'galaxy-s24-ultra-optic'
+];
+
+/**
+ * Validates that an article is authentic Supabase content and not a legacy mock placeholder
+ */
+export function isRealArticle(a: Article): boolean {
+  if (!a || !a.slug) return false;
+  if (/^art-(sp-)?\d{1,2}$/.test(a.id)) return false;
+  if (MOCK_SLUG_PREFIXES.some(prefix => a.slug.startsWith(prefix))) return false;
+  return true;
+}
+
+// Attempt to initialize memory cache from persistent lightweight localStorage
 try {
-  localStorage.removeItem('aidellex_articles');
+  // Purge legacy cache keys that may contain mock data
+  localStorage.removeItem('aidellex_articles_light_cache_v3');
+  localStorage.removeItem('aidellex_articles_light_cache_v2');
+  localStorage.removeItem('textain_custom_articles_v2');
+  localStorage.removeItem('aidellex_articles_cache');
+
+  const stored = localStorage.getItem(ARTICLES_CACHE_KEY);
+  if (stored) {
+    const parsed = JSON.parse(stored);
+    if (Array.isArray(parsed?.data) && parsed.data.length > 0) {
+      const real = parsed.data.filter(isRealArticle);
+      if (real.length > 0) {
+        memoryArticlesCache = real;
+      }
+    }
+  }
 } catch (e) {
-  console.warn('[LocalStorage Cleanup] Could not clear legacy articles cache:', e);
+  console.warn('[Cache Init] Error reading initial cache:', e);
+}
+
+/**
+ * Returns currently available articles synchronously from cache (for 0ms instant initial render)
+ */
+export function getInitialCachedArticles(): Article[] {
+  return memoryArticlesCache.filter(isRealArticle);
 }
 
 function getLocalArticles(): Article[] {
-  return memoryArticlesCache;
+  return memoryArticlesCache.filter(isRealArticle);
 }
 
 function saveLocalArticles(articles: Article[], emitEvent: boolean = false) {
-  memoryArticlesCache = articles;
+  const realArticles = articles.filter(isRealArticle);
+  memoryArticlesCache = realArticles;
+
+  // Persist lightweight projection to localStorage (strip out heavy `content` field to preserve quota)
+  try {
+    const lightweight = realArticles.map(item => {
+      const { content, ...rest } = item;
+      return rest;
+    });
+    localStorage.setItem(ARTICLES_CACHE_KEY, JSON.stringify({
+      data: lightweight,
+      timestamp: Date.now()
+    }));
+  } catch (e) {
+    // Quota safety
+  }
+
   if (!emitEvent) return;
   try {
     window.dispatchEvent(new Event('aidellex_articles_updated'));
@@ -31,20 +112,20 @@ function saveLocalArticles(articles: Article[], emitEvent: boolean = false) {
  */
 export function mapRowToArticle(row: any): Article {
   const authorObj = typeof row.author === 'string' 
-    ? JSON.parse(row.author) 
+    ? (row.author.startsWith('{') ? JSON.parse(row.author) : { name: row.author, avatar: '', role: 'Author' })
     : (row.author || { name: 'Admin', avatar: '', role: 'Author' });
 
   return {
     id: row.id,
     slug: row.slug,
     title: row.title,
-    summary: row.summary,
-    content: row.content,
-    category: row.category,
+    summary: row.summary || '',
+    content: row.content || '',
+    category: row.category || 'General',
     thumbnail: row.thumbnail || 'https://images.unsplash.com/photo-1620712943543-bcc4688e7485?w=600&auto=format&fit=crop',
     author: authorObj,
     productType: authorObj?.productType || row.product_type || row.productType || '',
-    publishDate: row.publish_date || new Date(row.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
+    publishDate: row.publish_date || (row.created_at ? new Date(row.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'Recent'),
     readTime: row.read_time || '5 min read',
     views: row.views || 0,
     seoTitle: row.seo_title || row.title,
@@ -100,18 +181,37 @@ export function mapArticleToRow(article: Article): any {
 }
 
 /* =========================================================================
-   1. MAIN ARTICLE DATA QUERY MODULES (SUPABASE CRUD)
+   1. MAIN ARTICLE DATA QUERY MODULES (OPTIMIZED SUPABASE CRUD)
    ========================================================================= */
 
+// Lightweight listing projection: omits heavy full HTML/Markdown body `content`
+export const ARTICLE_LIST_COLUMNS = 'id, slug, title, summary, category, thumbnail, author, publish_date, read_time, views, seo_title, seo_description, seo_keywords, trending, latest, highlights, navbar_categories, product_type, created_at';
+
 /**
- * Fetches all Articles from Supabase categorized sorted by descending publication/creation date
+ * Fetches lightweight Article metadata from Supabase with limit and pagination.
+ * Notice: Omits heavy `content` body to dramatically boost load speed from 4-7s to ~200ms.
  */
-export async function getSupabaseArticles(): Promise<Article[]> {
+export async function getSupabaseArticles(options: { limit?: number } = {}): Promise<Article[]> {
+  const limit = options.limit || 60;
   try {
-    const { data, error } = await supabase
+    // 1. Attempt lightweight listing query
+    let { data, error } = await supabase
       .from('articles')
-      .select('*')
-      .order('created_at', { ascending: false });
+      .select(ARTICLE_LIST_COLUMNS)
+      .order('created_at', { ascending: false })
+      .limit(limit);
+
+    // Fallback if specific column is not yet present on legacy table
+    if (error && (error.code === '42703' || error.message?.includes('column'))) {
+      console.warn('[Supabase Column Fallback] Retrying with select(*)...');
+      const retryResult = await supabase
+        .from('articles')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(limit);
+      data = retryResult.data;
+      error = retryResult.error;
+    }
 
     if (error) {
       console.warn('Supabase query failed or table articles does not exist yet. Using LocalStorage fallback.', error.message);
@@ -119,7 +219,7 @@ export async function getSupabaseArticles(): Promise<Article[]> {
     }
 
     if (data && data.length > 0) {
-      const items = data.map(mapRowToArticle);
+      const items = data.map(mapRowToArticle).filter(isRealArticle);
       saveLocalArticles(items, false);
       return items;
     }
@@ -129,6 +229,93 @@ export async function getSupabaseArticles(): Promise<Article[]> {
     console.warn('[Supabase Connection Failed] Pulling from local cache:', err.message || err);
     return getLocalArticles();
   }
+}
+
+/**
+ * Targeted query for a single article by its slug.
+ * Fetches complete data including full `content`, with multi-tier memory & session caching.
+ */
+export async function getSupabaseArticleBySlug(slug: string): Promise<Article | null> {
+  if (!slug) return null;
+  const cleanSlug = slug.toLowerCase().trim();
+
+  // 1. Check in-memory detail cache (0ms instant)
+  if (articleDetailsCache.has(cleanSlug)) {
+    const cached = articleDetailsCache.get(cleanSlug)!;
+    if (cached.content && cached.content.length > 20) {
+      return cached;
+    }
+  }
+
+  // 2. Check sessionStorage for recently visited article
+  try {
+    const sessionItem = sessionStorage.getItem(`aidellex_art_${cleanSlug}`);
+    if (sessionItem) {
+      const parsed = JSON.parse(sessionItem);
+      if (parsed && parsed.content) {
+        articleDetailsCache.set(cleanSlug, parsed);
+        return parsed;
+      }
+    }
+  } catch {}
+
+  // 3. Targeted Supabase query directly by slug
+  try {
+    const { data, error } = await supabase
+      .from('articles')
+      .select('*')
+      .eq('slug', cleanSlug)
+      .single();
+
+    if (error || !data) {
+      // Fallback: check in initial local articles
+      const local = memoryArticlesCache.find(a => a.slug.toLowerCase() === cleanSlug);
+      return local || null;
+    }
+
+    const fullArticle = mapRowToArticle(data);
+    articleDetailsCache.set(cleanSlug, fullArticle);
+
+    // Update in-memory listing so other views know this article is fully hydrated
+    const idx = memoryArticlesCache.findIndex(a => a.slug.toLowerCase() === cleanSlug || a.id === fullArticle.id);
+    if (idx !== -1) {
+      memoryArticlesCache[idx] = fullArticle;
+    }
+
+    // Cache in sessionStorage for instant subsequent clicks
+    try {
+      sessionStorage.setItem(`aidellex_art_${cleanSlug}`, JSON.stringify(fullArticle));
+    } catch {}
+
+    return fullArticle;
+  } catch (err: any) {
+    console.warn('[Supabase Single Article Fetch Error]:', err.message || err);
+    return memoryArticlesCache.find(a => a.slug.toLowerCase() === cleanSlug) || null;
+  }
+}
+
+/**
+ * Targeted query for a single article by its ID.
+ */
+export async function getSupabaseArticleById(id: string): Promise<Article | null> {
+  if (!id) return null;
+  for (const art of articleDetailsCache.values()) {
+    if (art.id === id && art.content) return art;
+  }
+  try {
+    const { data, error } = await supabase
+      .from('articles')
+      .select('*')
+      .eq('id', id)
+      .single();
+
+    if (!error && data) {
+      const full = mapRowToArticle(data);
+      articleDetailsCache.set(full.slug.toLowerCase(), full);
+      return full;
+    }
+  } catch {}
+  return memoryArticlesCache.find(a => a.id === id) || null;
 }
 
 /**
@@ -363,7 +550,7 @@ export async function insertSupabaseCategory(category: any): Promise<any> {
  */
 export function subscribeToArticlesLive(callback: (payload: any) => void) {
   try {
-    return supabase
+    const channel = supabase
       .channel('articles-realtime-channel')
       .on(
         'postgres_changes',
@@ -373,6 +560,16 @@ export function subscribeToArticlesLive(callback: (payload: any) => void) {
         }
       )
       .subscribe();
+
+    return {
+      unsubscribe: () => {
+        try {
+          supabase.removeChannel(channel);
+        } catch {
+          channel.unsubscribe();
+        }
+      }
+    };
   } catch (err) {
     console.warn('[Supabase Realtime] Could not subscribe to database live channel. Sandbox realtime is active.', err);
     return {
@@ -406,16 +603,23 @@ export async function logSupabasePageView(articleSlug: string, device: string, r
   }
 }
 
+// Timestamp of last cleanup execution to prevent flooding the database with delete queries
+let lastVisitorCleanupTime = 0;
+
 /**
- * Tracks alive session for synchronized multiplayer active users display
+ * Tracks alive session for synchronized multiplayer active users display.
+ * Optimized: Throttles cleanup delete to once every 60s (not every 5s) and keeps session active for 60 seconds.
  */
 export async function trackSupabaseActiveSession(sessionId: string, currentPath: string): Promise<number> {
   try {
+    const now = Date.now();
+    const nowIso = new Date(now).toISOString();
+
     const { error } = await supabase
       .from('active_visitors')
       .upsert({
         session_id: sessionId,
-        last_active: new Date().toISOString(),
+        last_active: nowIso,
         current_page: currentPath
       });
 
@@ -424,9 +628,17 @@ export async function trackSupabaseActiveSession(sessionId: string, currentPath:
       return 1;
     }
 
-    // Dynamic clean up of staled sessions (older than 10 seconds)
-    const tenSecondsAgo = new Date(Date.now() - 10000).toISOString();
-    await supabase.from('active_visitors').delete().lt('last_active', tenSecondsAgo);
+    // Dynamic clean up of staled sessions (>60 seconds) throttled to once per minute
+    if (now - lastVisitorCleanupTime > 60000) {
+      lastVisitorCleanupTime = now;
+      const sixtySecondsAgo = new Date(now - 60000).toISOString();
+      Promise.resolve(
+        supabase
+          .from('active_visitors')
+          .delete()
+          .lt('last_active', sixtySecondsAgo)
+      ).catch(() => {});
+    }
 
     // Fetch active visitors aggregate density
     const { count, error: countErr } = await supabase

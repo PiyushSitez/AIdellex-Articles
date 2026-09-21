@@ -3,22 +3,27 @@ import { motion, AnimatePresence } from 'motion/react';
 import { getAdminSession, createAdminSession, terminateAdminSession } from './data';
 import { 
   getSupabaseArticles, 
+  getInitialCachedArticles,
+  getSupabaseArticleBySlug,
+  getSupabaseArticleById,
   insertSupabaseArticle, 
   updateSupabaseArticle, 
   deleteSupabaseArticle, 
   subscribeToArticlesLive, 
   trackSupabaseActiveSession, 
   logSupabasePageView,
-  mapRowToArticle
+  mapRowToArticle,
+  isRealArticle
 } from './lib/supabaseBlog';
 import { supabase } from './lib/supabase';
-import { INITIAL_ARTICLES } from './data';
 import { Article } from './types';
+import { SplashScreen } from './components/SplashScreen';
 import { Navbar } from './components/Navbar';
 import { Hero } from './components/Hero';
 import { Categories } from './components/Categories';
 import { ArticleCard } from './components/ArticleCard';
 import { ArticleDetail } from './components/ArticleDetail';
+import { ArticleCardSkeleton, ArticleDetailSkeleton, ArticleGridSkeleton } from './components/Skeletons';
 import { SearchOverlay } from './components/SearchOverlay';
 import AdminPanel from './components/AdminPanel';
 import { PrivacyPage, TermsPage, AboutPage, ContactPage, AIPage, EarningPage, TechPage, SmartPhonesPage, StudentArenaPage } from './components/Pages';
@@ -57,8 +62,88 @@ const DEFAULT_FAQS_STATIC = [
   { id: '5fe2bfd3-cd30-4be1-9ae0-cb9e8fca9bfa', question: 'Why should I trust Aidellex?', answer: 'Aidellex focuses on clear, structured, and easy-to-understand content.', display_order: 10, is_active: true }
 ];
 
+// OWNER PATH LOGICAL ROUTE EXTRACTOR
+export const getLogicalPath = (path: string): string => {
+  const lowPath = path.toLowerCase();
+  const prefix = '/admin-financerevealex/piyushsharma';
+  if (lowPath.startsWith(prefix)) {
+    let sub = path.substring(prefix.length);
+    const lowSub = sub.toLowerCase();
+    if (lowSub === '-dashboard' || lowSub === '-dashboard/') {
+      return '/admin-financerevealex/piyushsharma-dashboard';
+    }
+    if (!sub.startsWith('/')) {
+      sub = '/' + sub;
+    }
+    if (sub.startsWith('//')) {
+      sub = sub.substring(1);
+    }
+    return sub;
+  }
+  return path;
+};
+
+// DETECT ACTIVE ARTICLE SLUG FROM LOGICAL PATH
+export const getArticleSlugFromLogicalPath = (path: string): string | null => {
+  const lowLogical = path.toLowerCase();
+
+  // 1. Support format: /category/Mobile_Tech/:brandCompany/article/:articleSlug
+  const mobileTechArticleRegex = /^\/category\/Mobile_Tech\/([^/]+)\/article\/([^/]+)/i;
+  const mtMatch = path.match(mobileTechArticleRegex);
+  if (mtMatch) {
+    return mtMatch[2];
+  }
+
+  // 2. Support format: /category/:categorySlug/article/:articleSlug
+  const categoryArticleRegex = /^\/category\/([^/]+)\/article\/([^/]+)/i;
+  const match = path.match(categoryArticleRegex);
+  if (match) {
+    return match[2];
+  }
+
+  // 3. Known static non-article routes
+  if (
+    path === '/' || 
+    path === '/privacy' || 
+    path === '/terms' || 
+    path === '/about' || 
+    path === '/contact' || 
+    path === '/ai' || 
+    path === '/earning' || 
+    path === '/tech' ||
+    path === '/student-arena' ||
+    path === '/ai-assistant' ||
+    path === '/admin-ai' ||
+    path === '/admin/faqs' ||
+    path === '/smart-phones' ||
+    path === '/category/smart-phones' ||
+    path === '/category/Mobile_Tech' ||
+    path === '/category/mobile_tech' ||
+    lowLogical.startsWith('/smart-phones/') ||
+    (lowLogical.startsWith('/category/smart-phones/') && !lowLogical.includes('/article/')) ||
+    (lowLogical.startsWith('/category/mobile_tech/') && !lowLogical.includes('/article/')) ||
+    path === '/navbar-ai' ||
+    path === '/navbar-earning' ||
+    path === '/navbar-tech' ||
+    path === '/latest' ||
+    path === '/trending' ||
+    lowLogical.startsWith('/admin') ||
+    (lowLogical.startsWith('/category/') && !lowLogical.includes('/article/'))
+  ) {
+    return null;
+  }
+  
+  // Clean leading slash e.g. "/top-10-ai-tools" -> "top-10-ai-tools"
+  const cleaned = path.replace(/^\//, '');
+  const slug = cleaned.startsWith('article/') ? cleaned.substring(8) : cleaned;
+  return slug || null;
+};
+
 export default function App() {
-  const [articles, setArticles] = useState<Article[]>([]);
+  const [articles, setArticles] = useState<Article[]>(getInitialCachedArticles);
+  const [isLoadingArticles, setIsLoadingArticles] = useState<boolean>(() => getInitialCachedArticles().length === 0);
+  const [currentFullArticle, setCurrentFullArticle] = useState<Article | null>(null);
+  const [isLoadingArticleDetail, setIsLoadingArticleDetail] = useState<boolean>(false);
   const [trendingOrder, setTrendingOrder] = useState<string[]>([]);
   const [categoryOrders, setCategoryOrders] = useState<Record<string, string[]>>({});
   const [companyOrders, setCompanyOrders] = useState<Record<string, string[]>>({});
@@ -70,32 +155,29 @@ export default function App() {
     }
     return '/';
   });
+
+  // Branded initial loading splash state (homepage & general listings only)
+  const [showSplash, setShowSplash] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      const lPath = getLogicalPath(window.location.pathname);
+      const isArticleDetailRoute = getArticleSlugFromLogicalPath(lPath);
+      // Direct article routes use ArticleDetailSkeleton; homepage & listings use splash
+      return !isArticleDetailRoute;
+    }
+    return true;
+  });
+  const splashDismissedRef = useRef<boolean>(false);
+
+  const dismissSplash = useCallback(() => {
+    if (splashDismissedRef.current) return;
+    splashDismissedRef.current = true;
+    setShowSplash(false);
+  }, []);
   
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
   const [catSearchQuery, setCatSearchQuery] = useState('');
-
-  // OWNER PATH LOGICAL ROUTE EXTRACTOR
-  const getLogicalPath = (path: string): string => {
-    const lowPath = path.toLowerCase();
-    const prefix = '/admin-financerevealex/piyushsharma';
-    if (lowPath.startsWith(prefix)) {
-      let sub = path.substring(prefix.length);
-      const lowSub = sub.toLowerCase();
-      if (lowSub === '-dashboard' || lowSub === '-dashboard/') {
-        return '/admin-financerevealex/piyushsharma-dashboard';
-      }
-      if (!sub.startsWith('/')) {
-        sub = '/' + sub;
-      }
-      if (sub.startsWith('//')) {
-        sub = sub.substring(1);
-      }
-      return sub;
-    }
-    return path;
-  };
 
   const logicalPath = getLogicalPath(currentPath);
 
@@ -179,65 +261,56 @@ export default function App() {
   // SUPABASE INTEGRATION PIPELINE: Synchronize articles from live Postgres database
   const pullArticles = useCallback(async () => {
     try {
-      console.log("[Supabase] Initializing core synchronization pipeline...");
-      let rows = await getSupabaseArticles();
+      console.log("[Supabase] Initializing core synchronization pipeline (parallelized)...");
 
-      // Database seeding: if postgres has 0 articles, populate with local structures instantly
-      if (rows.length === 0) {
-        console.log("[Supabase Seed Engine] No articles found inside postgres database. Triggering automatic population schema...");
-        // Seed articles sequentially to prevent socket throttling issues on new projects
-        for (const item of INITIAL_ARTICLES) {
-          try {
-            await insertSupabaseArticle(item);
-          } catch (err: any) {
-            console.warn(`[Supabase Seed Warning] Skipping node insertion for ${item.id}:`, err.message);
-          }
-        }
-        rows = await getSupabaseArticles();
+      // Parallel execution of all remote database reads
+      const [articlesRes, trendRes, catRes, compRes, faqRes] = await Promise.allSettled([
+        getSupabaseArticles({ limit: 60 }),
+        supabase.from('trending_articles').select('article_id').order('display_order', { ascending: true }),
+        supabase.from('category_article_order').select('category_slug, article_id').order('display_order', { ascending: true }),
+        supabase.from('company_article_order').select('company_slug, article_id').order('display_order', { ascending: true }),
+        supabase.from('faqs').select('*').eq('is_active', true).order('display_order', { ascending: true })
+      ]);
+
+      // 1. Process articles (filter out any mock test fixtures)
+      if (articlesRes.status === 'fulfilled') {
+        const rows = articlesRes.value;
+        const realRows = rows.filter(isRealArticle);
+
+        setArticles(realRows);
+        setIsLoadingArticles(false);
+        console.log(`[Supabase Sync] Successfully synchronized ${realRows.length} dynamic blog rows.`);
+      } else {
+        console.warn("[Supabase Articles Sync Failed]:", articlesRes.reason);
+        setIsLoadingArticles(false);
       }
 
-      setArticles(rows);
-      console.log(`[Supabase Sync] Successfully synchronized ${rows.length} dynamic blog rows.`);
-
-      // Hydrate custom sorts from remote database
-      try {
-        const [trendResult, catResult, compResult] = await Promise.all([
-          supabase.from('trending_articles').select('article_id').order('display_order', { ascending: true }),
-          supabase.from('category_article_order').select('category_slug, article_id').order('display_order', { ascending: true }),
-          supabase.from('company_article_order').select('company_slug, article_id').order('display_order', { ascending: true })
-        ]);
-
-        if (trendResult.data) {
-          setTrendingOrder(trendResult.data.map(r => r.article_id));
-        }
-        if (catResult.data) {
-          const catMap: Record<string, string[]> = {};
-          catResult.data.forEach(r => {
-            if (!catMap[r.category_slug]) catMap[r.category_slug] = [];
-            catMap[r.category_slug].push(r.article_id);
-          });
-          setCategoryOrders(catMap);
-        }
-        if (compResult.data) {
-          const compMap: Record<string, string[]> = {};
-          compResult.data.forEach(r => {
-            if (!compMap[r.company_slug]) compMap[r.company_slug] = [];
-            compMap[r.company_slug].push(r.article_id);
-          });
-          setCompanyOrders(compMap);
-        }
-      } catch (sortErr) {
-        console.warn('Could not load custom sort priorities from database:', sortErr);
+      // 2. Process custom sorts
+      if (trendRes.status === 'fulfilled' && trendRes.value.data) {
+        setTrendingOrder(trendRes.value.data.map(r => r.article_id));
       }
 
-      // Hydrate public FAQs from database
-      try {
-        const { data: faqData, error: faqError } = await supabase
-          .from('faqs')
-          .select('*')
-          .eq('is_active', true)
-          .order('display_order', { ascending: true });
-        
+      if (catRes.status === 'fulfilled' && catRes.value.data) {
+        const catMap: Record<string, string[]> = {};
+        catRes.value.data.forEach(r => {
+          if (!catMap[r.category_slug]) catMap[r.category_slug] = [];
+          catMap[r.category_slug].push(r.article_id);
+        });
+        setCategoryOrders(catMap);
+      }
+
+      if (compRes.status === 'fulfilled' && compRes.value.data) {
+        const compMap: Record<string, string[]> = {};
+        compRes.value.data.forEach(r => {
+          if (!compMap[r.company_slug]) compMap[r.company_slug] = [];
+          compMap[r.company_slug].push(r.article_id);
+        });
+        setCompanyOrders(compMap);
+      }
+
+      // 3. Process FAQs
+      if (faqRes.status === 'fulfilled') {
+        const { data: faqData, error: faqError } = faqRes.value;
         if (!faqError && faqData && faqData.length > 0) {
           setPublicFaqs(faqData);
         } else {
@@ -248,36 +321,54 @@ export default function App() {
             setPublicFaqs(DEFAULT_FAQS_STATIC.filter(f => f.is_active));
           }
         }
-      } catch (faqErr: any) {
-        console.warn('Could not load public active FAQs from database:', faqErr.message);
-        const cached = localStorage.getItem('aidellex_faqs_fallback');
-        if (cached) {
-          setPublicFaqs(JSON.parse(cached).filter((f: any) => f.is_active));
-        } else {
-          setPublicFaqs(DEFAULT_FAQS_STATIC.filter(f => f.is_active));
-        }
       }
 
     } catch (err: any) {
       console.error("[Supabase Error] Connection to database could not be established:", err.message);
+      setIsLoadingArticles(false);
     }
   }, []);
 
   useEffect(() => {
-    pullArticles();
+    const splashStartTime = Date.now();
+    const MIN_SPLASH_MS = 1000; // Allow the smooth logo entry and typewriter effect to naturally complete
+    let isCancelled = false;
+
+    // Safe fallback timeout: dismiss splash after 5 seconds max if Supabase connection is delayed
+    const safetyTimer = setTimeout(() => {
+      if (!isCancelled) {
+        dismissSplash();
+      }
+    }, 5000);
+
+    // Initial Supabase data synchronization
+    pullArticles().finally(() => {
+      if (isCancelled || splashDismissedRef.current) return;
+      const elapsed = Date.now() - splashStartTime;
+      const delay = Math.max(0, MIN_SPLASH_MS - elapsed);
+      setTimeout(() => {
+        if (!isCancelled) {
+          dismissSplash();
+        }
+      }, delay);
+    });
 
     // Enable high-fidelity real-time streams
     const liveChannel = subscribeToArticlesLive((payload) => {
       console.log("[Supabase Realtime Channel] Received Postgres change packet:", payload);
       if (payload.eventType === 'INSERT') {
         const item = mapRowToArticle(payload.new);
-        setArticles(prev => {
-          if (prev.some(a => a.id === item.id)) return prev;
-          return [item, ...prev];
-        });
+        if (isRealArticle(item)) {
+          setArticles(prev => {
+            if (prev.some(a => a.id === item.id)) return prev;
+            return [item, ...prev];
+          });
+        }
       } else if (payload.eventType === 'UPDATE') {
         const item = mapRowToArticle(payload.new);
-        setArticles(prev => prev.map(a => a.id === item.id ? item : a));
+        if (isRealArticle(item)) {
+          setArticles(prev => prev.map(a => a.id === item.id ? item : a));
+        }
       } else if (payload.eventType === 'DELETE') {
         const deletedId = payload.old?.id;
         if (deletedId) {
@@ -296,42 +387,50 @@ export default function App() {
     window.addEventListener('aidellex_articles_updated', handleSorterSync);
 
     return () => {
+      isCancelled = true;
+      clearTimeout(safetyTimer);
       liveChannel.unsubscribe();
       window.removeEventListener('aidellex_articles_updated', handleSorterSync);
     };
-  }, [pullArticles]);
+  }, [pullArticles, dismissSplash]);
 
   // TELEMETRY AGENT: Track live visitor sessions and log analytical page views
   useEffect(() => {
     const sessionId = 'session-' + Math.random().toString(36).substring(2, 11);
 
-    const logAnalytics = async () => {
-      try {
-        // Track current session actively
-        const currentCount = await trackSupabaseActiveSession(sessionId, window.location.pathname);
-        setActiveSessionCount(currentCount);
+    const logAnalytics = () => {
+      trackSupabaseActiveSession(sessionId, window.location.pathname)
+        .then(count => setActiveSessionCount(count))
+        .catch(() => {});
 
-        // Map path slug logically and update tracking hit
-        const matchedSlug = window.location.pathname.replace(/^\/article\//, '').replace(/^\//, '') || 'homepage';
-        const deviceType = window.innerWidth < 768 ? 'mobile' : window.innerWidth < 1024 ? 'tablet' : 'desktop';
-        await logSupabasePageView(matchedSlug, deviceType, document.referrer || '');
-      } catch (err) {
-        console.warn("[Supabase Telemetry Log] Interdicted error:", err);
-      }
+      const matchedSlug = window.location.pathname.replace(/^\/article\//, '').replace(/^\//, '') || 'homepage';
+      const deviceType = window.innerWidth < 768 ? 'mobile' : window.innerWidth < 1024 ? 'tablet' : 'desktop';
+      logSupabasePageView(matchedSlug, deviceType, document.referrer || '').catch(() => {});
     };
 
     logAnalytics();
 
-    // Loop active ping signals every 5 seconds securely
-    const timer = setInterval(async () => {
-      try {
-        const currentCount = await trackSupabaseActiveSession(sessionId, window.location.pathname);
-        setActiveSessionCount(currentCount);
-      } catch {}
-    }, 5000);
+    // Loop active ping signals every 25 seconds (optimized from 5s to eliminate database strain)
+    const timer = setInterval(() => {
+      if (!document.hidden) {
+        trackSupabaseActiveSession(sessionId, window.location.pathname)
+          .then(count => setActiveSessionCount(count))
+          .catch(() => {});
+      }
+    }, 25000);
+
+    const handleVisibility = () => {
+      if (!document.hidden) {
+        trackSupabaseActiveSession(sessionId, window.location.pathname)
+          .then(count => setActiveSessionCount(count))
+          .catch(() => {});
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
 
     return () => {
       clearInterval(timer);
+      document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, [currentPath]);
 
@@ -530,64 +629,70 @@ export default function App() {
     }
   };
 
-  // Detect article detail rendering (checks for path "/article/slug" format, or custom slugs in root folder)
-  const getSelectedArticle = (): Article | null => {
-    const lowLogical = logicalPath.toLowerCase();
+  const activeArticleSlug = getArticleSlugFromLogicalPath(logicalPath);
 
-    // Support new format: /category/Mobile_Tech/:brandCompany/article/:articleSlug
-    const mobileTechArticleRegex = /^\/category\/Mobile_Tech\/([^/]+)\/article\/([^/]+)/i;
-    const mtMatch = logicalPath.match(mobileTechArticleRegex);
-    if (mtMatch) {
-      const articleSlug = mtMatch[2];
-      return articles.find(art => art.slug.toLowerCase() === articleSlug.toLowerCase()) || null;
+  // Targeted Single Article Synchronization:
+  // When an article URL is active, immediately fetch its full content via targeted Supabase query
+  // without waiting for or depending on the complete global articles array.
+  useEffect(() => {
+    if (!activeArticleSlug) {
+      setCurrentFullArticle(null);
+      setIsLoadingArticleDetail(false);
+      return;
     }
 
-    // Support new format: /category/:categorySlug/article/:articleSlug
-    const categoryArticleRegex = /^\/category\/([^/]+)\/article\/([^/]+)/i;
-    const match = logicalPath.match(categoryArticleRegex);
-    if (match) {
-      const articleSlug = match[2];
-      return articles.find(art => art.slug.toLowerCase() === articleSlug.toLowerCase()) || null;
+    const cleanSlug = activeArticleSlug.toLowerCase().trim();
+
+    // 1. Check if currentFullArticle is already hydrated with full content
+    if (currentFullArticle && currentFullArticle.slug.toLowerCase() === cleanSlug && currentFullArticle.content && currentFullArticle.content.trim().length > 30) {
+      setIsLoadingArticleDetail(false);
+      return;
     }
 
-    if (
-      logicalPath === '/' || 
-      logicalPath === '/privacy' || 
-      logicalPath === '/terms' || 
-      logicalPath === '/about' || 
-      logicalPath === '/contact' || 
-      logicalPath === '/ai' || 
-      logicalPath === '/earning' || 
-      logicalPath === '/tech' ||
-      logicalPath === '/student-arena' ||
-      logicalPath === '/smart-phones' ||
-      logicalPath === '/category/smart-phones' ||
-      logicalPath === '/category/Mobile_Tech' ||
-      logicalPath === '/category/mobile_tech' ||
-      lowLogical.startsWith('/smart-phones/') ||
-      (lowLogical.startsWith('/category/smart-phones/') && !lowLogical.includes('/article/')) ||
-      (lowLogical.startsWith('/category/mobile_tech/') && !lowLogical.includes('/article/')) ||
-      logicalPath === '/navbar-ai' ||
-      logicalPath === '/navbar-earning' ||
-      logicalPath === '/navbar-tech' ||
-      logicalPath === '/latest' ||
-      logicalPath === '/trending' ||
-      lowLogical.startsWith('/admin') ||
-      (lowLogical.startsWith('/category/') && !lowLogical.includes('/article/'))
-    ) {
-      return null;
+    // 2. Check if articles state already has this article with full content
+    const inList = articles.find(a => a.slug.toLowerCase() === cleanSlug);
+    if (inList && inList.content && inList.content.trim().length > 30) {
+      setCurrentFullArticle(inList);
+      setIsLoadingArticleDetail(false);
+      return;
     }
-    
-    // Clean leading slash e.g. "/top-10-ai-tools" -> "top-10-ai-tools"
-    const cleaned = logicalPath.replace(/^\//, '');
-    
-    // Check if path is e.g. "article/slug"
-    const slug = cleaned.startsWith('article/') ? cleaned.substring(8) : cleaned;
-    
-    return articles.find(art => art.slug === slug) || null;
-  };
 
-  const selectedArticle = getSelectedArticle();
+    // If we have lightweight article in list, set it immediately so header/title/tags render with 0ms delay!
+    if (inList) {
+      setCurrentFullArticle(inList);
+    } else {
+      setIsLoadingArticleDetail(true);
+    }
+
+    // 3. Fetch full article row via targeted Supabase query (.eq('slug', cleanSlug).single())
+    let isCancelled = false;
+    getSupabaseArticleBySlug(cleanSlug).then(fullArticle => {
+      if (isCancelled) return;
+      if (fullArticle) {
+        setCurrentFullArticle(fullArticle);
+        // Hydrate articles list so backwards navigation has full data
+        setArticles(prev => {
+          const idx = prev.findIndex(a => a.slug.toLowerCase() === cleanSlug || a.id === fullArticle.id);
+          if (idx !== -1) {
+            const next = [...prev];
+            next[idx] = { ...next[idx], ...fullArticle };
+            return next;
+          }
+          return [fullArticle, ...prev];
+        });
+      }
+      setIsLoadingArticleDetail(false);
+    }).catch(err => {
+      console.warn('[Single Article Fetch Error]', err);
+      if (!isCancelled) setIsLoadingArticleDetail(false);
+    });
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [activeArticleSlug, articles]);
+
+  const selectedArticle = currentFullArticle || (activeArticleSlug ? (articles.find(art => art.slug.toLowerCase() === activeArticleSlug.toLowerCase()) || null) : null);
 
   // Master page scroll manager for precise, professional, cyber navigation
   useEffect(() => {
@@ -664,26 +769,31 @@ export default function App() {
 
   // Custom pages router function
   const renderMainContent = () => {
-    if (selectedArticle) {
-      return (
-        <ArticleDetail 
-          article={selectedArticle} 
-          allArticles={articles} 
-          onBack={() => {
-            const catSlug = getCategorySlug(selectedArticle.category);
-            if (catSlug === 'Mobile_Tech' || selectedArticle.category === 'smart-phones') {
-              const brand = getArticleBrand(selectedArticle);
-              handleNavigate(`/category/Mobile_Tech/${formatBrandUrl(brand)}`);
-            } else {
-              handleNavigate(`/category/${catSlug}`);
-            }
-          }} 
-          isEditMode={isEditMode}
-          activeElementId={activeElementId}
-          onSelectElement={setActiveElementId}
-          customizations={customizations}
-        />
-      );
+    if (activeArticleSlug) {
+      if (isLoadingArticleDetail && !selectedArticle) {
+        return <ArticleDetailSkeleton />;
+      }
+      if (selectedArticle) {
+        return (
+          <ArticleDetail 
+            article={selectedArticle} 
+            allArticles={articles} 
+            onBack={() => {
+              const catSlug = getCategorySlug(selectedArticle.category);
+              if (catSlug === 'Mobile_Tech' || selectedArticle.category === 'smart-phones') {
+                const brand = getArticleBrand(selectedArticle);
+                handleNavigate(`/category/Mobile_Tech/${formatBrandUrl(brand)}`);
+              } else {
+                handleNavigate(`/category/${catSlug}`);
+              }
+            }} 
+            isEditMode={isEditMode}
+            activeElementId={activeElementId}
+            onSelectElement={setActiveElementId}
+            customizations={customizations}
+          />
+        );
+      }
     }
 
     if (logicalPath === '/privacy') return <PrivacyPage isEditMode={isEditMode} activeElementId={activeElementId} onSelectElement={setActiveElementId} customizations={customizations} />;
@@ -932,6 +1042,8 @@ export default function App() {
                 View All Articles
               </button>
             </div>
+          ) : isLoadingArticles && filteredDisplayedArticles.length === 0 ? (
+            <ArticleGridSkeleton count={6} />
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
               {filteredDisplayedArticles.map((art, idx) => (
@@ -957,17 +1069,21 @@ export default function App() {
             <h2 className="font-display font-bold text-3xl text-white">Latest Intelligence Briefings</h2>
             <p className="text-zinc-500 text-xs font-mono uppercase mt-1">Updated in real-time</p>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-            {latestArticles.map(art => (
-              <ArticleCard 
-                key={art.id} 
-                article={art} 
-                isEditMode={isEditMode}
-                activeElementId={activeElementId}
-                onSelectElement={setActiveElementId}
-              />
-            ))}
-          </div>
+          {isLoadingArticles && latestArticles.length === 0 ? (
+            <ArticleGridSkeleton count={6} />
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+              {latestArticles.map(art => (
+                <ArticleCard 
+                  key={art.id} 
+                  article={art} 
+                  isEditMode={isEditMode}
+                  activeElementId={activeElementId}
+                  onSelectElement={setActiveElementId}
+                />
+              ))}
+            </div>
+          )}
         </div>
       );
     }
@@ -979,17 +1095,21 @@ export default function App() {
             <h2 className="font-display font-bold text-3xl text-white">High Frequency Trending Signals</h2>
             <p className="text-zinc-500 text-xs font-mono uppercase mt-1">Dynamic view analytics metrics</p>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-            {trendingArticles.map(art => (
-              <ArticleCard 
-                key={art.id} 
-                article={art} 
-                isEditMode={isEditMode}
-                activeElementId={activeElementId}
-                onSelectElement={setActiveElementId}
-              />
-            ))}
-          </div>
+          {isLoadingArticles && trendingArticles.length === 0 ? (
+            <ArticleGridSkeleton count={6} />
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+              {trendingArticles.map(art => (
+                <ArticleCard 
+                  key={art.id} 
+                  article={art} 
+                  isEditMode={isEditMode}
+                  activeElementId={activeElementId}
+                  onSelectElement={setActiveElementId}
+                />
+              ))}
+            </div>
+          )}
         </div>
       );
     }
@@ -1085,7 +1205,31 @@ export default function App() {
               return rawBriefs;
             })().slice(0, 4);
 
-            if (trendingAiBriefs.length === 0) return null;
+            if (trendingAiBriefs.length === 0) {
+              if (isLoadingArticles) {
+                return (
+                  <section className="space-y-6">
+                    <div className="flex items-center justify-between border-b border-zinc-950 pb-4">
+                      <div className="flex items-center gap-2">
+                        <Flame className="h-5 w-5 text-purple-400 fill-current animate-pulse" />
+                        <h2 className="font-display font-semibold text-lg md:text-xl tracking-wider uppercase text-white">
+                          Trending AI News
+                        </h2>
+                      </div>
+                    </div>
+                    <div className="space-y-6">
+                      <ArticleCardSkeleton isHorizontal={true} />
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                        <ArticleCardSkeleton />
+                        <ArticleCardSkeleton />
+                        <ArticleCardSkeleton />
+                      </div>
+                    </div>
+                  </section>
+                );
+              }
+              return null;
+            }
             return (
               <section className="space-y-6">
                 <div className="flex items-center justify-between border-b border-zinc-950 pb-4">
@@ -1389,6 +1533,11 @@ export default function App() {
   return (
     <div className={`min-h-screen bg-[#050505] text-zinc-100 font-sans selection:bg-cyan-500 selection:text-black relative ${isEditMode ? 'pr-0 lg:pr-[400px] xl:pr-[420px]' : ''} transition-all duration-300 overflow-x-clip`}>
       
+      {/* BRANDED INITIAL SPLASH LOADING SCREEN */}
+      <AnimatePresence>
+        {showSplash && <SplashScreen />}
+      </AnimatePresence>
+
       {/* GLOBAL GLOW LAYERS */}
       <div className="fixed inset-0 pointer-events-none overflow-hidden opacity-20 z-0">
         <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-purple-600 rounded-full blur-[120px]" />
@@ -1421,7 +1570,13 @@ export default function App() {
       </AnimatePresence>
 
       {/* CHASSIS DEVICE SIMULATOR / NORMAL CONTAINER */}
-      <div className={getDeviceFrameClass()}>
+      <motion.div 
+        id="aidellex-main-app-container"
+        className={getDeviceFrameClass()}
+        initial={showSplash ? { opacity: 0 } : { opacity: 1 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.65, ease: [0.16, 1, 0.3, 1] }}
+      >
         {/* GLOBAL HEADER BAR */}
         <Navbar 
           currentPath={currentPath}
@@ -1466,7 +1621,7 @@ export default function App() {
         {logicalPath !== '/ai-assistant' && logicalPath !== '/admin-ai' && (
           <Footer onSelectCategory={handleSelectCategory} />
         )}
-      </div>
+      </motion.div>
 
       {/* ADVANCED FILTER SEARCH DIALOG OVERLAY */}
       <SearchOverlay 

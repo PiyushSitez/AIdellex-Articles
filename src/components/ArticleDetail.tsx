@@ -465,11 +465,24 @@ export function ArticleDetail({
             )}
 
             {/* Core rich content */}
-            <div 
-              onClick={(e) => handleElementClick('content', e)}
-              className={`prose prose-invert max-w-3xl w-full font-sans text-[#d4d4d8] leading-relaxed select-text ${editableStyle('content')}`}
-              dangerouslySetInnerHTML={{ __html: prepareHighFidelityHtml(article.content) }}
-            />
+            {(!article.content || article.content.trim().length < 10) ? (
+              <div className="space-y-4 py-6 animate-pulse max-w-3xl w-full">
+                <div className="h-4 w-full bg-white/10 rounded" />
+                <div className="h-4 w-full bg-white/10 rounded" />
+                <div className="h-4 w-5/6 bg-white/10 rounded" />
+                <div className="h-4 w-4/5 bg-white/5 rounded" />
+                <div className="h-8 w-1/3 bg-white/10 rounded-lg mt-8 mb-4" />
+                <div className="h-4 w-full bg-white/10 rounded" />
+                <div className="h-4 w-full bg-white/10 rounded" />
+                <div className="h-4 w-3/4 bg-white/5 rounded" />
+              </div>
+            ) : (
+              <div 
+                onClick={(e) => handleElementClick('content', e)}
+                className={`prose prose-invert max-w-3xl w-full font-sans text-[#d4d4d8] leading-relaxed select-text ${editableStyle('content')}`}
+                dangerouslySetInnerHTML={{ __html: prepareHighFidelityHtml(article.content) }}
+              />
+            )}
 
             {/* Author Section Bio box */}
             <div className="mt-14">
