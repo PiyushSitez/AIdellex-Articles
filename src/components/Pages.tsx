@@ -121,7 +121,7 @@ export function PrivacyPage({ isEditMode = false, activeElementId = null, onSele
           </p>
         </div>
         <p className="text-zinc-400 text-sm md:text-base max-w-2xl mx-auto leading-relaxed">
-          Welcome to the data protection governance matrix of <span className="text-white font-semibold">AI Dellex</span> (<a href="https://aidellex.netlify.app" target="_blank" rel="noopener noreferrer" className="hover:text-cyan-400 transition-colors underline decoration-cyan-500/30">https://aidellex.netlify.app</a>). This Privacy Policy provides a comprehensive, fully transparent overview of how we gather, protect, use, and process your structural, user, and device parameters to ensure safe browsing.
+          Welcome to the data protection governance matrix of <span className="text-white font-semibold">AI Dellex</span> (<a href="https://aidellex.in" target="_blank" rel="noopener noreferrer" className="hover:text-cyan-400 transition-colors underline decoration-cyan-500/30">https://aidellex.in</a>). This Privacy Policy provides a comprehensive, fully transparent overview of how we gather, protect, use, and process your structural, user, and device parameters to ensure safe browsing.
         </p>
       </div>
 
@@ -200,7 +200,7 @@ export function PrivacyPage({ isEditMode = false, activeElementId = null, onSele
               Our website provides state-of-the-art tech articles, smartphone benchmark rankings, pricing guides, and specifications updated dynamically when published. Each tech review or cryptocurrency news log reflects verified physical properties, launch parameters, and testing metrics captured on that specific date.
             </p>
             <p className="text-zinc-450 leading-relaxed text-sm md:text-base">
-              This Privacy Policy explains exactly how AI Dellex collects, uses, shares, and secures the data generated of your interactive sessions. By visiting or editing components of our portal at <a href="https://aidellex.netlify.app" target="_blank" rel="noopener noreferrer" className="text-cyan-400 hover:underline">https://aidellex.netlify.app</a>, you officially consent to the computational methodologies described in this unified policy. We strive to present these regulations in straightforward, natural English, keeping complex legalese to an absolute minimum while ensuring complete compliance.
+              This Privacy Policy explains exactly how AI Dellex collects, uses, shares, and secures the data generated of your interactive sessions. By visiting or editing components of our portal at <a href="https://aidellex.in" target="_blank" rel="noopener noreferrer" className="text-cyan-400 hover:underline">https://aidellex.in</a>, you officially consent to the computational methodologies described in this unified policy. We strive to present these regulations in straightforward, natural English, keeping complex legalese to an absolute minimum while ensuring complete compliance.
             </p>
             <div className="bg-cyan-950/30 border border-cyan-500/20 rounded-xl p-5 space-y-3">
               <div className="flex items-center gap-2 font-mono text-xs text-cyan-400 font-bold uppercase">
@@ -1064,7 +1064,7 @@ export function TermsPage({ isEditMode = false, activeElementId = null, onSelect
           </p>
         </div>
         <p className="text-zinc-400 text-sm md:text-base max-w-2xl mx-auto leading-relaxed">
-          Welcome to the formal system covenants, software agreements, and media licenses of <span className="text-white font-semibold">AI Dellex</span> (<a href="https://aidellex.netlify.app" target="_blank" rel="noopener noreferrer" className="hover:text-purple-400 transition-colors underline decoration-purple-500/30">https://aidellex.netlify.app</a>). These Terms & Conditions outline the rules, restrictions, and compliance boundaries governing your interactive sessions on our consumer electronics reviews portal.
+          Welcome to the formal system covenants, software agreements, and media licenses of <span className="text-white font-semibold">AI Dellex</span> (<a href="https://aidellex.in" target="_blank" rel="noopener noreferrer" className="hover:text-purple-400 transition-colors underline decoration-purple-500/30">https://aidellex.in</a>). These Terms & Conditions outline the rules, restrictions, and compliance boundaries governing your interactive sessions on our consumer electronics reviews portal.
         </p>
       </div>
 

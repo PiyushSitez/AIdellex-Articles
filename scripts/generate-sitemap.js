@@ -7,8 +7,8 @@ import { fileURLToPath } from 'url';
 // Load variables from .env
 dotenv.config();
 
-// Standard site host
-const SITE_URL = 'https://aidellex.netlify.app';
+// Standard site host - Canonical Production Domain
+const SITE_URL = (process.env.SITE_URL || 'https://aidellex.in').replace(/\/+$/, '');
 
 // Supabase configuration - mirror the values in src/lib/supabase.ts
 const rawUrl = process.env.VITE_SUPABASE_URL || 'https://xftdvhmuzylwzdcmrefk.supabase.co';
@@ -126,11 +126,12 @@ function getArticleBrand(art) {
 
 function getArticleLink(art) {
   const catSlug = getCategorySlug(art.category);
+  const cleanSlug = (art.slug || '').replace(/^\/+/, '');
   if (catSlug === 'Mobile_Tech' || (art.category && art.category.toLowerCase().trim() === 'smart-phones')) {
     const brand = getArticleBrand(art).toUpperCase();
-    return `/category/Mobile_Tech/${brand}_Company/article/${art.slug}`;
+    return `/category/Mobile_Tech/${brand}_Company/article/${cleanSlug}`;
   }
-  return `/category/${catSlug}/article/${art.slug}`;
+  return `/category/${catSlug}/article/${cleanSlug}`;
 }
 
 async function buildSitemap() {
@@ -144,8 +145,15 @@ async function buildSitemap() {
     '',
     '/about',
     '/contact',
+    '/privacy',
     '/privacy-policy',
-    '/terms-and-conditions'
+    '/terms',
+    '/terms-and-conditions',
+    '/ai',
+    '/earning',
+    '/tech',
+    '/trending',
+    '/latest'
   ];
 
   staticRoutes.forEach(route => {
@@ -276,10 +284,23 @@ async function buildSitemap() {
   // Ensure directories in target path exist
   const __filename = fileURLToPath(import.meta.url);
   const __dirname = path.dirname(__filename);
-  const targetPath = path.resolve(__dirname, '../public/sitemap.xml');
+  const publicDir = path.resolve(__dirname, '../public');
+  if (!fs.existsSync(publicDir)) {
+    fs.mkdirSync(publicDir, { recursive: true });
+  }
+  const targetPath = path.resolve(publicDir, 'sitemap.xml');
   
   fs.writeFileSync(targetPath, xml, 'utf-8');
   console.log(`Sitemap written successfully into: ${targetPath}`);
+
+  // Also sync to dist/ if dist directory is present
+  const distDir = path.resolve(__dirname, '../dist');
+  if (fs.existsSync(distDir)) {
+    const distTargetPath = path.resolve(distDir, 'sitemap.xml');
+    fs.writeFileSync(distTargetPath, xml, 'utf-8');
+    console.log(`Sitemap also written into: ${distTargetPath}`);
+  }
+
   console.log(`Total URLs registered inside sitemap indices: ${urls.length}`);
   console.log('--- SITEMAP COMPLETED ---');
 }

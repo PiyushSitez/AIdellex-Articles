@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://aidellex.netlify.app/sitemap.xml
+Sitemap: https://aidellex.in/sitemap.xml

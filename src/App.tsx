@@ -105,7 +105,10 @@ export const getArticleSlugFromLogicalPath = (path: string): string | null => {
   if (
     path === '/' || 
     path === '/privacy' || 
+    path === '/privacy-policy' ||
     path === '/terms' || 
+    path === '/terms-and-conditions' ||
+    path === '/terms-of-service' ||
     path === '/about' || 
     path === '/contact' || 
     path === '/ai' || 
@@ -796,8 +799,8 @@ export default function App() {
       }
     }
 
-    if (logicalPath === '/privacy') return <PrivacyPage isEditMode={isEditMode} activeElementId={activeElementId} onSelectElement={setActiveElementId} customizations={customizations} />;
-    if (logicalPath === '/terms') return <TermsPage isEditMode={isEditMode} activeElementId={activeElementId} onSelectElement={setActiveElementId} customizations={customizations} />;
+    if (logicalPath === '/privacy' || logicalPath === '/privacy-policy') return <PrivacyPage isEditMode={isEditMode} activeElementId={activeElementId} onSelectElement={setActiveElementId} customizations={customizations} />;
+    if (logicalPath === '/terms' || logicalPath === '/terms-and-conditions' || logicalPath === '/terms-of-service') return <TermsPage isEditMode={isEditMode} activeElementId={activeElementId} onSelectElement={setActiveElementId} customizations={customizations} />;
     if (logicalPath === '/about') return <AboutPage isEditMode={isEditMode} activeElementId={activeElementId} onSelectElement={setActiveElementId} customizations={customizations} />;
     if (logicalPath === '/contact') return <ContactPage isEditMode={isEditMode} activeElementId={activeElementId} onSelectElement={setActiveElementId} customizations={customizations} />;
     if (logicalPath === '/ai' || logicalPath === '/navbar-ai') return <AIPage isEditMode={isEditMode} activeElementId={activeElementId} onSelectElement={setActiveElementId} customizations={customizations} />;
