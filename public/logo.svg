@@ -1,35 +1,35 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <defs>
-    <!-- Aidellex Premium Website Theme Gradient (Purple -> Blue -> Cyan -> Teal) -->
+    <!-- Aidellex Official Cyber Theme Gradient (Purple -> Indigo -> Cyan -> Teal) -->
     <linearGradient id="cyberThemeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#a855f7" />
-      <stop offset="35%" stop-color="#6366f1" />
+      <stop offset="30%" stop-color="#6366f1" />
       <stop offset="70%" stop-color="#06b6d4" />
       <stop offset="100%" stop-color="#2dd4bf" />
     </linearGradient>
     
-    <!-- Subtle Ambient Glow to make the border feel alive and high-fidelity -->
-    <filter id="ringGlow" x="-20%" y="-20%" width="140%" height="140%">
+    <!-- Outer Ambient Glow filter -->
+    <filter id="ringGlow" x="-30%" y="-30%" width="160%" height="160%">
       <feGaussianBlur stdDeviation="16" result="blur" />
       <feComposite in="SourceGraphic" in2="blur" operator="over" />
     </filter>
   </defs>
 
-  <!-- Perfect Circular Base Black Background (Ensures completely circular PWA & Tab presentation) -->
+  <!-- Circular Base Black Background (Guarantees perfect circular PWA & Tab presentation) -->
   <circle cx="256" cy="256" r="256" fill="#000000" />
 
   <!-- Ambient Glow effect of the cyber gradient border -->
-  <circle cx="256" cy="256" r="226" fill="none" stroke="url(#cyberThemeGrad)" stroke-width="38" opacity="0.45" filter="url(#ringGlow)" />
+  <circle cx="256" cy="256" r="222" fill="none" stroke="url(#cyberThemeGrad)" stroke-width="36" opacity="0.5" filter="url(#ringGlow)" />
 
-  <!-- Thicker Cyber Gradient Ring Border (Ensures clear visibility at small browser tab / PWA icon sizes!) -->
-  <circle cx="256" cy="256" r="226" fill="none" stroke="url(#cyberThemeGrad)" stroke-width="38" />
+  <!-- Cyber Gradient Ring Border -->
+  <circle cx="256" cy="256" r="222" fill="none" stroke="url(#cyberThemeGrad)" stroke-width="36" />
 
   <!-- Deep space obsidian internal core area -->
-  <circle cx="256" cy="256" r="206" fill="#000000" />
+  <circle cx="256" cy="256" r="202" fill="#000000" />
 
   <!-- Inner delicate micro-ring border for high-tech aesthetic depth -->
-  <circle cx="256" cy="256" r="192" fill="none" stroke="url(#cyberThemeGrad)" stroke-width="4" opacity="0.5" />
+  <circle cx="256" cy="256" r="190" fill="none" stroke="url(#cyberThemeGrad)" stroke-width="3.5" opacity="0.45" />
 
-  <!-- Original iconic Monospaced "AX" text, centered with perfect mathematical precision -->
-  <text x="50%" y="51%" font-family="monospace, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas" font-weight="900" font-size="172" fill="#ffffff" text-anchor="middle" dominant-baseline="middle" letter-spacing="-3">AX</text>
+  <!-- Real iconic "AI" Typography centered with mathematical precision -->
+  <text x="256" y="272" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Inter, Montserrat, sans-serif" font-weight="900" font-size="184" fill="#ffffff" text-anchor="middle" dominant-baseline="central" letter-spacing="4">AI</text>
 </svg>

@@ -2113,7 +2113,7 @@ export function ContactPage({ isEditMode = false, activeElementId = null, onSele
         }
 
         setSubmitStatus('success');
-        setSubReceipt(`AX-MSG-${Math.floor(Math.random() * 900000 + 100000)}`);
+        setSubReceipt(`AI-MSG-${Math.floor(Math.random() * 900000 + 100000)}`);
         setFormData({ name: '', email: '', phone: '', message: '' });
         setPhoneTouched(false);
       } catch (error) {
@@ -2128,7 +2128,7 @@ export function ContactPage({ isEditMode = false, activeElementId = null, onSele
       setTimeout(() => {
         setIsSubmitting(false);
         setSubmitStatus('success');
-        setSubReceipt(`AX-MSG-${Math.floor(Math.random() * 900000 + 100000)}`);
+        setSubReceipt(`AI-MSG-${Math.floor(Math.random() * 900000 + 100000)}`);
         setFormData({ name: '', email: '', phone: '', message: '' });
         setPhoneTouched(false);
       }, 1500);

@@ -39,12 +39,24 @@ if (typeof window !== 'undefined') {
   window.addEventListener('unhandledrejection', handleGlobalRejection, { capture: true });
 }
 
-// Register service worker for PWA support
+// Register service worker for PWA support and force update for existing mobile installs
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js')
       .then((reg) => {
-        console.log('PWA Service Worker registered successfully:', reg.scope);
+        // Aggressively check for SW updates so already-installed mobile apps refresh icons and cache
+        reg.update().catch(() => {});
+        reg.onupdatefound = () => {
+          const installingWorker = reg.installing;
+          if (installingWorker) {
+            installingWorker.onstatechange = () => {
+              if (installingWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                // New service worker activated, reload caches
+                console.log('New PWA service worker installed. Assets updated.');
+              }
+            };
+          }
+        };
       })
       .catch((err) => {
         console.error('PWA Service Worker registration failed:', err);
