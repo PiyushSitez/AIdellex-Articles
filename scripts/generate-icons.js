@@ -8,40 +8,52 @@ const __dirname = path.dirname(__filename);
 
 const publicDir = path.resolve(__dirname, '../public');
 const logoPngPath = path.join(publicDir, 'logo.png');
-const logoSvgPath = path.join(publicDir, 'logo.svg');
+const faviconMasterPath = path.join(publicDir, 'favicon.png');
 
 async function generateIcons() {
-  let sourceBuffer;
-  
-  if (fs.existsSync(logoPngPath)) {
-    console.log('Using authentic high-resolution public/logo.png as source...');
-    sourceBuffer = fs.readFileSync(logoPngPath);
-  } else if (fs.existsSync(logoSvgPath)) {
-    console.log('Using public/logo.svg as source...');
-    sourceBuffer = fs.readFileSync(logoSvgPath);
-  } else {
-    console.error('Neither logo.png nor logo.svg found in public directory');
-    process.exit(1);
+  console.log('Generating two distinct logo types:');
+  console.log('1. Transparent (no-background) for Browser Tab (Favicon)');
+  console.log('2. Original Circular Black badge for Website & Mobile PWA App');
+
+  // 1. Transparent Browser Tab Favicons
+  if (fs.existsSync(faviconMasterPath)) {
+    const favBuffer = fs.readFileSync(faviconMasterPath);
+    const favTargets = [
+      { name: 'favicon-32x32.png', size: 32 },
+      { name: 'favicon-16x16.png', size: 16 },
+      { name: 'favicon.ico', size: 32 },
+    ];
+
+    for (const target of favTargets) {
+      const outputPath = path.join(publicDir, target.name);
+      await sharp(favBuffer)
+        .resize(target.size, target.size, {
+          fit: 'contain',
+          background: { r: 0, g: 0, b: 0, alpha: 0 }
+        })
+        .png()
+        .toFile(outputPath);
+      console.log(`✓ Generated transparent ${target.name} (${target.size}x${target.size}) for browser tab`);
+    }
   }
 
-  const targets = [
-    { name: 'logo-512.png', size: 512 },
-    { name: 'logo-192.png', size: 192 },
-    { name: 'apple-touch-icon.png', size: 180 },
-    { name: 'favicon-32x32.png', size: 32 },
-    { name: 'favicon-16x16.png', size: 16 },
-    { name: 'favicon.ico', size: 32 },
-  ];
+  // 2. Mobile PWA & App Icons (Solid Black Circular Emblem)
+  if (fs.existsSync(logoPngPath)) {
+    const logoBuffer = fs.readFileSync(logoPngPath);
+    const appTargets = [
+      { name: 'logo-512.png', size: 512 },
+      { name: 'logo-192.png', size: 192 },
+      { name: 'apple-touch-icon.png', size: 180 },
+    ];
 
-  console.log('Generating crisp PNG & ICO icons with tight crop (no extra padding)...');
-
-  for (const target of targets) {
-    const outputPath = path.join(publicDir, target.name);
-    await sharp(sourceBuffer)
-      .resize(target.size, target.size, { fit: 'cover' })
-      .png()
-      .toFile(outputPath);
-    console.log(`✓ Generated ${target.name} (${target.size}x${target.size})`);
+    for (const target of appTargets) {
+      const outputPath = path.join(publicDir, target.name);
+      await sharp(logoBuffer)
+        .resize(target.size, target.size, { fit: 'cover' })
+        .png()
+        .toFile(outputPath);
+      console.log(`✓ Generated app icon ${target.name} (${target.size}x${target.size}) for mobile/PWA`);
+    }
   }
 
   console.log('All icons generated successfully!');
