@@ -17,6 +17,7 @@ import { AdminGuard } from './AdminGuard';
 import { CATEGORIES_LIST, getArticleBrand } from '../categories';
 import { prepareHighFidelityHtml } from '../lib/htmlParser';
 import SorterControl from './SorterControl';
+import BrandingSettings from './BrandingSettings';
 
 interface AdminPanelProps {
   articles: Article[];
@@ -43,7 +44,7 @@ export default function AdminPanel({
   });
 
   // Editor states
-  const [activeTab, setActiveTab] = useState<'overview' | 'manage' | 'editor' | 'logs' | 'smartphones' | 'data-center' | 'sorter-control'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'manage' | 'editor' | 'logs' | 'smartphones' | 'data-center' | 'sorter-control' | 'branding'>('overview');
   const [selectedArticleId, setSelectedArticleId] = useState<string | null>(null);
   const [adminSearchQuery, setAdminSearchQuery] = useState('');
 
@@ -2043,6 +2044,18 @@ export default function AdminPanel({
             <SlidersHorizontal className="h-4 w-4" />
             SORTER CONTROL
           </button>
+
+          <button
+            onClick={() => setActiveTab('branding')}
+            className={`px-4 py-2.5 rounded-xl text-xs uppercase font-mono tracking-wider flex items-center gap-2 transition-all cursor-pointer ${
+              activeTab === 'branding' 
+                ? 'bg-purple-600/10 border border-purple-500/30 text-purple-400' 
+                : 'text-zinc-400 hover:text-white hover:bg-zinc-900/40 border border-transparent'
+            }`}
+          >
+            <Sparkles className="h-4 w-4" />
+            BRANDING & LOGO
+          </button>
         </div>
 
         {/* Long Responsive Search Navbar (Below tabs) for Blog Posts */}
@@ -3122,6 +3135,11 @@ export default function AdminPanel({
               }} 
               onNavigate={onNavigate}
             />
+          )}
+
+          {/* TAB 2.85: BRANDING & LOGO CONTROL */}
+          {activeTab === 'branding' && (
+            <BrandingSettings />
           )}
 
           {/* TAB 3: DUAL-PANE SCI-FI COMPOSER & LIVE PREVIEW */}

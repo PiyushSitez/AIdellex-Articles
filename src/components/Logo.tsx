@@ -1,12 +1,32 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
+import { getCachedLogoUrl, fetchCustomLogoUrl } from '../lib/supabaseLogo';
 
 interface LogoProps {
   size?: 'sm' | 'md' | 'lg' | 'splash';
   className?: string;
+  hasRing?: boolean;
 }
 
-export function Logo({ size = 'md', className = '' }: LogoProps) {
+export function Logo({ size = 'md', className = '', hasRing = false }: LogoProps) {
+  const [customLogoUrl, setCustomLogoUrl] = useState<string | null>(getCachedLogoUrl());
+
+  useEffect(() => {
+    // 1. Fetch Supabase logo if configured
+    fetchCustomLogoUrl().then((url) => {
+      if (url) setCustomLogoUrl(url);
+    });
+
+    // 2. Listen to real-time local updates
+    const handleUpdate = (e: any) => {
+      if (e.detail) {
+        setCustomLogoUrl(e.detail);
+      }
+    };
+    window.addEventListener('aidellex_logo_updated', handleUpdate);
+    return () => window.removeEventListener('aidellex_logo_updated', handleUpdate);
+  }, []);
+
   const sizeClasses = {
     sm: 'h-8 w-8 text-[10px]',
     md: 'h-9 w-9 text-xs',
@@ -14,73 +34,112 @@ export function Logo({ size = 'md', className = '' }: LogoProps) {
     splash: 'h-24 w-24 sm:h-28 sm:w-28 text-3xl sm:text-4xl'
   };
 
-  const coreInsets = {
-    sm: 'inset-[1.5px]',
-    md: 'inset-[2px]',
-    lg: 'inset-[2.5px]',
-    splash: 'inset-[4px]'
-  };
-
-  const microRingInsets = {
-    sm: 'inset-[3px]',
-    md: 'inset-[4px]',
-    lg: 'inset-[5px]',
-    splash: 'inset-[8px]'
+  const ringPadding = {
+    sm: 'sm:p-[1.5px]',
+    md: 'sm:p-[2px]',
+    lg: 'sm:p-[2.5px]',
+    splash: 'sm:p-[3px]'
   };
 
   return (
     <motion.div 
-      className={`group relative flex items-center justify-center rounded-full shrink-0 select-none ${sizeClasses[size]} ${className}`}
+      className={`group relative flex items-center justify-center shrink-0 select-none ${sizeClasses[size]} ${className}`}
       whileHover={{ scale: 1.05 }}
-      transition={{ duration: 0.3, ease: "easeOut" }}
+      transition={{ duration: 0.25, ease: "easeOut" }}
       aria-label="Aidellex Official Logo"
     >
-      {/* 1. SOFT PULSING NEON GLOW */}
-      <motion.div
-        className="absolute inset-[-4px] rounded-full bg-gradient-to-tr from-purple-600/40 via-blue-500/30 to-cyan-400/40 opacity-45 blur-md pointer-events-none"
-        animate={{
-          opacity: [0.35, 0.65, 0.35],
-        }}
-        transition={{
-          duration: 3.5,
-          repeat: Infinity,
-          ease: "easeInOut"
-        }}
-      />
+      {/* 
+        PURPLE-BLUE GRADIENT RING:
+        - Only enabled when hasRing={true} (strictly in Navbar)
+        - On mobile (max-sm), displays clean original circular logo as requested 
+      */}
+      {hasRing && (
+        <>
+          {/* Subtle Ambient Glow behind the ring (Desktop Navbar only) */}
+          <div className="hidden sm:block absolute -inset-[2px] rounded-full bg-gradient-to-tr from-purple-600 via-indigo-500 to-blue-500 opacity-60 blur-[3px] pointer-events-none" />
 
-      {/* 2. CONTINUOUSLY ROTATING CIRCULAR GRADIENT RING */}
-      <div className="absolute inset-0 rounded-full overflow-hidden pointer-events-none">
-        <motion.div
-          style={{ 
-            background: 'conic-gradient(from 0deg, #a855f7, #6366f1, #06b6d4, #2dd4bf, #a855f7)',
-            width: '200%',
-            height: '200%',
-            position: 'absolute',
-            top: '-50%',
-            left: '-50%',
-          }}
-          animate={{ rotate: 360 }}
-          transition={{
-            duration: 10,
-            repeat: Infinity,
-            ease: "linear"
-          }}
-        />
+          {/* Purple-Blue Gradient Ring Border */}
+          <div className={`absolute inset-0 rounded-full sm:bg-gradient-to-tr sm:from-purple-600 sm:via-indigo-500 sm:to-blue-500 max-sm:bg-transparent ${ringPadding[size]} pointer-events-none transition-all duration-300 shadow-[0_0_10px_rgba(168,85,247,0.35)] max-sm:shadow-none`}>
+            {/* Dark spacer to give sharp ring line */}
+            <div className="hidden sm:block w-full h-full rounded-full bg-[#050505]" />
+          </div>
+        </>
+      )}
+
+      {/* 
+        CIRCULAR LOGO CORE CONTAINER:
+        - Perfect circle (rounded-full)
+        - Crisp black background
+        - Perfectly fitted content
+      */}
+      <div className={`relative z-10 w-full h-full rounded-full overflow-hidden flex items-center justify-center bg-black ${hasRing ? 'p-[1.5px] sm:p-[2.5px]' : 'border border-white/10'}`}>
+        {customLogoUrl ? (
+          /* Custom Supabase or uploaded image */
+          <img 
+            src={customLogoUrl} 
+            alt="Aidellex Logo" 
+            className="w-full h-full object-cover rounded-full select-none pointer-events-none"
+            loading="eager"
+            onError={() => setCustomLogoUrl(null)}
+          />
+        ) : (
+          /* Official Circular Cyber SVG Logo (Crisp, perfectly fitted vector) */
+          <svg 
+            xmlns="http://www.w3.org/2000/svg" 
+            viewBox="0 0 512 512" 
+            className="w-full h-full rounded-full select-none"
+          >
+            <defs>
+              <linearGradient id={`innerGrad-${size}`} x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#a855f7" />
+                <stop offset="40%" stopColor="#6366f1" />
+                <stop offset="80%" stopColor="#06b6d4" />
+                <stop offset="100%" stopColor="#2dd4bf" />
+              </linearGradient>
+            </defs>
+
+            {/* Solid circular black background */}
+            <circle cx="256" cy="256" r="256" fill="#000000" />
+
+            {/* Inner neon border */}
+            <circle 
+              cx="256" 
+              cy="256" 
+              r="228" 
+              fill="none" 
+              stroke={`url(#innerGrad-${size})`} 
+              strokeWidth="28" 
+            />
+
+            {/* Inner micro-depth accent */}
+            <circle 
+              cx="256" 
+              cy="256" 
+              r="198" 
+              fill="none" 
+              stroke="#06b6d4" 
+              strokeWidth="4" 
+              opacity="0.5" 
+            />
+
+            {/* Centered White "AI" Brand Typography */}
+            <text 
+              x="256" 
+              y="272" 
+              fontFamily="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Montserrat, Inter, sans-serif" 
+              fontWeight="900" 
+              fontSize="188" 
+              fill="#ffffff" 
+              textAnchor="middle" 
+              dominantBaseline="central" 
+              letterSpacing="3"
+            >
+              AI
+            </text>
+          </svg>
+        )}
       </div>
-
-      {/* 3. SOLID BLACK INNER CORE (Creates crisp circular ring border) */}
-      <div className={`absolute ${coreInsets[size]} rounded-full bg-black z-10 pointer-events-none`} />
-
-      {/* 4. DELICATE INNER MICRO-RING (Cyber depth effect) */}
-      <div className={`absolute ${microRingInsets[size]} rounded-full border border-cyan-400/25 z-10 pointer-events-none`} />
-
-      {/* 5. OFFICIAL WHITE "AI" BRAND GLYPH (Centered with precision) */}
-      <div className="relative z-20 text-white font-sans font-black tracking-wider leading-none select-none drop-shadow-[0_0_10px_rgba(255,255,255,0.4)]">
-        AI
-      </div>
-      
-      {/* 6. HOVER EFFECT: AMBIENT NEON FLARE */}
-      <div className="absolute inset-[-6px] rounded-full bg-cyan-400/20 blur-xl opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none" />
     </motion.div>
   );
 }
+export default Logo;

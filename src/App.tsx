@@ -37,6 +37,7 @@ import { checkAdultWords, playSafetyAlarmSound, filterArticlesFuzzy } from './li
 import { AIAssistantPage } from './components/AIAssistantPage';
 import { AdminAIPage } from './components/AdminAIPage';
 import { AdminFAQPage } from './components/AdminFAQPage';
+import { trackGAPageView } from './lib/analytics';
 
 const getCategoryId = (catStr: string): string => {
   const clean = (catStr || '').toLowerCase().trim();
@@ -696,6 +697,12 @@ export default function App() {
   }, [activeArticleSlug, articles]);
 
   const selectedArticle = currentFullArticle || (activeArticleSlug ? (articles.find(art => art.slug.toLowerCase() === activeArticleSlug.toLowerCase()) || null) : null);
+
+  // Google Analytics 4 (GA4): Track global page views and traffic sources on every SPA route transition
+  useEffect(() => {
+    const pageTitle = selectedArticle?.title ? `${selectedArticle.title} - Aidellex` : undefined;
+    trackGAPageView(window.location.pathname + window.location.search, pageTitle);
+  }, [currentPath, selectedArticle?.id]);
 
   // Master page scroll manager for precise, professional, cyber navigation
   useEffect(() => {

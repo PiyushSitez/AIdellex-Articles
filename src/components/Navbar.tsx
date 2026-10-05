@@ -83,7 +83,7 @@ export function Navbar({
           {/* LOGO */}
           <div className="flex items-center gap-2">
             <Link href="/" className="flex items-center gap-1.5" onClick={() => onSelectCategory(null)}>
-              <Logo size="md" />
+              <Logo size="md" hasRing={true} />
               <EditableNode
                 id="logo_text"
                 defaultText="Aidellex"
