@@ -1,19 +1,21 @@
-const CACHE_NAME = 'aidellex-cache-v2';
+const CACHE_NAME = 'aidellex-cache-v3';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',
-  '/logo.svg',
-  '/logo.svg?v=2',
+  '/logo.png',
+  '/logo.png?v=5',
   '/logo-192.png',
-  '/logo-192.png?v=2',
+  '/logo-192.png?v=5',
   '/logo-512.png',
-  '/logo-512.png?v=2',
+  '/logo-512.png?v=5',
   '/favicon-32x32.png',
-  '/favicon-32x32.png?v=2',
+  '/favicon-32x32.png?v=5',
   '/favicon-16x16.png',
+  '/favicon-16x16.png?v=5',
   '/favicon.ico',
+  '/favicon.ico?v=5',
   '/apple-touch-icon.png',
-  '/apple-touch-icon.png?v=2',
+  '/apple-touch-icon.png?v=5',
   '/manifest.json'
 ];
 
