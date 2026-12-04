@@ -29,7 +29,7 @@ import AdminPanel from './components/AdminPanel';
 import { PrivacyPage, TermsPage, AboutPage, ContactPage, AIPage, EarningPage, TechPage, SmartPhonesPage, StudentArenaPage } from './components/Pages';
 import { Footer } from './components/Footer';
 import { Link } from './components/Link';
-import { Flame, ShieldCheck, Sparkles, AlertTriangle, ArrowRight, Coins, Newspaper, BookOpen, CheckCircle, Database, GraduationCap, Search, Bell, X, HelpCircle, ChevronDown, ChevronUp } from 'lucide-react';
+import { Flame, ShieldCheck, Sparkles, AlertTriangle, ArrowRight, Coins, Newspaper, BookOpen, CheckCircle, Database, GraduationCap, Search, Bell, X, HelpCircle, ChevronDown, ChevronUp, ChevronRight } from 'lucide-react';
 import { VisualEditor, DEFAULT_CUSTOMIZATIONS, WebsiteCustomizations } from './components/VisualEditor';
 import { CATEGORIES_LIST, getCategorySlug, formatBrandUrl, parseBrandFromUrl, getArticleBrand } from './categories';
 import { InstallPrompt } from './components/InstallPrompt';
@@ -182,6 +182,20 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
   const [catSearchQuery, setCatSearchQuery] = useState('');
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem('aidellex_theme');
+      if (saved === 'light' || saved === 'dark') return saved;
+    }
+    return 'dark';
+  });
+
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.classList.toggle('dark', theme === 'dark');
+      localStorage.setItem('aidellex_theme', theme);
+    }
+  }, [theme]);
 
   const logicalPath = getLogicalPath(currentPath);
 
@@ -205,6 +219,22 @@ export default function App() {
           const parsed = JSON.parse(saved);
           if (parsed?.elements?.hero_btn_left?.text === 'Explore AI') {
             parsed.elements.hero_btn_left.text = 'Explore Articles';
+          }
+          if (parsed?.elements?.hero_heading) {
+            const oldText = (parsed.elements.hero_heading.text || '').toLowerCase();
+            if (oldText.includes('money') || oldText.includes('finance')) {
+              parsed.elements.hero_heading.text = DEFAULT_CUSTOMIZATIONS.elements.hero_heading.text;
+            }
+            parsed.elements.hero_heading.textAlign = 'center';
+            parsed.elements.hero_heading.textColor = '';
+          }
+          if (parsed?.elements?.hero_desc) {
+            const oldDesc = (parsed.elements.hero_desc.text || '').toLowerCase();
+            if (oldDesc.includes('liquidity') || oldDesc.includes('quantum') || oldDesc.includes('income')) {
+              parsed.elements.hero_desc.text = DEFAULT_CUSTOMIZATIONS.elements.hero_desc.text;
+            }
+            parsed.elements.hero_desc.textAlign = 'center';
+            parsed.elements.hero_desc.textColor = '';
           }
           return parsed;
         } catch {}
@@ -971,47 +1001,49 @@ export default function App() {
                 handleSelectCategory(null);
                 handleNavigate('/');
               }}
-              className="px-4 py-2 text-xs font-mono font-bold text-zinc-400 hover:text-white bg-white/5 border border-white/5 hover:border-cyan-500/35 rounded-xl transition-all cursor-pointer flex items-center gap-1.5"
+              className="px-4 py-2 text-xs font-sans font-medium text-[#174EA6] bg-[#E8F0FE] hover:bg-[#D2E3FC] rounded-full transition-colors cursor-pointer flex items-center gap-1.5"
             >
-              ← RETURN HOME
+              ← Return Home
             </button>
-            <span className="text-[10px] font-mono text-zinc-600 bg-[#0d0d11]/80 px-3 py-1.5 rounded-lg border border-white/5">
-              {displayedArticles.length} CHANNELS LIVE
+            <span className="text-xs font-sans font-medium text-[#3C4043] dark:text-zinc-300 bg-[#F1F3F4] dark:bg-white/10 px-3.5 py-1.5 rounded-full">
+              {displayedArticles.length} Articles
             </span>
           </div>
 
-          <div className="space-y-4 text-center md:text-left border-b border-white/5 pb-8">
-            <div className="space-y-1">
-              <span className="font-mono text-xs text-cyan-400 font-extrabold uppercase tracking-widest">{activeCategory.toUpperCase()} CHANNEL active</span>
-              <h2 className="font-display font-black text-3xl md:text-5xl text-white tracking-tight leading-none capitalize">
+          <div className="space-y-4 text-left pb-4">
+            <div className="space-y-2">
+              <span className="inline-flex items-center bg-[#D2E3FC] text-[#174EA6] rounded-full px-3 py-1 font-sans text-xs font-medium capitalize">
+                {activeCategory.replace(/_/g, ' ').replace(/-/g, ' ')}
+              </span>
+              <h2 className="font-display font-bold text-3xl md:text-5xl text-[#1F1F1F] dark:text-white tracking-tight leading-tight capitalize">
                 {title}
               </h2>
-              <p className="font-sans text-sm text-zinc-400 max-w-2xl leading-relaxed">{tagline}</p>
+              <p className="font-sans text-sm sm:text-base text-[#5F6368] dark:text-zinc-400 max-w-2xl leading-relaxed">{tagline}</p>
             </div>
 
-            {/* RESPONSIVE SEGMENTED CYBERPUNK SEARCH INPUT */}
+            {/* CLEAN BORDERLESS SEARCH INPUT */}
             <div className="w-full max-w-2xl pt-2">
               <div className="relative group">
                 <span className="absolute inset-y-0 left-0 flex items-center pl-4 pointer-events-none">
-                  <Search className={`h-4.5 w-4.5 transition-colors duration-300 ${
-                    isAdultDetected ? "text-red-500 animate-pulse" : "text-cyan-400 group-focus-within:text-cyan-300"
+                  <Search className={`h-4.5 w-4.5 transition-colors duration-200 ${
+                    isAdultDetected ? "text-red-500" : "text-[#5F6368] dark:text-zinc-400"
                   }`} />
                 </span>
                 <input
                   type="text"
                   value={catSearchQuery}
                   onChange={(e) => setCatSearchQuery(e.target.value)}
-                  placeholder={`Search for articles in ${title.toLowerCase()} (e.g., 'neural network', 'automation')...`}
-                  className={`w-full rounded-xl border bg-[#050508]/80 py-3.5 pl-11 pr-10 text-sm font-sans tracking-wide text-white outline-none placeholder-zinc-650 transition-all duration-300 ${
+                  placeholder={`Search articles in ${title.toLowerCase()}...`}
+                  className={`w-full rounded-full bg-[#F1F3F4] dark:bg-[#111217] py-3.5 pl-11 pr-10 text-sm font-sans text-[#1F1F1F] dark:text-white outline-none placeholder-[#5F6368] dark:placeholder-zinc-500 transition-all duration-200 ${
                     isAdultDetected 
-                      ? "border-red-500/50 focus:border-red-500 focus:ring-1 focus:ring-red-500/20" 
-                      : "border-white/5 focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/20 hover:border-white/10"
+                      ? "ring-2 ring-red-500/50" 
+                      : "focus:ring-2 focus:ring-[#1967D2]"
                   }`}
                 />
                 {catSearchQuery && (
                   <button
                     onClick={() => setCatSearchQuery('')}
-                    className="absolute inset-y-0 right-0 flex items-center pr-3.5 text-zinc-500 hover:text-white transition-colors"
+                    className="absolute inset-y-0 right-0 flex items-center pr-4 text-[#5F6368] hover:text-[#1F1F1F] dark:text-zinc-400 dark:hover:text-white transition-colors cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -1021,33 +1053,33 @@ export default function App() {
           </div>
 
           {isAdultDetected ? (
-            <div className="py-12 px-6 text-center space-y-4 bg-red-950/10 border border-red-500/20 rounded-2xl max-w-2xl mx-auto backdrop-blur-sm">
-              <div className="inline-flex items-center justify-center p-3 rounded-full bg-red-500/10 text-red-400 mb-1 animate-bounce">
+            <div className="py-10 px-6 text-center space-y-4 bg-[#FCE8E6] rounded-[28px] max-w-2xl mx-auto">
+              <div className="inline-flex items-center justify-center p-3 rounded-full bg-red-500/10 text-red-600 mb-1">
                 <AlertTriangle className="h-6 w-6" />
               </div>
-              <h3 className="font-display font-bold text-lg text-red-200">
+              <h3 className="font-display font-bold text-lg text-[#1F1F1F]">
                 Content Safety Standard Check
               </h3>
-              <p className="font-sans text-xs text-zinc-400 leading-relaxed">
-                Your search query contains terms restricted by Aidellex content guidelines. Please clear your search and query general educational or technical items.
+              <p className="font-sans text-sm text-[#3C4043] leading-relaxed">
+                Your search query contains terms restricted by Aidellex content guidelines. Please clear your search and query general educational or technical topics.
               </p>
               <button 
                 onClick={() => setCatSearchQuery('')}
-                className="mt-3 px-5 py-2 text-xs font-mono font-bold text-white bg-red-500 hover:bg-red-600 rounded-lg transition-all"
+                className="mt-2 px-5 py-2.5 text-xs font-sans font-medium text-white bg-red-600 hover:bg-red-700 rounded-full transition-all cursor-pointer"
               >
-                Clear Safety Block
+                Clear Search
               </button>
             </div>
           ) : catSearchQuery !== '' && filteredDisplayedArticles.length === 0 ? (
-            <div className="py-20 text-center space-y-3 max-w-md mx-auto">
-              <AlertTriangle className="h-8 w-8 text-amber-500/70 mx-auto" />
-              <div className="font-display font-semibold text-lg text-zinc-300">Not Available</div>
-              <p className="font-sans text-xs text-zinc-500 leading-relaxed">
-                We found 0 articles matching your core search terms inside {title}. Please try a different query pattern or reset search field.
+            <div className="py-16 text-center space-y-3 max-w-md mx-auto">
+              <AlertTriangle className="h-8 w-8 text-amber-500 mx-auto" />
+              <div className="font-display font-bold text-lg text-[#1F1F1F] dark:text-white">No matching articles</div>
+              <p className="font-sans text-sm text-[#5F6368] dark:text-zinc-400 leading-relaxed">
+                We found 0 articles matching your search inside {title}. Try another keyword or view all articles.
               </p>
               <button 
                 onClick={() => setCatSearchQuery('')}
-                className="mt-2 px-4 py-1.5 text-xs font-mono font-bold text-zinc-400 hover:text-white bg-white/5 hover:bg-white/10 border border-white/5 rounded-lg transition-all"
+                className="mt-2 px-5 py-2 text-xs font-sans font-medium text-[#174EA6] bg-[#E8F0FE] hover:bg-[#D2E3FC] rounded-full transition-all cursor-pointer"
               >
                 View All Articles
               </button>
@@ -1055,7 +1087,7 @@ export default function App() {
           ) : isLoadingArticles && filteredDisplayedArticles.length === 0 ? (
             <ArticleGridSkeleton count={6} />
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {filteredDisplayedArticles.map((art, idx) => (
                 <ArticleCard 
                   key={`${art.id}-${idx}`} 
@@ -1075,14 +1107,14 @@ export default function App() {
     if (logicalPath === '/latest') {
       return (
         <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8 space-y-8">
-          <div className="border-b border-zinc-950 pb-6 text-center md:text-left">
-            <h2 className="font-display font-bold text-3xl text-white">Latest Intelligence Briefings</h2>
-            <p className="text-zinc-500 text-xs font-mono uppercase mt-1">Updated in real-time</p>
+          <div className="pb-4 text-left space-y-1.5">
+            <h2 className="font-display font-bold text-3xl text-[#1F1F1F] dark:text-white">Latest Intelligence Briefings</h2>
+            <p className="text-[#5F6368] dark:text-zinc-400 text-sm font-sans">Recently published articles and updates.</p>
           </div>
           {isLoadingArticles && latestArticles.length === 0 ? (
             <ArticleGridSkeleton count={6} />
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {latestArticles.map(art => (
                 <ArticleCard 
                   key={art.id} 
@@ -1101,14 +1133,14 @@ export default function App() {
     if (logicalPath === '/trending') {
       return (
         <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8 space-y-8">
-          <div className="border-b border-zinc-950 pb-6 text-center md:text-left">
-            <h2 className="font-display font-bold text-3xl text-white">High Frequency Trending Signals</h2>
-            <p className="text-zinc-500 text-xs font-mono uppercase mt-1">Dynamic view analytics metrics</p>
+          <div className="pb-4 text-left space-y-1.5">
+            <h2 className="font-display font-bold text-3xl text-[#1F1F1F] dark:text-white">Trending Briefings</h2>
+            <p className="text-[#5F6368] dark:text-zinc-400 text-sm font-sans">Most read stories across AI, technology, and finance.</p>
           </div>
           {isLoadingArticles && trendingArticles.length === 0 ? (
             <ArticleGridSkeleton count={6} />
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {trendingArticles.map(art => (
                 <ArticleCard 
                   key={art.id} 
@@ -1162,70 +1194,44 @@ export default function App() {
         {/* COMPREHENSIVE SUBSECTION BLOCKS */}
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-10 md:space-y-14 lg:space-y-16 animate-fade-in">
           
-          {/* CATEGORY EXPLORATION TILES */}
+          {/* AIDELLEX TECH BRAND BOXES */}
           <Categories 
             onSelectCategory={handleSelectCategory}
+            onSelectBrand={(brandId) => {
+              handleNavigate(`/category/Mobile_Tech/${formatBrandUrl(brandId)}`);
+            }}
             onSearch={handleCategorySearch}
-            articlesCount={(() => {
-              const counts: { [key: string]: number } = {};
-              CATEGORIES_LIST.forEach(cat => {
-                const catId = cat.id.toLowerCase();
-                // Real counts: filter articles that match the category directly or mapped through navbarCategories
-                const matches = articles.filter(a => {
-                  const pc = (a.category || '').toLowerCase().trim();
-                  if (pc === catId) return true;
-                  
-                  // For master sectors (ai, earning, tech), also map matching subcategories to the master
-                  const isMaster = ['ai', 'earning', 'tech'].includes(catId);
-                  if (isMaster && getCategoryId(pc) === catId) return true;
-                  
-                  if (Array.isArray(a.navbarCategories)) {
-                    return a.navbarCategories.some((nc: string) => {
-                      const ncClean = (nc || '').toLowerCase().trim();
-                      if (ncClean === catId) return true;
-                      if (isMaster && getCategoryId(ncClean) === catId) return true;
-                      return false;
-                    });
-                  }
-                  return false;
-                });
-                counts[catId] = matches.length;
-              });
-              return counts as { ai: number; earning: number; tech: number; [key: string]: number };
-            })()}
           />
           
-          {/* SECTION 1: TRENDING AI INTEL (3-5 items) */}
+          {/* TRENDING TECH ARTICLES */}
           {(() => {
             const rawBriefs = articles.filter(a => 
-              getCategoryId(a.category) === 'ai' || 
-              (a.navbarCategories || []).some((nc: string) => getCategoryId(nc) === 'ai') || 
-              (trendingOrder.length > 0 ? trendingOrder.includes(a.id) : a.trending)
+              (trendingOrder.length > 0 ? trendingOrder.includes(a.id) : a.trending) ||
+              getCategoryId(a.category) === 'tech' ||
+              a.category === 'smart-phones'
             );
             
-            const trendingAiBriefs = (() => {
+            const trendingTechBriefs = (() => {
+              const source = rawBriefs.length > 0 ? rawBriefs : articles;
               if (trendingOrder && trendingOrder.length > 0) {
                 const orderMap = new Map(trendingOrder.map((id, index) => [id, index]));
-                return [...rawBriefs].sort((a, b) => {
+                return [...source].sort((a, b) => {
                   const idxA = orderMap.has(a.id) ? orderMap.get(a.id)! : 9999 + articles.findIndex(x => x.id === a.id);
                   const idxB = orderMap.has(b.id) ? orderMap.get(b.id)! : 9999 + articles.findIndex(x => x.id === b.id);
                   return idxA - idxB;
                 });
               }
-              return rawBriefs;
+              return source;
             })().slice(0, 4);
 
-            if (trendingAiBriefs.length === 0) {
+            if (trendingTechBriefs.length === 0) {
               if (isLoadingArticles) {
                 return (
                   <section className="space-y-6">
-                    <div className="flex items-center justify-between border-b border-zinc-950 pb-4">
-                      <div className="flex items-center gap-2">
-                        <Flame className="h-5 w-5 text-purple-400 fill-current animate-pulse" />
-                        <h2 className="font-display font-semibold text-lg md:text-xl tracking-wider uppercase text-white">
-                          Trending AI News
-                        </h2>
-                      </div>
+                    <div className="flex items-center justify-between pb-2">
+                      <h2 className="font-display font-bold text-2xl sm:text-3xl text-[#1F1F1F] dark:text-white">
+                        Trending Tech Articles
+                      </h2>
                     </div>
                     <div className="space-y-6">
                       <ArticleCardSkeleton isHorizontal={true} />
@@ -1242,23 +1248,24 @@ export default function App() {
             }
             return (
               <section className="space-y-6">
-                <div className="flex items-center justify-between border-b border-zinc-950 pb-4">
-                  <div className="flex items-center gap-2">
-                    <Flame className="h-5 w-5 text-purple-400 fill-current animate-pulse" />
-                    <h2 className="font-display font-semibold text-lg md:text-xl tracking-wider uppercase text-white">
-                      Trending AI News
-                    </h2>
-                  </div>
-                  <button onClick={() => handleNavigate('/ai')} className="font-mono text-xs text-purple-400 uppercase tracking-widest hover:underline flex items-center gap-1 cursor-pointer">
-                    <span>Explore Sector</span> <ArrowRight className="h-3 w-3" />
+                <div className="flex items-center justify-between pb-2">
+                  <h2 className="font-display font-bold text-2xl sm:text-3xl text-[#1F1F1F] dark:text-white tracking-tight transition-colors duration-500">
+                    Trending Tech Articles
+                  </h2>
+                  <button
+                    onClick={() => handleNavigate('/trending')}
+                    className="inline-flex items-center gap-1 font-sans text-sm font-medium text-[#1967D2] dark:text-[#8AB4F8] hover:underline cursor-pointer"
+                  >
+                    <span>View All</span>
+                    <ChevronRight className="h-4 w-4" />
                   </button>
                 </div>
 
                 <div className="space-y-6">
                   {/* Top Highlighted Horizontal Card */}
-                  {trendingAiBriefs[0] && (
+                  {trendingTechBriefs[0] && (
                     <ArticleCard 
-                      article={trendingAiBriefs[0]} 
+                      article={trendingTechBriefs[0]} 
                       isHorizontal={true} 
                       isEditMode={isEditMode}
                       activeElementId={activeElementId}
@@ -1267,9 +1274,9 @@ export default function App() {
                   )}
 
                   {/* Secondary Briefs in 3-column format */}
-                  {trendingAiBriefs.length > 1 && (
+                  {trendingTechBriefs.length > 1 && (
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                      {trendingAiBriefs.slice(1, 4).map((art) => (
+                      {trendingTechBriefs.slice(1, 4).map((art) => (
                         <ArticleCard 
                           key={art.id} 
                           article={art} 
@@ -1285,238 +1292,63 @@ export default function App() {
             );
           })()}
 
-          {/* SECTION: WHY CHOOSE AIDELLEX? KEY VERIFIED HEALTH INDICATORS */}
-          <section className="space-y-10 pt-4 border-t border-white/5">
-            <div className="space-y-3 text-center md:text-left max-w-3xl">
-              <div className="inline-flex items-center gap-1.5 bg-purple-950/20 border border-purple-500/20 rounded-full px-3.5 py-1 font-mono text-[10px] tracking-widest text-[#a855f7] font-bold uppercase animate-pulse">
-                <span>VERIFIED INTELLIGENCE HUB</span>
-              </div>
-              <h2 className="font-display font-black text-2xl sm:text-3xl md:text-4xl text-white tracking-tight leading-tight">
-                Why Elite Readers Trust The Aidellex Intelligence Matrix
+          {/* FREQUENTLY ASKED QUESTIONS (Borderless soft cards) */}
+          <section className="pt-6 space-y-6 text-left">
+            <div className="space-y-2">
+              <h2 className="font-display font-bold text-2xl sm:text-3xl text-[#1F1F1F] dark:text-white tracking-tight transition-colors duration-500">
+                Frequently asked questions.
               </h2>
-              <p className="font-sans text-sm text-zinc-400 leading-normal">
-                See how we engineer pristine, high-fidelity article layouts, verified data projections, and action-ready passive assets to offer maximum utility.
-              </p>
-            </div>
-
-            {/* Vertically stacked blocks - One under the other with nice spacing */}
-            <div className="space-y-5 md:space-y-6">
-              
-              {/* Feature Box 1: Why Aidellex is Great */}
-              <div className="group relative overflow-hidden bg-[#0a0a0d] border border-white/5 rounded-2xl p-6 md:p-8 flex flex-col md:flex-row gap-6 items-start hover:border-purple-500/35 transition-all duration-300 hover:shadow-[0_0_30px_rgba(168,85,247,0.06)]">
-                <div className="absolute top-0 left-0 w-[4px] h-full bg-gradient-to-b from-purple-500 to-transparent opacity-60 group-hover:opacity-100 transition-opacity" />
-                <div className="p-3.5 rounded-xl bg-purple-950/20 border border-purple-500/15 text-purple-400 shrink-0 group-hover:scale-105 transition-transform duration-300 shadow-[0_0_15px_rgba(168,85,247,0.1)]">
-                  <Sparkles className="h-6 w-6" />
-                </div>
-                <div className="space-y-2 text-left">
-                  <h3 className="font-display font-bold text-lg md:text-xl text-white group-hover:text-purple-300 transition-colors">
-                    Focused Clarity in a High-Noise Digital Sea
-                  </h3>
-                  <p className="font-sans text-sm text-zinc-400 leading-relaxed">
-                    Aidellex is designed specifically for intelligence seekers who value precision. We strictly filter out the fluff, promotional ads, and standard media distraction. Our system distills complex, multi-million dollar tech breakthroughs and monetization trends into extremely pure, concept-dense briefings. Each sentence is formulated to deliver maximum strategic leverage per word.
-                  </p>
-                </div>
-              </div>
-
-              {/* Feature Box 2: Premium Article Depth & Quality */}
-              <div className="group relative overflow-hidden bg-[#0a0a0d] border border-white/5 rounded-2xl p-6 md:p-8 flex flex-col md:flex-row gap-6 items-start hover:border-cyan-500/35 transition-all duration-300 hover:shadow-[0_0_30px_rgba(6,182,212,0.06)]">
-                <div className="absolute top-0 left-0 w-[4px] h-full bg-gradient-to-b from-cyan-500 to-transparent opacity-60 group-hover:opacity-100 transition-opacity" />
-                <div className="p-3.5 rounded-xl bg-cyan-950/20 border border-cyan-500/15 text-cyan-400 shrink-0 group-hover:scale-105 transition-transform duration-300 shadow-[0_0_15px_rgba(6,182,212,0.1)]">
-                  <BookOpen className="h-6 w-6" />
-                </div>
-                <div className="space-y-2 text-left">
-                  <h3 className="font-display font-bold text-lg md:text-xl text-white group-hover:text-cyan-300 transition-colors">
-                    Masterfully Structured & Asset-Grade Articles
-                  </h3>
-                  <p className="font-sans text-sm text-zinc-400 leading-relaxed">
-                    Every article published here is engineered for immediate strategic value. We equip each briefing with complete tactical highlights, step-by-step setup checklists, expert insights, and clear data tables. These aren't just articles—they are comprehensive intellectual assets written by sector-specialist analysts to help you understand and act.
-                  </p>
-                </div>
-              </div>
-
-              {/* Feature Box 3: Real, Active & Continuously Updated Data */}
-              <div className="group relative overflow-hidden bg-[#0a0a0d] border border-white/5 rounded-2xl p-6 md:p-8 flex flex-col md:flex-row gap-6 items-start hover:border-emerald-500/35 transition-all duration-300 hover:shadow-[0_0_30px_rgba(16,185,129,0.06)]">
-                <div className="absolute top-0 left-0 w-[4px] h-full bg-gradient-to-b from-emerald-500 to-transparent opacity-60 group-hover:opacity-100 transition-opacity" />
-                <div className="p-3.5 rounded-xl bg-emerald-950/20 border border-emerald-500/15 text-emerald-400 shrink-0 group-hover:scale-105 transition-transform duration-300 shadow-[0_0_15px_rgba(16,185,129,0.1)]">
-                  <CheckCircle className="h-6 w-6" />
-                </div>
-                <div className="space-y-2 text-left">
-                  <h3 className="font-display font-bold text-lg md:text-xl text-white group-hover:text-emerald-300 transition-colors">
-                    Rigorous Live Stream Verification & Real-time Feeds
-                  </h3>
-                  <p className="font-sans text-sm text-zinc-400 leading-relaxed">
-                    Outdated data is a serious liability in today's landscape. Aidellex applies rigorous verification rules to ensure all information, market graphs, and tool evaluations represent fully actualized models active in 2026. Our continuous deployment nodes refresh automatically to verify links, code snippets, and capital yields so your insights are always accurate.
-                  </p>
-                </div>
-              </div>
-
-              {/* Feature Box 4: Informational Value & Actionable Blueprints */}
-              <div className="group relative overflow-hidden bg-[#0a0a0d] border border-white/5 rounded-2xl p-6 md:p-8 flex flex-col md:flex-row gap-6 items-start hover:border-amber-500/35 transition-all duration-300 hover:shadow-[0_0_30px_rgba(245,158,11,0.06)]">
-                <div className="absolute top-0 left-0 w-[4px] h-full bg-gradient-to-b from-amber-500 to-transparent opacity-60 group-hover:opacity-100 transition-opacity" />
-                <div className="p-3.5 rounded-xl bg-amber-950/20 border border-amber-500/15 text-amber-500 shrink-0 group-hover:scale-105 transition-transform duration-300 shadow-[0_0_15px_rgba(245,158,11,0.1)]">
-                  <Database className="h-6 w-6" />
-                </div>
-                <div className="space-y-2 text-left">
-                  <h3 className="font-display font-bold text-lg md:text-xl text-white group-hover:text-amber-300 transition-colors">
-                    Monetizable Blueprints & Technical Telemetry
-                  </h3>
-                  <p className="font-sans text-sm text-zinc-400 leading-relaxed">
-                    Our focus is on high-utility knowledge. Aidellex doesn't stop at explaining "what" a technology is; we mapout exact deployment configurations, edge bandwidth leasing guidelines, cognitive APIs, and high-yield passive pipelines. We lay out the entire setup sequence on clean, readable screens so that you have a transparent roadmap to passive capital acceleration.
-                  </p>
-                </div>
-              </div>
-
-            </div>
-          </section>
-
-          {/* SECTION 5 — SEO CONTENT ABOUT AIDELLEX */}
-          <section className="pt-10 border-t border-white/5 space-y-8 text-left">
-            <div className="space-y-3">
-              <div className="inline-flex items-center gap-1.5 bg-cyan-950/20 border border-cyan-500/20 rounded-full px-3.5 py-1 font-mono text-[10px] tracking-widest text-cyan-400 font-bold uppercase select-none">
-                <span>PUBLISHER INFORMATION CORE</span>
-              </div>
-              <h2 className="font-display font-black text-2xl sm:text-3xl md:text-4xl text-white tracking-tight leading-none uppercase font-extrabold">
-                About Aidellex
-              </h2>
-              <p className="font-sans text-xs text-zinc-450 uppercase tracking-widest font-mono">
-                The Premier Source for Technology, AI, and Online Financial Literacy
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-              
-              {/* Left Column: Core Description & Philosophy */}
-              <div className="lg:col-span-7 space-y-6 text-zinc-300 font-sans text-sm leading-relaxed">
-                <p>
-                  Welcome to <strong>Aidellex</strong>, your trusted informational resource engineered from the ground up to translate the world's most sophisticated tech breakthroughs, artificial intelligence developments, and modern financial mechanisms into simple, accessible language. We operate with a core passion: advanced knowledge should never be gated behind hyper-technical jargon, proprietary credentials, or premium paywalls.
-                </p>
-                
-                <p>
-                  Whether you are a student navigating educational options, an entrepreneur identifying new monetization vectors, or an enthusiast studying artificial neural networks, our reviews and tutorials provide straightforward, direct insights. We focus heavily on clear grammar, human-vetted documentation, and beginner-friendly structure.
-                </p>
-
-                <div className="space-y-4 pt-2">
-                  <h4 className="font-display font-bold text-sm text-[#06b6d4] uppercase tracking-wider font-semibold">
-                    Our Core Editorial Standards & Value Pillars:
-                  </h4>
-                  <ul className="space-y-2 text-xs">
-                    <li className="flex items-start gap-2">
-                      <span className="text-cyan-400 mt-1 select-none">•</span>
-                      <span><strong>Rigorous Exploration</strong>: Every article is structured to provide rich conceptual models and expert analysis, vetted before public broadcast.</span>
-                    </li>
-                    <li className="flex items-start gap-2">
-                      <span className="text-cyan-400 mt-1 select-none">•</span>
-                      <span><strong>High Accessibility Design</strong>: We maintain streamlined English, enabling users from all backgrounds and language fluencies to learn rapidly.</span>
-                    </li>
-                    <li className="flex items-start gap-2">
-                      <span className="text-cyan-400 mt-1 select-none">•</span>
-                      <span><strong>Practical Implementations</strong>: Our briefings conclude with step-by-step checklists or actionable setup patterns.</span>
-                    </li>
-                    <li className="flex items-start gap-2">
-                      <span className="text-cyan-400 mt-1 select-none">•</span>
-                      <span><strong>Telemetry link checks</strong>: We verify terminal commands, tool evaluations, and code pathways to protect user efficiency.</span>
-                    </li>
-                  </ul>
-                </div>
-              </div>
-
-              {/* Right Column: Targeted Areas Coverage */}
-              <div className="lg:col-span-5 bg-[#0a0a0d]/40 border border-white/5 rounded-2.5xl p-6 space-y-5 text-left relative overflow-hidden">
-                <div className="absolute top-0 right-0 w-[100px] h-[100px] bg-purple-500/5 blur-[35px] pointer-events-none rounded-full" />
-                <h3 className="font-display font-black text-xs text-white uppercase tracking-wider border-b border-white/5 pb-2 flex items-center gap-2 font-bold">
-                  <Sparkles className="h-4 w-4 text-purple-400" />
-                  <span>Coverage Segments</span>
-                </h3>
-
-                <div className="space-y-4">
-                  <div className="space-y-1">
-                    <h5 className="font-mono text-[11px] uppercase tracking-wider text-purple-300 font-bold">1. AI Coverage Insights</h5>
-                    <p className="text-xs text-zinc-400 leading-relaxed">
-                      Understand neural architecture, model configurations, API endpoints, and natural language platforms. We break down the absolute fundamentals of artificial intelligence, machine learning pipelines, and deep automated engineering workflows.
-                    </p>
-                  </div>
-
-                  <div className="space-y-1">
-                    <h5 className="font-mono text-[11px] uppercase tracking-wider text-[#06b6d4] font-bold">2. Advanced Technology Coverage</h5>
-                    <p className="text-xs text-zinc-400 leading-relaxed">
-                      Stay updated on smartphone processing hardware, edge network devices, systems integration, and future computing trends. We provide transparent, honest product reviews stripped entirely of standard corporate advertising fluff.
-                    </p>
-                  </div>
-
-                  <div className="space-y-1">
-                    <h5 className="font-mono text-[11px] uppercase tracking-wider text-amber-500 font-bold">3. Business & Finance Context</h5>
-                    <p className="text-xs text-zinc-400 leading-relaxed">
-                      Learn the core vocabularies of modern digital finance, online income, cloud monetization structures, and passive digital pipelines. Aidellex content builds strong financial literacy, empowering you to navigate tech-heavy markets safely.
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-            </div>
-
-            <div className="bg-[#07070a]/80 border border-zinc-900 rounded-2xl p-5 text-zinc-300 text-xs leading-relaxed space-y-4">
-              <h4 className="font-display font-medium text-xs text-white uppercase tracking-wider font-semibold">
-                Future Vision of Aidellex
-              </h4>
-              <p>
-                As the modern digital economy continues to expand, Aidellex is positioned to grow alongside it. We aim to become the absolute gold standard for accessible educational content, helping readers not just understand the future, but actively help build it. We are continuously adding interactive assets, real-time code execution indicators, and comprehensive career paths to ensure your learning remains active, seamless, and completely free.
-              </p>
-            </div>
-          </section>
-
-          {/* SECTION 4 — FREQUENTLY ASKED QUESTIONS */}
-          <section className="pt-10 border-t border-white/5 space-y-8 text-left">
-            <div className="space-y-2 border-b border-white/5 pb-4">
-              <h2 className="font-display font-black text-2xl sm:text-3xl md:text-4xl text-white tracking-tight uppercase font-extrabold">
-                Frequently Asked Questions
-              </h2>
-              <p className="font-sans text-xs sm:text-sm text-zinc-400 leading-relaxed max-w-4xl">
-                Answers to common questions about Aidellex, our content, technology coverage, educational resources, and platform features.
+              <p className="font-sans text-sm sm:text-base text-[#5F6368] dark:text-zinc-400 leading-relaxed max-w-3xl transition-colors duration-500">
+                Quick answers about Aidellex, our topics, and learning resources.
               </p>
             </div>
 
             {publicFaqs.length === 0 ? (
-              <div className="py-12 text-center text-zinc-500 text-xs font-mono uppercase bg-[#08080c] border border-white/5 rounded-2xl">
-                Loading database FAQ modules...
+              <div className="py-10 text-center text-[#5F6368] dark:text-zinc-400 text-sm font-sans bg-[#F4F6F9] dark:bg-[#111217] rounded-[24px]">
+                Loading FAQs...
               </div>
             ) : (
-              <div className="max-w-4xl mx-auto space-y-3.5" role="presentation">
+              <div className="max-w-4xl space-y-3" role="presentation">
                 {publicFaqs.map((faq) => {
                   const isOpen = openFaqId === faq.id;
                   return (
                     <div 
                       key={faq.id}
-                      className={`border rounded-2xl transition-all duration-300 overflow-hidden ${
+                      className={`rounded-[22px] transition-colors duration-200 overflow-hidden ${
                         isOpen 
-                          ? 'bg-[#0b0c13] border-cyan-500/25 shadow-[0_0_20px_rgba(6,182,212,0.03)]' 
-                          : 'bg-[#070709] border-white/5 hover:border-zinc-800'
+                          ? 'bg-[#E8F0FE] dark:bg-[#161822]' 
+                          : 'bg-[#F4F6F9] hover:bg-[#E9EEF6] dark:bg-[#111217] dark:hover:bg-[#161822]'
                       }`}
                     >
                       <button
                         onClick={() => setOpenFaqId(isOpen ? null : faq.id)}
-                        className="w-full px-5 py-4 flex items-center justify-between text-left gap-4 hover:bg-white/[0.01] transition-colors focus:outline-none"
+                        className="w-full px-6 py-4.5 flex items-center justify-between text-left gap-4 transition-colors focus:outline-none cursor-pointer"
                         aria-expanded={isOpen}
-                        title="Click to expand FAQ"
                       >
-                        <span className="font-display font-bold text-sm text-zinc-100 hover:text-white transition-colors leading-relaxed">
+                        <span className={`font-display font-bold text-base leading-snug ${
+                          isOpen ? 'text-[#174EA6] dark:text-white' : 'text-[#1F1F1F] dark:text-zinc-100'
+                        }`}>
                           {faq.question}
                         </span>
-                        <span className={`p-1 bg-zinc-900 border border-white/5 rounded-lg text-zinc-450 transition-transform duration-300 ${isOpen ? 'rotate-180 text-cyan-400 border-cyan-500/20' : ''}`}>
+                        <span className={`p-1.5 rounded-full transition-transform duration-200 ${
+                          isOpen
+                            ? 'rotate-180 bg-[#D2E3FC] text-[#174EA6]'
+                            : 'bg-black/5 dark:bg-white/5 text-[#3C4043] dark:text-zinc-400'
+                        }`}>
                           <ChevronDown className="h-4 w-4" />
                         </span>
                       </button>
 
-                      {/* Smooth Animating Collapsible Drawer Core */}
                       <AnimatePresence initial={false}>
                         {isOpen && (
                           <motion.div
                             initial={{ height: 0, opacity: 0 }}
                             animate={{ height: "auto", opacity: 1 }}
                             exit={{ height: 0, opacity: 0 }}
-                            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
                             className="overflow-hidden"
                           >
-                            <div className="px-5 pb-5 text-sm font-sans text-zinc-400 leading-relaxed border-t border-white/5 pt-4 bg-black/10">
+                            <div className="px-6 pb-5 text-sm sm:text-base font-sans text-[#3C4043] dark:text-zinc-300 leading-relaxed">
                               {faq.answer}
                             </div>
                           </motion.div>
@@ -1535,24 +1367,17 @@ export default function App() {
     );
   };
 
-  // Dynamic device responsive frame styling helper for Visual Website Control Panel
   const getDeviceFrameClass = () => {
-    return "w-full min-h-screen relative transition-all duration-300";
+    return "w-full min-h-screen relative transition-colors duration-500";
   };
 
   return (
-    <div className={`min-h-screen bg-[#050505] text-zinc-100 font-sans selection:bg-cyan-500 selection:text-black relative ${isEditMode ? 'pr-0 lg:pr-[400px] xl:pr-[420px]' : ''} transition-all duration-300 overflow-x-clip`}>
+    <div className={`min-h-screen bg-white dark:bg-[#050507] text-[#1F1F1F] dark:text-zinc-100 font-sans selection:bg-[#D2E3FC] selection:text-[#174EA6] relative ${isEditMode ? 'pr-0 lg:pr-[400px] xl:pr-[420px]' : ''} transition-colors duration-500 overflow-x-clip`}>
       
       {/* BRANDED INITIAL SPLASH LOADING SCREEN */}
       <AnimatePresence>
         {showSplash && <SplashScreen />}
       </AnimatePresence>
-
-      {/* GLOBAL GLOW LAYERS */}
-      <div className="fixed inset-0 pointer-events-none overflow-hidden opacity-20 z-0">
-        <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-purple-600 rounded-full blur-[120px]" />
-        <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-cyan-600 rounded-full blur-[120px]" />
-      </div>
 
       {/* WEB BUILDER SIDEBAR EDITOR PANEL */}
       <AnimatePresence>
@@ -1579,7 +1404,7 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      {/* CHASSIS DEVICE SIMULATOR / NORMAL CONTAINER */}
+      {/* MAIN CONTAINER */}
       <motion.div 
         id="aidellex-main-app-container"
         className={getDeviceFrameClass()}
@@ -1610,6 +1435,8 @@ export default function App() {
             handleNavigate('/');
           }}
           onNavigate={handleNavigate}
+          theme={theme}
+          onToggleTheme={() => setTheme(prev => prev === 'dark' ? 'light' : 'dark')}
         />
 
         {/* RENDER PAGES OR DYNAMIC ARTICLE DETAILS */}
@@ -1617,17 +1444,17 @@ export default function App() {
           <AnimatePresence mode="wait">
             <motion.div
               key={selectedArticle ? `article-${selectedArticle.slug}` : currentPath + (activeCategory || '')}
-              initial={{ opacity: 0, y: 15, filter: "blur(4px)" }}
-              animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-              exit={{ opacity: 0, y: -15, filter: "blur(4px)" }}
-              transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -12 }}
+              transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
             >
               {renderMainContent()}
             </motion.div>
           </AnimatePresence>
         </main>
 
-        {/* GLOBAL SCI-FI FOOTER */}
+        {/* GLOBAL FOOTER */}
         {logicalPath !== '/ai-assistant' && logicalPath !== '/admin-ai' && (
           <Footer onSelectCategory={handleSelectCategory} />
         )}

@@ -3281,18 +3281,25 @@ export function SmartPhonesPage({
   };
 
   // Find current brand details if a brand is selected
-  const activeBrand = LIVE_BRANDS.find(b => {
-    let bId = b.id.toLowerCase().trim();
-    let sBrand = selectedBrand ? selectedBrand.toLowerCase().trim() : '';
-    if (bId === 'xiaomic' || bId === 'xiaomy' || bId === 'xiaomi_company') bId = 'xiaomi';
+  const activeBrand = React.useMemo(() => {
+    if (!selectedBrand) return null;
+    let sBrand = selectedBrand.toLowerCase().trim();
     if (sBrand === 'xiaomic' || sBrand === 'xiaomy' || sBrand === 'xiaomi_company') sBrand = 'xiaomi';
-    if (bId === 'google' || bId === 'pixel') bId = 'google-pixel';
     if (sBrand === 'google' || sBrand === 'pixel') sBrand = 'google-pixel';
-    return bId === sBrand;
-  });
+    if (sBrand === 'iphone') sBrand = 'apple';
+
+    const matchKey = (bIdRaw: string) => {
+      let bId = bIdRaw.toLowerCase().trim();
+      if (bId === 'xiaomic' || bId === 'xiaomy' || bId === 'xiaomi_company') bId = 'xiaomi';
+      if (bId === 'google' || bId === 'pixel') bId = 'google-pixel';
+      if (bId === 'iphone') bId = 'apple';
+      return bId === sBrand;
+    };
+
+    return LIVE_BRANDS.find(b => matchKey(b.id)) || SMARTPHONE_BRANDS.find(b => matchKey(b.id)) || null;
+  }, [selectedBrand, LIVE_BRANDS]);
 
   if (selectedBrand && activeBrand) {
-    const Icon = activeBrand.icon;
     const filteredArticles = getBrandFilteredArticles();
     const activeBrandRawName = activeBrand.name;
     const activeBrandName = (activeBrandRawName.toLowerCase() === 'iphone' || activeBrand.id === 'apple' || activeBrand.id === 'iphone') ? 'Apple' : activeBrandRawName;
@@ -3303,229 +3310,156 @@ export function SmartPhonesPage({
       : filterArticlesFuzzy(filteredArticles, articleSearchQuery);
 
     return (
-      <div className="mx-auto max-w-7xl px-4 py-8 md:py-16 space-y-12">
-        {/* Back and Breadcrumb Controls */}
-        <div className="flex items-center gap-2.5 font-mono text-[10px] sm:text-xs">
+      <div className="mx-auto max-w-7xl px-4 py-10 md:py-14 space-y-8">
+        {/* Clean Back Button */}
+        <div className="flex items-center gap-3">
           <button
-            onClick={() => onSelectBrand?.(null)}
-            className="flex items-center gap-1.5 text-cyan-400 hover:text-cyan-300 transition-colors bg-cyan-950/20 px-3 py-1.5 rounded-lg border border-cyan-500/10 cursor-pointer"
+            onClick={() => {
+              window.history.pushState(null, '', '/');
+              window.dispatchEvent(new Event('popstate'));
+            }}
+            className="flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-sans font-medium bg-[#E8F0FE] text-[#174EA6] hover:bg-[#D2E3FC] dark:bg-[#111826] dark:text-[#93C5FD] dark:hover:bg-[#162033] transition-colors cursor-pointer"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            <span>MOBILES || TECH Hub</span>
+            <span>Back to Home</span>
           </button>
-          <span className="text-zinc-600">/</span>
-          <span className="text-zinc-400 capitalize">{activeBrandName} Portal</span>
+          <span className="text-xs font-sans font-medium text-[#3C4043] dark:text-zinc-300 bg-[#F1F3F4] dark:bg-white/10 px-3.5 py-1.5 rounded-full">
+            {searchFilteredArticles.length} Articles
+          </span>
         </div>
 
-        {/* Brand Banner Hero - Desktop Only */}
-        <div className="hidden md:flex relative overflow-hidden bg-zinc-950/40 border border-zinc-900/85 rounded-[2rem] p-6 sm:p-8 md:p-12 backdrop-blur-sm text-left flex-col md:flex-row items-start md:items-center justify-between gap-6">
-          <div className="absolute top-0 right-0 w-80 h-80 rounded-full filter blur-[100px] opacity-[0.06] transition-opacity pointer-events-none bg-cyan-500" />
-          
-          <div className="space-y-4 max-w-2xl">
-            <div className={`p-3 rounded-2xl border w-fit ${activeBrand.iconBg}`}>
-              <Icon className="h-6 w-6" />
-            </div>
-            <div className="space-y-1">
-              <span className="font-mono text-xs text-cyan-400 font-semibold tracking-wider block uppercase">
-                {activeBrandName.toUpperCase()} HARDWARE ACTIVE STREAM
+        {/* Simple Modern Brand Header & Search */}
+        <div className="space-y-4 text-left">
+          <h1 className="font-display font-bold text-3xl sm:text-4xl md:text-5xl text-[#1F1F1F] dark:text-white tracking-tight">
+            {activeBrandName}
+          </h1>
+
+          <div className="w-full max-w-xl pt-1">
+            <div className="relative group">
+              <span className="absolute inset-y-0 left-0 flex items-center pl-4 pointer-events-none">
+                <Search className={`h-4.5 w-4.5 transition-colors duration-200 ${
+                  isArticleAdultDetected ? "text-red-500" : "text-[#5F6368] dark:text-zinc-400"
+                }`} />
               </span>
-              <h1 className="font-display font-black text-3xl sm:text-4xl md:text-5xl text-white tracking-tight leading-none">
-                {activeBrandName} Hub
-              </h1>
+              <input
+                type="text"
+                value={articleSearchQuery}
+                onChange={(e) => setArticleSearchQuery(e.target.value)}
+                placeholder={`Search ${activeBrandName} articles...`}
+                className={`w-full rounded-full bg-[#F1F3F4] dark:bg-[#111217] py-3.5 pl-11 pr-10 text-sm font-sans text-[#1F1F1F] dark:text-white outline-none placeholder-[#5F6368] dark:placeholder-zinc-500 transition-all duration-200 ${
+                  isArticleAdultDetected 
+                    ? "ring-2 ring-red-500/50" 
+                    : "focus:ring-2 focus:ring-[#1967D2]"
+                }`}
+              />
+              {articleSearchQuery && (
+                <button
+                  onClick={() => setArticleSearchQuery('')}
+                  className="absolute inset-y-0 right-0 flex items-center pr-4 text-[#5F6368] hover:text-[#1F1F1F] dark:text-zinc-400 dark:hover:text-white transition-colors cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
             </div>
-            <p className="font-sans text-xs sm:text-sm text-zinc-400 leading-relaxed max-w-xl">
-              {activeBrand.tagline}. Access system diagnostics, specialized core analytics, and all published tech briefs below.
-            </p>
-          </div>
-
-          <div className="flex flex-col gap-2.5 bg-zinc-900/40 p-4 sm:p-5 rounded-2xl border border-white/5 w-full md:w-auto md:min-w-[240px]">
-            <span className="font-mono text-[9px] text-zinc-500 tracking-wider uppercase">Portal Diagnostic Status</span>
-            <div className="flex items-center justify-between border-b border-zinc-900/60 pb-2">
-              <span className="text-xs text-zinc-400 font-sans">Core Silicon</span>
-              <span className="text-xs text-emerald-400 font-semibold font-mono">NOMINAL</span>
-            </div>
-            <div className="flex items-center justify-between border-b border-zinc-900/60 pb-2">
-              <span className="text-xs text-zinc-400 font-sans">Telemetry Stream</span>
-              <span className="text-xs text-cyan-400 font-semibold font-mono">LIVE FEED</span>
-            </div>
-            <div className="flex items-center justify-between pb-0.5">
-              <span className="text-xs text-zinc-400 font-sans">Available Feed Units</span>
-              <span className="text-xs text-cyan-455 font-semibold font-mono text-cyan-400">
-                {searchFilteredArticles.length}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Brand Banner - Mobile Only (Compact & Clean) */}
-        <div className="block md:hidden space-y-3 text-left p-5 bg-zinc-950/30 border border-white/5 rounded-2xl relative overflow-hidden backdrop-blur-sm">
-          <div className="absolute top-0 right-0 w-32 h-32 rounded-full filter blur-3xl opacity-[0.05] pointer-events-none bg-cyan-500" />
-          <div className="flex items-center gap-2">
-            <div className={`p-1.5 rounded-lg border ${activeBrand.iconBg}`}>
-              <Icon className="h-4 w-4" />
-            </div>
-            <span className="font-mono text-[10px] text-cyan-400 font-bold tracking-wider uppercase block">
-              {activeBrandName.toUpperCase()} ARTICLE HUB
-            </span>
-          </div>
-          <h2 className="font-display font-black text-2xl text-white tracking-tight">
-            {activeBrandName} Hub
-          </h2>
-          <p className="font-sans text-xs text-zinc-400 leading-relaxed">
-            Access published tech briefs, official updates, and hardware analyses below.
-          </p>
-        </div>
-
-        {/* BRAND ARTICLES SEARCH BOX */}
-        <div className="w-full max-w-2xl text-left bg-zinc-950/20 p-4 border border-white/5 rounded-2xl">
-          <span className="block font-mono text-[9px] text-zinc-500 uppercase tracking-widest mb-2 font-black leading-none">FILTER SPECIFIC INTEL SIGNAL</span>
-          <div className="relative group">
-            <span className="absolute inset-y-0 left-0 flex items-center pl-4 pointer-events-none">
-              <Search className={`h-4.5 w-4.5 transition-colors duration-300 ${
-                isArticleAdultDetected ? "text-red-500 animate-pulse" : "text-cyan-400 group-focus-within:text-cyan-300"
-              }`} />
-            </span>
-            <input
-              type="text"
-              value={articleSearchQuery}
-              onChange={(e) => setArticleSearchQuery(e.target.value)}
-              placeholder={`Search within ${activeBrandName} briefings (e.g., 'silicon', 'camera')...`}
-              className={`w-full rounded-xl border bg-[#050508]/85 py-3.5 pl-11 pr-10 text-xs sm:text-sm font-sans tracking-wide text-white outline-none placeholder-zinc-650 transition-all duration-300 ${
-                isArticleAdultDetected 
-                  ? "border-red-500/50 focus:border-red-500 focus:ring-1 focus:ring-red-500/20" 
-                  : "border-white/5 focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/20 hover:border-white/10"
-              }`}
-            />
-            {articleSearchQuery && (
-              <button
-                onClick={() => setArticleSearchQuery('')}
-                className="absolute inset-y-0 right-0 flex items-center pr-3.5 text-zinc-500 hover:text-white transition-colors"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            )}
           </div>
         </div>
 
         {/* Brand Articles Grid */}
-        <div className="space-y-6">
-          <div className="text-left hidden md:block">
-            <h2 className="font-display font-black text-xl sm:text-2xl text-white tracking-tight uppercase">
-              Brand Briefings & Signal Feeds
-            </h2>
-            <p className="font-sans text-xs text-zinc-500 mt-1">
-              Intel feeds and tech analyses specific to {activeBrandName} hardware architecture.
-            </p>
-          </div>
-
+        <div>
           {isArticleAdultDetected ? (
-            <div className="py-12 px-6 text-center space-y-4 bg-red-950/10 border border-red-500/20 rounded-2xl max-w-2xl mx-auto backdrop-blur-sm">
-              <div className="inline-flex items-center justify-center p-3 rounded-full bg-red-500/10 text-red-400 mb-1 animate-bounce">
+            <div className="py-12 px-6 text-center space-y-4 bg-[#FCE8E6] dark:bg-red-950/20 rounded-[28px] max-w-2xl mx-auto">
+              <div className="inline-flex items-center justify-center p-3 rounded-full bg-red-500/10 text-red-600 dark:text-red-400 mb-1">
                 <AlertTriangle className="h-6 w-6" />
               </div>
-              <h3 className="font-display font-bold text-lg text-red-200">
+              <h3 className="font-display font-bold text-lg text-[#1F1F1F] dark:text-white">
                 Content Safety Standard Check
               </h3>
-              <p className="font-sans text-xs text-zinc-400 leading-relaxed">
-                Your search query contains terms restricted by Aidellex content guidelines. Please clear your search and query general educational or technical items.
+              <p className="font-sans text-sm text-[#3C4043] dark:text-zinc-300 leading-relaxed">
+                Your search query contains restricted terms. Please clear your search and try another keyword.
               </p>
               <button 
                 onClick={() => setArticleSearchQuery('')}
-                className="mt-3 px-5 py-2 text-xs font-mono font-bold text-white bg-red-500 hover:bg-red-600 rounded-lg transition-all"
+                className="mt-2 px-5 py-2.5 text-xs font-sans font-medium text-white bg-red-600 hover:bg-red-700 rounded-full transition-all cursor-pointer"
               >
-                Clear Safety Block
+                Clear Search
               </button>
             </div>
-          ) : articleSearchQuery !== '' && searchFilteredArticles.length === 0 ? (
-            <div className="py-20 text-center space-y-3 max-w-md mx-auto">
-              <AlertTriangle className="h-8 w-8 text-amber-500/70 mx-auto" />
-              <div className="font-display font-semibold text-lg text-zinc-300">Not Available</div>
-              <p className="font-sans text-xs text-zinc-500 leading-relaxed">
-                We found 0 articles matching "{articleSearchQuery}" in the {activeBrandName} database. Try spelling differently or search another keyword.
+          ) : searchFilteredArticles.length === 0 ? (
+            <div className="py-16 text-center space-y-3 max-w-md mx-auto bg-[#F4F6F9] dark:bg-[#111217] rounded-[28px] px-6">
+              <div className="font-display font-bold text-lg text-[#1F1F1F] dark:text-white">
+                {articleSearchQuery ? 'No matching articles' : `No ${activeBrandName} articles yet`}
+              </div>
+              <p className="font-sans text-sm text-[#5F6368] dark:text-zinc-400 leading-relaxed">
+                {articleSearchQuery
+                  ? `No articles matched "${articleSearchQuery}" in ${activeBrandName}.`
+                  : `New ${activeBrandName} reviews and articles will appear here soon.`}
               </p>
-              <button 
-                onClick={() => setArticleSearchQuery('')}
-                className="mt-2 px-4 py-1.5 text-xs font-mono font-bold text-zinc-400 hover:text-white bg-white/5 hover:bg-white/10 border border-white/5 rounded-lg transition-all"
-              >
-                Reset Search Filters
-              </button>
+              {articleSearchQuery && (
+                <button 
+                  onClick={() => setArticleSearchQuery('')}
+                  className="mt-2 px-5 py-2 text-xs font-sans font-medium text-[#174EA6] bg-[#E8F0FE] hover:bg-[#D2E3FC] dark:bg-[#1D2D47] dark:text-[#93C5FD] rounded-full transition-all cursor-pointer"
+                >
+                  Reset Search
+                </button>
+              )}
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-8">
-              {/* 1. Database-filled articles */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {searchFilteredArticles.map((art, artIdx) => {
-              const brand = selectedBrand || getArticleBrand(art);
-              const brandUrlSegment = formatBrandUrl(brand);
-              const cleanDesc = stripHtml(art.summary || art.content || '');
-              const displayDesc = cleanDesc.length > 120 ? cleanDesc.substring(0, 120) + '...' : cleanDesc;
-              const thumbnailSrc = getBrandArticleThumbnail(selectedBrand, artIdx, art.thumbnail);
+                const brand = selectedBrand || getArticleBrand(art);
+                const brandUrlSegment = formatBrandUrl(brand);
+                const cleanDesc = stripHtml(art.summary || art.content || '');
+                const displayDesc = cleanDesc.length > 120 ? cleanDesc.substring(0, 120) + '...' : cleanDesc;
+                const thumbnailSrc = getBrandArticleThumbnail(selectedBrand, artIdx, art.thumbnail);
 
-              return (
-                <div
-                  key={art.id}
-                  onClick={() => {
-                    window.history.pushState(null, '', `/category/Mobile_Tech/${brandUrlSegment}/article/${art.slug}`);
-                    window.dispatchEvent(new Event('popstate'));
-                  }}
-                  className="group relative cursor-pointer overflow-hidden bg-[#0a0a0d] border border-white/5 rounded-2xl transition-all duration-300 hover:border-cyan-500/35 hover:shadow-[0_0_20px_rgba(6,182,212,0.06)] flex flex-col h-full justify-between"
-                >
-                  <div>
-                    {/* Thumbnail Image Container */}
-                    <div className="relative aspect-square overflow-hidden w-full bg-[#111] border-b border-white/5">
-                      <img
-                        src={thumbnailSrc}
-                        alt={art.title}
-                        loading="lazy"
-                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.025]"
-                        referrerPolicy="no-referrer"
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/30 via-transparent to-transparent" />
-                    </div>
-
-                    {/* Content Section */}
-                    <div className="p-5 md:p-6 space-y-4 text-left">
-                      <div className="flex items-center">
-                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wider uppercase font-mono shadow-sm bg-cyan-500/10 text-cyan-300 border border-cyan-500/15">
-                          {(() => {
-                            if (art.productType) {
-                              const clean = art.productType.toLowerCase().trim();
-                              if (clean === 'smart-phone' || clean === 'smart - phone' || clean === 'smartphone' || clean === 'mobile') return 'MOBILE';
-                              if (clean === 'laptop') return 'LAPTOP';
-                              if (clean === 'tablet') return 'TABLET';
-                              if (clean === 'led') return 'LED';
-                              if (clean === 'tech') return 'TECH';
-                              if (clean === 'ar') return 'AR';
-                              return clean.toUpperCase();
-                            }
-                            return 'MOBILE';
-                          })()}
-                        </span>
+                return (
+                  <div
+                    key={art.id}
+                    onClick={() => {
+                      window.history.pushState(null, '', `/category/Mobile_Tech/${brandUrlSegment}/article/${art.slug}`);
+                      window.dispatchEvent(new Event('popstate'));
+                    }}
+                    className="group relative cursor-pointer overflow-hidden bg-[#F4F6F9] hover:bg-[#E9EEF6] dark:bg-[#111217] dark:hover:bg-[#161822] rounded-[28px] p-4 transition-colors duration-300 flex flex-col h-full justify-between"
+                  >
+                    <div>
+                      <div className="relative aspect-[16/10] overflow-hidden w-full rounded-[20px] bg-black/5 dark:bg-zinc-900">
+                        <img
+                          src={thumbnailSrc}
+                          alt={art.title}
+                          loading="lazy"
+                          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                          referrerPolicy="no-referrer"
+                        />
                       </div>
-                      <h3 className="font-display font-bold text-base md:text-lg text-white group-hover:text-cyan-400 transition-colors line-clamp-2 leading-relaxed">
-                        {art.title}
-                      </h3>
-                      <p className="font-sans text-xs md:text-sm text-zinc-400 line-clamp-3 leading-relaxed">
-                        {displayDesc}
-                      </p>
-                    </div>
-                  </div>
 
-                  {/* Read story footer */}
-                  <div className="p-5 md:p-6 pt-0 mt-auto">
-                    <div className="pt-4 border-t border-white/5 flex items-center justify-between text-left">
-                      <span className="flex items-center gap-1.5 text-xs font-semibold text-zinc-300 group-hover:text-cyan-400 transition-colors group-hover:underline">
-                        <span>Read Full Story</span>
+                      <div className="pt-5 px-2 space-y-2.5 text-left">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="px-3 py-1 rounded-full text-xs font-sans font-medium bg-[#D2E3FC] text-[#174EA6] dark:bg-[#1D2D47] dark:text-[#93C5FD]">
+                            {activeBrandName}
+                          </span>
+                          <span className="text-xs font-sans text-[#5F6368] dark:text-zinc-400">
+                            {art.publishDate || 'Recent'}
+                          </span>
+                        </div>
+                        <h3 className="font-display font-bold text-lg sm:text-xl text-[#1F1F1F] dark:text-white group-hover:text-[#1967D2] dark:group-hover:text-[#8AB4F8] transition-colors line-clamp-2 leading-snug">
+                          {art.title}
+                        </h3>
+                        <p className="font-sans text-sm text-[#3C4043] dark:text-zinc-300 line-clamp-2 leading-relaxed">
+                          {displayDesc}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="pt-4 px-2 pb-1 mt-auto flex items-center justify-start">
+                      <span className="inline-flex items-center gap-1 text-sm font-sans font-medium text-[#1967D2] dark:text-[#8AB4F8] group-hover:underline">
+                        <span>Read article</span>
                         <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
                       </span>
-                      <span className="text-[10px] font-mono text-zinc-500">
-                        {art.publishDate || 'Recent'}
-                      </span>
                     </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
           )}
         </div>
       </div>

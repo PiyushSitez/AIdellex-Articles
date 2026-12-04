@@ -51,28 +51,28 @@ export const DEFAULT_CUSTOMIZATIONS: WebsiteCustomizations = {
       textAlign: "center" 
     },
     hero_heading: { 
-      text: "Discover The Future of AI, Tech & Money", 
-      fontSize: "text-3xl sm:text-4xl md:text-5xl lg:text-6xl", 
-      fontWeight: "font-black", 
+      text: "Explore the Latest in Smartphones, Gadgets & Modern Tech", 
+      fontSize: "text-3xl sm:text-5xl lg:text-[54px]", 
+      fontWeight: "font-bold", 
       fontFamily: "font-display", 
-      textColor: "text-white", 
-      textAlign: "left" 
+      textColor: "", 
+      textAlign: "center" 
     },
     hero_desc: { 
-      text: "Real-time premium digital pipelines tracking deep network reasoning frameworks, physical quantum computing layouts, and automated liquidity nodes.", 
-      fontSize: "text-sm md:text-base", 
+      text: "In-depth smartphone reviews, flagship comparisons, new device launches, and practical technology guides.", 
+      fontSize: "text-base md:text-lg", 
       fontWeight: "font-normal", 
       fontFamily: "font-sans", 
-      textColor: "text-zinc-400", 
-      textAlign: "left" 
+      textColor: "", 
+      textAlign: "center" 
     },
     hero_btn_left: { 
       text: "Explore Articles", 
-      borderRadius: "rounded-xl" 
+      borderRadius: "rounded-full" 
     },
     hero_btn_right: { 
       text: "View Trending", 
-      borderRadius: "rounded-xl" 
+      borderRadius: "rounded-full" 
     },
     trending_label: { 
       text: "🔥 TRENDING NOW", 
@@ -81,7 +81,7 @@ export const DEFAULT_CUSTOMIZATIONS: WebsiteCustomizations = {
       textColor: "text-amber-400" 
     },
     footer_tagline: {
-      text: "High-frequency cyber journalism documenting the expansion of physical neural nets, machine liquidities, and decentralized consensus fabrics."
+      text: "Your trusted source for smartphones, next-generation gadgets, hardware launches, and modern tech reviews."
     }
   },
   visibleSections: {

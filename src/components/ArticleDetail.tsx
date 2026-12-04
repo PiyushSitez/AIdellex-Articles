@@ -259,12 +259,12 @@ export function ArticleDetail({
     .slice(0, 4);
 
   return (
-    <div className="relative min-h-screen bg-black text-zinc-100">
+    <div className="relative min-h-screen bg-white dark:bg-[#050507] text-[#1F1F1F] dark:text-zinc-100 transition-colors duration-500">
       
       {/* READING PROGRESS BAR */}
-      <div className="sticky top-[112px] z-30 h-1 w-full bg-zinc-950">
+      <div className="sticky top-[112px] z-30 h-1 w-full bg-black/5 dark:bg-zinc-900">
         <div 
-          className="h-full bg-gradient-to-r from-purple-500 via-pink-500 to-cyan-400 transition-all duration-75"
+          className="h-full bg-[#1967D2] transition-all duration-75"
           style={{ width: `${scrollPercent}%` }}
         />
       </div>
@@ -272,57 +272,57 @@ export function ArticleDetail({
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
         
         {/* TOP CONTROLS & BREADCRUMBS */}
-        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between border-b border-zinc-950 pb-6 mb-8">
+        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between pb-6 mb-6">
           
           {/* Back button & Breadcrumb */}
-          <div className="flex flex-wrap items-center gap-2 text-xs md:text-sm text-zinc-500">
+          <div className="flex flex-wrap items-center gap-2 text-xs md:text-sm text-[#5F6368] dark:text-zinc-400">
             <button 
               onClick={onBack}
-              className="flex items-center gap-1 text-zinc-400 hover:text-cyan-400 transition-colors cursor-pointer mr-2 py-1 px-2.5 rounded bg-white/5 border border-white/5"
+              className="flex items-center gap-1.5 text-[#174EA6] bg-[#E8F0FE] hover:bg-[#D2E3FC] transition-colors cursor-pointer mr-2 py-1.5 px-3.5 rounded-full font-medium"
             >
               <ArrowLeft className="h-4 w-4" />
-              <span>Back to Forecasts</span>
+              <span>Back</span>
             </button>
-            <ChevronRight className="h-3 w-3" />
+            <ChevronRight className="h-3.5 w-3.5" />
             {getCategorySlug(article.category) === 'Mobile_Tech' ? (
               <>
                 <Link 
                   href="/category/Mobile_Tech"
-                  className="capitalize text-zinc-400 hover:text-cyan-400 transition-colors"
+                  className="capitalize text-[#5F6368] dark:text-zinc-400 hover:text-[#1967D2] transition-colors"
                 >
-                  MOBILES || TECH
+                  Mobile Tech
                 </Link>
-                <ChevronRight className="h-3 w-3" />
+                <ChevronRight className="h-3.5 w-3.5" />
                 <Link 
                   href={`/category/Mobile_Tech/${formatBrandUrl(getArticleBrand(article))}`}
-                  className="capitalize text-zinc-400 hover:text-cyan-455 transition-colors text-cyan-400 font-bold"
+                  className="capitalize text-[#1967D2] font-medium"
                 >
-                  {getArticleBrand(article).toUpperCase()}
+                  {getArticleBrand(article)}
                 </Link>
               </>
             ) : (
               <Link 
                 href={`/category/${getCategorySlug(article.category)}`}
-                className="capitalize text-zinc-400 hover:text-cyan-400 transition-colors"
+                className="capitalize text-[#5F6368] dark:text-zinc-400 hover:text-[#1967D2] transition-colors"
               >
                 {getBreadcrumbCategory(article.category)}
               </Link>
             )}
-            <ChevronRight className="h-3 w-3 hidden sm:inline" />
-            <span className="text-zinc-300 font-medium truncate max-w-[200px] hidden sm:inline">{article.title}</span>
+            <ChevronRight className="h-3.5 w-3.5 hidden sm:inline" />
+            <span className="text-[#1F1F1F] dark:text-zinc-200 font-medium truncate max-w-[220px] hidden sm:inline">{article.title}</span>
           </div>
 
           {/* Share & actions */}
           <div className="flex items-center gap-2 self-end sm:self-auto">
             <button 
               onClick={handleCopyLink}
-              className="flex items-center gap-1.5 p-2 px-3 rounded-lg bg-white/5 border border-white/5 text-zinc-400 hover:text-white hover:bg-white/10 transition-all cursor-pointer text-xs"
+              className="flex items-center gap-1.5 py-2 px-4 rounded-full bg-[#F1F3F4] hover:bg-[#E8EAED] text-[#1F1F1F] dark:bg-white/10 dark:text-zinc-200 dark:hover:bg-white/15 transition-all cursor-pointer text-xs font-medium"
               title="Copy link address"
             >
               {copied ? (
                 <>
-                  <Check className="h-4 w-4 text-emerald-400 animate-pulse" />
-                  <span className="text-emerald-400">Copied!</span>
+                  <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                  <span className="text-emerald-600 dark:text-emerald-400">Copied</span>
                 </>
               ) : (
                 <>
@@ -333,7 +333,7 @@ export function ArticleDetail({
             </button>
             <button 
               onClick={handleShare}
-              className="p-2 rounded-lg bg-white/5 border border-white/5 text-zinc-400 hover:text-white hover:bg-white/10 transition-all cursor-pointer"
+              className="p-2.5 rounded-full bg-[#F1F3F4] hover:bg-[#E8EAED] text-[#1F1F1F] dark:bg-white/10 dark:text-zinc-200 dark:hover:bg-white/15 transition-all cursor-pointer"
               title="Share Page"
             >
               <Share2 className="h-4 w-4" />
@@ -342,95 +342,63 @@ export function ArticleDetail({
 
         </div>
 
-        {/* SIDE-BY-SIDE ARTICLES HEADER - PREMIUM MAGAZINE LAYOUT */}
-        <div className="mb-12 bg-zinc-950/20 border border-white/5 rounded-3xl p-6 sm:p-8 lg:p-10 relative overflow-hidden shadow-[0_0_50px_rgba(168,85,247,0.03)] fallback-header-glow">
-          {/* Ambient light effects in background */}
-          <div className="absolute -top-40 -left-40 w-96 h-96 bg-purple-500/10 rounded-full blur-[120px] pointer-events-none" />
-          <div className="absolute -bottom-40 -right-40 w-96 h-96 bg-cyan-500/10 rounded-full blur-[120px] pointer-events-none" />
-          
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center relative z-10">
+        {/* BORDERLESS ARTICLE HEADER (Soft pastel in Light mode, rich dark-tinted box in Dark mode) */}
+        <div className="mb-12 bg-[#E8F0FE] dark:bg-[#111826] rounded-[28px] p-6 sm:p-8 lg:p-10 relative overflow-hidden transition-colors duration-300">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center relative z-10">
             
-            {/* LEFT SIDE - COMPACT FEATURED IMAGE WITH HOVER GLOW & ZOOM-ON-HOVER */}
+            {/* LEFT SIDE - FEATURED IMAGE */}
             <div className="lg:col-span-5 flex justify-center w-full order-2 lg:order-1">
-              <div className="relative group w-full max-w-[450px] aspect-square rounded-2xl overflow-hidden border border-white/10 shadow-[0_4px_30px_rgba(0,0,0,0.8)] transition-all duration-500 hover:border-cyan-500/40 hover:shadow-[0_0_35px_rgba(6,182,212,0.15)] bg-[#040404]">
-                {/* Gradient subtle cover overlay */}
-                <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/10 to-transparent z-10 pointer-events-none transition-all duration-500 group-hover:from-black/95" />
-                
-                {/* Image item wrapping */}
-                <div className="w-full h-full aspect-square transition-transform duration-700 ease-out group-hover:scale-105">
-                  {renderEditableNode('thumbnail', article.thumbnail, 'img', 'w-full h-full aspect-square object-cover object-center rounded-2xl transition-all duration-500')}
-                </div>
-                
-                {/* Hover overlay stats/quick indicator */}
-                <div className="absolute bottom-4 left-4 z-20 flex items-center gap-1.5 bg-black/80 border border-white/10 px-2.5 py-1 rounded-full text-[10px] font-mono font-bold tracking-wider text-cyan-400 select-none transition-all duration-300 group-hover:bg-black group-hover:border-cyan-505/30">
-                  <span className="h-1.5 w-1.5 rounded-full bg-cyan-405 animate-pulse" />
-                  ANALYSIS CORE
+              <div className="relative group w-full max-w-[440px] aspect-square rounded-2xl overflow-hidden bg-black/5 dark:bg-black/30">
+                <div className="w-full h-full aspect-square transition-transform duration-500 ease-out group-hover:scale-[1.02]">
+                  {renderEditableNode('thumbnail', article.thumbnail, 'img', 'w-full h-full aspect-square object-cover object-center rounded-2xl')}
                 </div>
               </div>
             </div>
 
-            {/* RIGHT SIDE - RICH EDITORIAL DETAILS */}
+            {/* RIGHT SIDE - EDITORIAL DETAILS */}
             <div className="lg:col-span-7 space-y-5 text-left flex flex-col justify-between h-full order-1 lg:order-2">
               
-              {/* Category & Trending Badges */}
+              {/* Category Pill */}
               <div className="flex flex-wrap gap-2 items-center">
-                <span className={`border px-3 py-1 rounded-full text-[10px] font-semibold tracking-widest uppercase font-mono ${
-                  article.category === 'ai' || article.category === 'ai_careers' ? 'border-purple-500/30 bg-purple-500/10 text-purple-300' :
-                  article.category === 'earning' || article.category === 'genz_earning' || article.category === 'online_income' || article.category === 'crypto' ? 'border-amber-500/30 bg-amber-500/10 text-amber-300' :
-                  article.category === 'tech' || article.category === 'digital_gold' || article.category === 'investment' ? 'border-cyan-500/30 bg-cyan-500/10 text-cyan-300' :
-                  article.category === 'business' || article.category === 'business_2026' || article.category === 'startup_world' || article.category === 'economics' ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300' :
-                  'border-rose-500/30 bg-rose-500/10 text-rose-300'
-                }`}>
-                  {getBreadcrumbCategory(article.category)} Highlight
+                <span className="bg-[#D2E3FC] text-[#174EA6] dark:bg-[#1D2D47] dark:text-[#93C5FD] px-3.5 py-1 rounded-full text-xs font-medium font-sans transition-colors duration-300">
+                  {getBreadcrumbCategory(article.category)}
                 </span>
                 
                 {article.trending && (
-                  <span className="flex items-center gap-1 border border-red-500/30 bg-red-500/10 text-red-400 px-3 py-1 rounded-full text-[10px] font-mono font-bold uppercase tracking-widest">
-                    <Flame className="h-3 w-3 fill-current animate-pulse" />
-                    TRENDING DISPATCH
+                  <span className="flex items-center gap-1 bg-[#FEEFC3] text-[#7A4F01] dark:bg-[#332A16] dark:text-[#FDE68A] px-3.5 py-1 rounded-full text-xs font-medium font-sans transition-colors duration-300">
+                    <Flame className="h-3.5 w-3.5 fill-current" />
+                    Trending
                   </span>
                 )}
               </div>
 
-              {/* Title & Short Summary */}
+              {/* Title & Summary */}
               <div className="space-y-3">
-                {renderEditableNode('title', article.title, 'h1', 'font-display font-medium text-2xl sm:text-3xl lg:text-4xl text-white leading-tight tracking-tight hover:text-cyan-400/90 transition-colors')}
+                {renderEditableNode('title', article.title, 'h1', 'font-display font-bold text-2xl sm:text-3xl lg:text-4xl text-[#1F1F1F] dark:text-white leading-tight tracking-tight transition-colors duration-300')}
                 
-                {/* Short high-impact description/summary */}
-                <div className="prose prose-invert max-w-none text-zinc-400 text-xs sm:text-sm leading-relaxed font-sans border-l-2 border-cyan-400/30 pl-3">
-                  {renderEditableNode('summary', article.summary || 'Premium intelligence dispatch. Critical network core telemetry and digital economic signals analyzed live.', 'p', 'text-zinc-455 italic font-medium')}
+                <div className="text-[#3C4043] dark:text-zinc-300 text-sm sm:text-base leading-relaxed font-sans transition-colors duration-300">
+                  {renderEditableNode('summary', article.summary || '', 'p', 'text-[#3C4043] dark:text-zinc-300')}
                 </div>
               </div>
 
-              {/* Smart Default Extra Editorial Content */}
-              <div className="text-[11px] text-zinc-500 font-mono tracking-wide leading-relaxed border-t border-white/5 pt-4 space-y-1">
-                <p className="flex items-center gap-2">
-                  <span className="h-1 w-1 bg-cyan-400 rounded-full" />
-                  <span>Verified Signal Stream • Decentralized Publication Node</span>
-                </p>
-                <p className="text-zinc-650">
-                  This dispatch conforms to public cryptographic telemetry and peer-reviewed market metrics. Authorized by the Aidellex News Network executive publisher frame.
-                </p>
-              </div>
-
-              {/* Author Info & Meta Specs - Compact Bar */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 border border-white/5 bg-black/60 rounded-xl mt-4">
+              {/* Author Info & Meta Bar */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 bg-white/75 dark:bg-black/30 rounded-2xl mt-2 transition-colors duration-300">
                 <div className="flex items-center gap-3">
-                  {renderEditableNode('author-avatar', article.author.avatar, 'img', 'w-8 h-8 rounded-full object-cover ring-2 ring-white/10')}
+                  {renderEditableNode('author-avatar', article.author.avatar, 'img', 'w-9 h-9 rounded-full object-cover')}
                   <div className="text-left">
-                    {renderEditableNode('author-name', article.author.name, 'div', 'text-xs font-semibold text-zinc-200')}
-                    {renderEditableNode('author-role', article.author.role, 'div', 'text-[10px] text-zinc-500 uppercase font-mono tracking-widest')}
+                    {renderEditableNode('author-name', article.author.name, 'div', 'text-sm font-bold text-[#1F1F1F] dark:text-white')}
+                    {renderEditableNode('author-role', article.author.role, 'div', 'text-xs text-[#5F6368] dark:text-zinc-400 font-sans')}
                   </div>
                 </div>
 
-                <div className="flex items-center gap-4 text-[10px] font-mono text-zinc-400 border-t sm:border-t-0 border-white/5 pt-2 sm:pt-0">
-                  <span className="flex items-center gap-1.5 text-zinc-500">
-                    <Calendar className="h-3 w-3 text-cyan-500" />
+                <div className="flex items-center gap-4 text-xs font-sans text-[#5F6368] dark:text-zinc-400 pt-2 sm:pt-0">
+                  <span className="flex items-center gap-1.5">
+                    <Calendar className="h-3.5 w-3.5 text-[#1967D2] dark:text-[#8AB4F8]" />
                     {renderEditableNode('publishDate', article.publishDate, 'span', '')}
                   </span>
-                  <span className="hidden sm:inline text-zinc-800">|</span>
-                  <span className="flex items-center gap-1.5 text-cyan-400 font-bold">
-                    <Clock className="h-3 w-3" />
+                  <span className="hidden sm:inline text-black/20 dark:text-white/20">•</span>
+                  <span className="flex items-center gap-1.5 text-[#174EA6] dark:text-[#8AB4F8] font-medium">
+                    <Clock className="h-3.5 w-3.5" />
                     {renderEditableNode('readTime', article.readTime, 'span', '')}
                   </span>
                 </div>
@@ -447,16 +415,16 @@ export function ArticleDetail({
           {/* ARTICLE BODY */}
           <article className="lg:col-span-8 flex flex-col">
             
-            {/* Highlights summary board */}
+            {/* Highlights summary board (Borderless pastel card in Light, dark-tinted card in Dark) */}
             {article.highlights && article.highlights.length > 0 && (
-              <div className="mb-10 p-6 border border-white/10 bg-[#111] rounded-2xl relative">
-                <div className="absolute top-0 left-6 -translate-y-1/2 bg-[#050505] px-3 py-0.5 border border-white/10 rounded font-mono text-[10px] text-zinc-400 font-bold uppercase tracking-wider">
-                  Quick Intel Insights
+              <div className="mb-10 p-6 sm:p-7 bg-[#FEF7E0] dark:bg-[#1D1911] rounded-[24px] space-y-3 text-left transition-colors duration-300">
+                <div className="font-display font-bold text-base text-[#1F1F1F] dark:text-white">
+                  Key Takeaways
                 </div>
-                <ul className="space-y-3">
+                <ul className="space-y-2.5">
                   {article.highlights.map((hlt, idx) => (
-                    <li key={idx} className="flex gap-3 text-sm text-zinc-300">
-                      <span className="text-cyan-400 font-mono font-bold">0{idx + 1}.</span>
+                    <li key={idx} className="flex gap-3 text-sm sm:text-base text-[#3C4043] dark:text-zinc-300">
+                      <span className="text-[#7A4F01] dark:text-[#FDE68A] font-bold">0{idx + 1}.</span>
                       <span className="leading-relaxed">{hlt}</span>
                     </li>
                   ))}
@@ -467,19 +435,14 @@ export function ArticleDetail({
             {/* Core rich content */}
             {(!article.content || article.content.trim().length < 10) ? (
               <div className="space-y-4 py-6 animate-pulse max-w-3xl w-full">
-                <div className="h-4 w-full bg-white/10 rounded" />
-                <div className="h-4 w-full bg-white/10 rounded" />
-                <div className="h-4 w-5/6 bg-white/10 rounded" />
-                <div className="h-4 w-4/5 bg-white/5 rounded" />
-                <div className="h-8 w-1/3 bg-white/10 rounded-lg mt-8 mb-4" />
-                <div className="h-4 w-full bg-white/10 rounded" />
-                <div className="h-4 w-full bg-white/10 rounded" />
-                <div className="h-4 w-3/4 bg-white/5 rounded" />
+                <div className="h-4 w-full bg-black/10 dark:bg-white/10 rounded" />
+                <div className="h-4 w-full bg-black/10 dark:bg-white/10 rounded" />
+                <div className="h-4 w-5/6 bg-black/10 dark:bg-white/10 rounded" />
               </div>
             ) : (
               <div 
                 onClick={(e) => handleElementClick('content', e)}
-                className={`prose prose-invert max-w-3xl w-full font-sans text-[#d4d4d8] leading-relaxed select-text ${editableStyle('content')}`}
+                className={`prose max-w-3xl w-full font-sans leading-relaxed select-text ${editableStyle('content')}`}
                 dangerouslySetInnerHTML={{ __html: prepareHighFidelityHtml(article.content) }}
               />
             )}
