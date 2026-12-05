@@ -36,6 +36,26 @@ interface SparkParticle {
   baseAlpha: number;
 }
 
+// Pre-bake radial glow sprites once in memory for zero per-frame gradient allocations
+function createGlowSprite(size: number, stops: Array<[number, string]>): HTMLCanvasElement {
+  const off = document.createElement('canvas');
+  off.width = size;
+  off.height = size;
+  const octx = off.getContext('2d');
+  if (octx) {
+    const half = size * 0.5;
+    const grad = octx.createRadialGradient(half, half, 0, half, half, half);
+    for (let i = 0; i < stops.length; i++) {
+      grad.addColorStop(stops[i][0], stops[i][1]);
+    }
+    octx.fillStyle = grad;
+    octx.beginPath();
+    octx.arc(half, half, half, 0, Math.PI * 2);
+    octx.fill();
+  }
+  return off;
+}
+
 export function Hero({ 
   onExploreAI, 
   onExploreArticles,
@@ -101,77 +121,107 @@ export function Hero({
     return () => clearTimeout(timer);
   }, [displayedCompany, isDeleting, companyIndex, prefersReducedMotion]);
 
-  // Flowing 3D Blue Silk Mesh Wave + Warm Golden & White Stardust Particles (95% matching reference image)
+  // Ultra-Smooth 60/120fps Hardware-Accelerated 3D Blue Silk Mesh Wave + Golden Stardust Canvas
   useEffect(() => {
     const canvas = canvasRef.current;
     const section = sectionRef.current;
     if (!canvas || !section) return;
-    const ctx = canvas.getContext('2d');
+    const ctx = canvas.getContext('2d', { alpha: false });
     if (!ctx) return;
 
     let animationFrameId = 0;
+    let isVisible = true;
     let width = 0;
     let height = 0;
     let dpr = 1;
     let sparks: SparkParticle[] = [];
+    let lastTimestamp = performance.now();
+    let simTime = 1.4;
+
+    // Pre-baked GPU sprites (zero per-frame createRadialGradient overhead)
+    const blueVolumeSprite = createGlowSprite(128, [
+      [0, 'rgba(22, 92, 245, 0.26)'],
+      [0.5, 'rgba(12, 52, 168, 0.11)'],
+      [1, 'rgba(0, 0, 0, 0)'],
+    ]);
+
+    const goldSparkSprite = createGlowSprite(40, [
+      [0, 'rgba(255, 248, 210, 1)'],
+      [0.22, 'rgba(253, 224, 115, 0.92)'],
+      [0.52, 'rgba(245, 158, 11, 0.35)'],
+      [1, 'rgba(245, 158, 11, 0)'],
+    ]);
+
+    const iceSparkSprite = createGlowSprite(40, [
+      [0, 'rgba(255, 255, 255, 1)'],
+      [0.22, 'rgba(195, 228, 255, 0.9)'],
+      [0.52, 'rgba(59, 130, 246, 0.35)'],
+      [1, 'rgba(59, 130, 246, 0)'],
+    ]);
 
     const pointer = {
-      targetX: 0.5,
-      targetY: 0.5,
-      smoothX: 0.5,
-      smoothY: 0.5,
+      targetX: 0,
+      targetY: 0,
+      smoothX: 0,
+      smoothY: 0,
     };
 
     const initScene = () => {
       const rect = section.getBoundingClientRect();
       width = Math.max(1, rect.width);
       height = Math.max(1, rect.height);
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
 
       canvas.width = Math.floor(width * dpr);
       canvas.height = Math.floor(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
       const isMobile = width < 768;
-      const sparkCount = isMobile ? 65 : 130;
+      const sparkCount = isMobile ? 55 : 105;
 
       sparks = Array.from({ length: sparkCount }, () => ({
         u: Math.random(),
         vOffset: (Math.random() - 0.5) * 1.65,
-        speed: 0.00025 + Math.random() * 0.00055,
-        size: 0.8 + Math.random() * 1.9,
-        isGold: Math.random() > 0.25, // 75% warm gold/amber sparkles, 25% ice-white/blue sparks
-        twinkleSpeed: 0.0018 + Math.random() * 0.0032,
+        speed: 0.00028 + Math.random() * 0.0005,
+        size: 1.0 + Math.random() * 1.85,
+        isGold: Math.random() > 0.25,
+        twinkleSpeed: 1.6 + Math.random() * 2.4,
         twinklePhase: Math.random() * Math.PI * 2,
-        baseAlpha: 0.35 + Math.random() * 0.6,
+        baseAlpha: 0.42 + Math.random() * 0.55,
       }));
     };
 
-    // Compute 3D wave fold position along the diagonal bottom-left to top-right flow
-    const getWavePoint = (u: number, layerRatio: number, time: number, tiltX: number, tiltY: number) => {
-      // Diagonal sweep from bottom-left (-0.06, 0.92) to upper-right (1.06, 0.14)
+    const getWavePoint = (
+      u: number,
+      layerRatio: number,
+      time: number,
+      tiltX: number,
+      tiltY: number,
+      ribbonSpreadBase: number
+    ) => {
       const baseX = (-0.06 + u * 1.12) * width;
       const baseY = (0.88 - u * 0.68) * height;
+      const ribbonSpread = ribbonSpreadBase * layerRatio;
 
-      const ribbonSpread = (width < 640 ? 95 : 165) * layerRatio;
+      const u52 = u * 5.2 - time * 1.15 + layerRatio * 2.1;
+      const u86 = u * 8.6 + time * 0.78 - layerRatio * 3.0;
+      const u135 = u * 13.5 - time * 1.55 + layerRatio * 4.2;
 
-      // Multi-harmonic 3D silk folds
-      const wave1 = Math.sin(u * 5.2 - time * 1.15 + layerRatio * 2.1) * (height * 0.11);
-      const wave2 = Math.cos(u * 8.6 + time * 0.78 - layerRatio * 3.0) * (height * 0.055);
-      const wave3 = Math.sin(u * 13.5 - time * 1.55 + layerRatio * 4.2) * (height * 0.025);
+      const wave1 = Math.sin(u52) * (height * 0.11);
+      const wave2 = Math.cos(u86) * (height * 0.055);
+      const wave3 = Math.sin(u135) * (height * 0.024);
 
-      // Lateral 3D fold displacement that creates overlapping mesh ridges
       const foldX =
         Math.cos(u * 4.8 - time * 1.05 + layerRatio * 2.6) * (width * 0.038) +
         ribbonSpread * 0.32 +
-        tiltX * 18 * layerRatio;
+        tiltX * 16 * layerRatio;
 
       const foldY =
         wave1 +
         wave2 +
         wave3 +
         ribbonSpread * 0.72 +
-        tiltY * 18 * layerRatio;
+        tiltY * 16 * layerRatio;
 
       return {
         x: baseX + foldX,
@@ -188,76 +238,94 @@ export function Hero({
     };
 
     const renderFrame = (timestamp: number) => {
-      ctx.clearRect(0, 0, width, height);
+      const rawDt = timestamp - lastTimestamp;
+      lastTimestamp = timestamp;
+      // Frame-rate independent delta normalized to 60fps (clamped to prevent jumps on tab switch)
+      const dt = Math.min(33.33, Math.max(4, rawDt)) / 16.667;
 
-      const time = prefersReducedMotion ? 1.4 : timestamp * 0.00075;
-      pointer.smoothX += (pointer.targetX - pointer.smoothX) * 0.06;
-      pointer.smoothY += (pointer.targetY - pointer.smoothY) * 0.06;
+      if (!prefersReducedMotion) {
+        simTime += dt * 0.0115;
+      }
+
+      const lerpFactor = 1 - Math.pow(0.94, dt);
+      pointer.smoothX += (pointer.targetX - pointer.smoothX) * lerpFactor;
+      pointer.smoothY += (pointer.targetY - pointer.smoothY) * lerpFactor;
+
+      // Solid black fill (fast path since alpha: false)
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, width, height);
 
       const isMobile = width < 768;
-      const filamentCount = isMobile ? 48 : 80;
-      const steps = isMobile ? 56 : 90;
+      const filamentCount = isMobile ? 38 : 62;
+      const steps = isMobile ? 42 : 66;
+      const ribbonSpreadBase = width < 640 ? 95 : 165;
 
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
 
-      // 1. Deep Cobalt-Sapphire Volumetric Under-Glow along the diagonal wave path
+      // 1. Volumetric Cobalt-Sapphire Under-Glow using pre-baked sprite
+      const glowDia = isMobile ? 320 : 540;
+      const glowHalf = glowDia * 0.5;
       for (let g = 0; g < 5; g++) {
         const gu = 0.12 + g * 0.2;
-        const gp = getWavePoint(gu, (g % 2 === 0 ? 0.12 : -0.12), time, pointer.smoothX, pointer.smoothY);
-        const radius = isMobile ? 165 : 275;
-        const grad = ctx.createRadialGradient(gp.x, gp.y, 0, gp.x, gp.y, radius);
-        grad.addColorStop(0, 'rgba(22, 92, 245, 0.24)');
-        grad.addColorStop(0.5, 'rgba(12, 52, 168, 0.11)');
-        grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(gp.x, gp.y, radius, 0, Math.PI * 2);
-        ctx.fill();
+        const gp = getWavePoint(
+          gu,
+          g % 2 === 0 ? 0.12 : -0.12,
+          simTime,
+          pointer.smoothX,
+          pointer.smoothY,
+          ribbonSpreadBase
+        );
+        ctx.drawImage(blueVolumeSprite, gp.x - glowHalf, gp.y - glowHalf, glowDia, glowDia);
       }
 
-      // 2. 3D Silk Mesh Filaments (producing bright sapphire crests where 3D folds overlap)
+      // 2. 3D Silk Mesh Filaments with smooth quadratic curve interpolation
       for (let f = 0; f < filamentCount; f++) {
-        const normF = f / (filamentCount - 1); // 0..1
-        const layerRatio = (normF - 0.5) * 2;  // -1..1
+        const normF = f / (filamentCount - 1);
+        const layerRatio = (normF - 0.5) * 2;
 
         const edgeHighlight = Math.pow(Math.abs(layerRatio), 1.35);
-        const ridgePulse = 0.5 + 0.5 * Math.sin(normF * Math.PI * 4.5 - time * 1.45);
-        const alpha = 0.075 + ridgePulse * 0.175 + edgeHighlight * 0.08;
+        const ridgePulse = 0.5 + 0.5 * Math.sin(normF * Math.PI * 4.5 - simTime * 1.45);
+        const alpha = 0.08 + ridgePulse * 0.18 + edgeHighlight * 0.08;
 
-        const r = Math.round(16 + ridgePulse * 52);
-        const g = Math.round(95 + ridgePulse * 105);
-        const b = Math.round(220 + ridgePulse * 35);
+        const r = (16 + ridgePulse * 52) | 0;
+        const g = (95 + ridgePulse * 105) | 0;
+        const b = (220 + ridgePulse * 35) | 0;
 
         ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
         ctx.lineWidth = ridgePulse > 0.76 ? 1.55 : 1.0;
 
         ctx.beginPath();
-        for (let s = 0; s <= steps; s++) {
+        let prevPt = getWavePoint(0, layerRatio, simTime, pointer.smoothX, pointer.smoothY, ribbonSpreadBase);
+        ctx.moveTo(prevPt.x, prevPt.y);
+
+        for (let s = 1; s <= steps; s++) {
           const u = s / steps;
-          const pt = getWavePoint(u, layerRatio, time, pointer.smoothX, pointer.smoothY);
-          if (s === 0) {
-            ctx.moveTo(pt.x, pt.y);
-          } else {
-            ctx.lineTo(pt.x, pt.y);
-          }
+          const pt = getWavePoint(u, layerRatio, simTime, pointer.smoothX, pointer.smoothY, ribbonSpreadBase);
+          const midX = (prevPt.x + pt.x) * 0.5;
+          const midY = (prevPt.y + pt.y) * 0.5;
+          ctx.quadraticCurveTo(prevPt.x, prevPt.y, midX, midY);
+          prevPt = pt;
         }
+        ctx.lineTo(prevPt.x, prevPt.y);
         ctx.stroke();
       }
 
-      // 3. Fine Cross-Mesh Weave Lines (authentic 3D silk mesh weave)
-      const crossCount = isMobile ? 36 : 64;
+      // 3. Fine Cross-Mesh Weave Lines
+      const crossCount = isMobile ? 28 : 48;
+      const crossSteps = 10;
+      ctx.lineWidth = 0.8;
       for (let c = 0; c < crossCount; c++) {
         const u = c / crossCount;
-        const waveShimmer = 0.5 + 0.5 * Math.sin(u * 12 - time * 1.8);
+        const waveShimmer = 0.5 + 0.5 * Math.sin(u * 12 - simTime * 1.8);
         ctx.strokeStyle = `rgba(38, 125, 250, ${(0.045 + waveShimmer * 0.085).toFixed(3)})`;
-        ctx.lineWidth = 0.8;
 
         ctx.beginPath();
-        const crossSteps = 12;
         for (let k = 0; k <= crossSteps; k++) {
           const layerRatio = (k / crossSteps - 0.5) * 2;
-          const pt = getWavePoint(u, layerRatio, time, pointer.smoothX, pointer.smoothY);
+          const pt = getWavePoint(u, layerRatio, simTime, pointer.smoothX, pointer.smoothY, ribbonSpreadBase);
           if (k === 0) {
             ctx.moveTo(pt.x, pt.y);
           } else {
@@ -267,51 +335,50 @@ export function Hero({
         ctx.stroke();
       }
 
-      // 4. Warm Golden-Amber & Ice-White Stardust Sparkles Drifting Along the Blue Silk Wave
+      // 4. Warm Golden-Amber & Ice-White Stardust Sparkles (Hardware-accelerated sprite blitting)
       for (let i = 0; i < sparks.length; i++) {
         const sp = sparks[i];
         if (!prefersReducedMotion) {
-          sp.u += sp.speed;
+          sp.u += sp.speed * dt;
           if (sp.u > 1.04) {
             sp.u = -0.04;
           }
         }
 
-        const pt = getWavePoint(sp.u, sp.vOffset * 0.75, time, pointer.smoothX, pointer.smoothY);
-        const twinkle = 0.45 + 0.55 * Math.sin(timestamp * sp.twinkleSpeed + sp.twinklePhase);
-        const edgeFade = Math.sin(Math.max(0, Math.min(1, sp.u)) * Math.PI);
+        const pt = getWavePoint(
+          sp.u,
+          sp.vOffset * 0.75,
+          simTime,
+          pointer.smoothX,
+          pointer.smoothY,
+          ribbonSpreadBase
+        );
+        const twinkle = 0.45 + 0.55 * Math.sin(simTime * sp.twinkleSpeed + sp.twinklePhase);
+        const clampedU = Math.max(0, Math.min(1, sp.u));
+        const edgeFade = Math.sin(clampedU * Math.PI);
         const alpha = sp.baseAlpha * twinkle * edgeFade;
 
-        if (alpha <= 0.02) continue;
+        if (alpha <= 0.03) continue;
 
-        const coreRGB = sp.isGold ? '253, 224, 115' : '195, 228, 255';
-        const haloRGB = sp.isGold ? '245, 158, 11' : '59, 130, 246';
+        const sprite = sp.isGold ? goldSparkSprite : iceSparkSprite;
+        const drawDia = sp.size * 6.8;
+        const drawHalf = drawDia * 0.5;
 
-        if (sp.size > 1.25) {
-          const haloGrad = ctx.createRadialGradient(pt.x, pt.y, 0, pt.x, pt.y, sp.size * 4.0);
-          haloGrad.addColorStop(0, `rgba(${haloRGB}, ${(alpha * 0.62).toFixed(3)})`);
-          haloGrad.addColorStop(1, `rgba(${haloRGB}, 0)`);
-          ctx.fillStyle = haloGrad;
-          ctx.beginPath();
-          ctx.arc(pt.x, pt.y, sp.size * 4.0, 0, Math.PI * 2);
-          ctx.fill();
-        }
-
-        ctx.fillStyle = `rgba(${coreRGB}, ${alpha.toFixed(3)})`;
-        ctx.beginPath();
-        ctx.arc(pt.x, pt.y, sp.size, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.globalAlpha = Math.min(1, alpha);
+        ctx.drawImage(sprite, pt.x - drawHalf, pt.y - drawHalf, drawDia, drawDia);
       }
 
+      ctx.globalAlpha = 1;
       ctx.restore();
 
-      if (!prefersReducedMotion) {
+      if (!prefersReducedMotion && isVisible) {
         animationFrameId = window.requestAnimationFrame(renderFrame);
       }
     };
 
     initScene();
-    renderFrame(performance.now());
+    lastTimestamp = performance.now();
+    renderFrame(lastTimestamp);
 
     const handleResize = () => {
       initScene();
@@ -320,10 +387,28 @@ export function Hero({
       }
     };
 
-    window.addEventListener('resize', handleResize);
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        const nowVisible = entry.isIntersecting;
+        if (nowVisible && !isVisible && !prefersReducedMotion) {
+          isVisible = true;
+          lastTimestamp = performance.now();
+          animationFrameId = window.requestAnimationFrame(renderFrame);
+        } else {
+          isVisible = nowVisible;
+        }
+      },
+      { threshold: 0.02 }
+    );
+    observer.observe(section);
+
+    window.addEventListener('resize', handleResize, { passive: true });
     window.addEventListener('mousemove', handleMouseMove, { passive: true });
 
     return () => {
+      observer.disconnect();
       window.removeEventListener('resize', handleResize);
       window.removeEventListener('mousemove', handleMouseMove);
       if (animationFrameId) {
@@ -356,7 +441,7 @@ export function Hero({
       <div className="absolute inset-0 z-0 pointer-events-none overflow-hidden bg-[#000000]" aria-hidden="true">
         <canvas
           ref={canvasRef}
-          className="absolute inset-0 w-full h-full block"
+          className="absolute inset-0 w-full h-full block will-change-transform"
         />
 
         {/* Smooth Center & Edge Contrast Vignette for Crisp Typography */}
