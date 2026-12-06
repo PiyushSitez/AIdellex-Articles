@@ -140,8 +140,8 @@ export function Hero({
 
     // Pre-baked GPU sprites (zero per-frame createRadialGradient overhead)
     const blueVolumeSprite = createGlowSprite(128, [
-      [0, 'rgba(22, 92, 245, 0.26)'],
-      [0.5, 'rgba(12, 52, 168, 0.11)'],
+      [0, 'rgba(22, 92, 245, 0.28)'],
+      [0.5, 'rgba(12, 52, 168, 0.12)'],
       [1, 'rgba(0, 0, 0, 0)'],
     ]);
 
@@ -177,17 +177,17 @@ export function Hero({
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
       const isMobile = width < 768;
-      const sparkCount = isMobile ? 55 : 105;
+      const sparkCount = isMobile ? 65 : 110;
 
       sparks = Array.from({ length: sparkCount }, () => ({
         u: Math.random(),
-        vOffset: (Math.random() - 0.5) * 1.65,
+        vOffset: (Math.random() - 0.5) * 1.75,
         speed: 0.00028 + Math.random() * 0.0005,
-        size: 1.0 + Math.random() * 1.85,
+        size: 1.05 + Math.random() * 1.9,
         isGold: Math.random() > 0.25,
         twinkleSpeed: 1.6 + Math.random() * 2.4,
         twinklePhase: Math.random() * Math.PI * 2,
-        baseAlpha: 0.42 + Math.random() * 0.55,
+        baseAlpha: 0.45 + Math.random() * 0.55,
       }));
     };
 
@@ -199,28 +199,34 @@ export function Hero({
       tiltY: number,
       ribbonSpreadBase: number
     ) => {
-      const baseX = (-0.06 + u * 1.12) * width;
-      const baseY = (0.88 - u * 0.68) * height;
+      const isMobile = width < 768;
+      // Sweep diagonally across the entire full-screen hero canvas on both mobile and desktop
+      const baseX = (-0.08 + u * 1.16) * width;
+      const baseY = (isMobile ? 0.86 - u * 0.72 : 0.88 - u * 0.68) * height;
       const ribbonSpread = ribbonSpreadBase * layerRatio;
 
       const u52 = u * 5.2 - time * 1.15 + layerRatio * 2.1;
       const u86 = u * 8.6 + time * 0.78 - layerRatio * 3.0;
       const u135 = u * 13.5 - time * 1.55 + layerRatio * 4.2;
 
-      const wave1 = Math.sin(u52) * (height * 0.11);
-      const wave2 = Math.cos(u86) * (height * 0.055);
-      const wave3 = Math.sin(u135) * (height * 0.024);
+      const waveAmp1 = isMobile ? height * 0.13 : height * 0.11;
+      const waveAmp2 = isMobile ? height * 0.065 : height * 0.055;
+      const waveAmp3 = isMobile ? height * 0.028 : height * 0.024;
+
+      const wave1 = Math.sin(u52) * waveAmp1;
+      const wave2 = Math.cos(u86) * waveAmp2;
+      const wave3 = Math.sin(u135) * waveAmp3;
 
       const foldX =
-        Math.cos(u * 4.8 - time * 1.05 + layerRatio * 2.6) * (width * 0.038) +
-        ribbonSpread * 0.32 +
+        Math.cos(u * 4.8 - time * 1.05 + layerRatio * 2.6) * (width * (isMobile ? 0.055 : 0.038)) +
+        ribbonSpread * 0.34 +
         tiltX * 16 * layerRatio;
 
       const foldY =
         wave1 +
         wave2 +
         wave3 +
-        ribbonSpread * 0.72 +
+        ribbonSpread * 0.76 +
         tiltY * 16 * layerRatio;
 
       return {
@@ -240,7 +246,6 @@ export function Hero({
     const renderFrame = (timestamp: number) => {
       const rawDt = timestamp - lastTimestamp;
       lastTimestamp = timestamp;
-      // Frame-rate independent delta normalized to 60fps (clamped to prevent jumps on tab switch)
       const dt = Math.min(33.33, Math.max(4, rawDt)) / 16.667;
 
       if (!prefersReducedMotion) {
@@ -251,14 +256,16 @@ export function Hero({
       pointer.smoothX += (pointer.targetX - pointer.smoothX) * lerpFactor;
       pointer.smoothY += (pointer.targetY - pointer.smoothY) * lerpFactor;
 
-      // Solid black fill (fast path since alpha: false)
       ctx.fillStyle = '#000000';
       ctx.fillRect(0, 0, width, height);
 
       const isMobile = width < 768;
-      const filamentCount = isMobile ? 38 : 62;
-      const steps = isMobile ? 42 : 66;
-      const ribbonSpreadBase = width < 640 ? 95 : 165;
+      const filamentCount = isMobile ? 42 : 64;
+      const steps = isMobile ? 44 : 68;
+      // On tall mobile viewports, scale ribbon spread generously so the wave fills the full screen
+      const ribbonSpreadBase = isMobile
+        ? Math.max(width * 0.38, height * 0.22)
+        : Math.max(175, height * 0.26);
 
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
@@ -266,13 +273,13 @@ export function Hero({
       ctx.lineJoin = 'round';
 
       // 1. Volumetric Cobalt-Sapphire Under-Glow using pre-baked sprite
-      const glowDia = isMobile ? 320 : 540;
+      const glowDia = isMobile ? Math.max(340, height * 0.45) : 560;
       const glowHalf = glowDia * 0.5;
       for (let g = 0; g < 5; g++) {
         const gu = 0.12 + g * 0.2;
         const gp = getWavePoint(
           gu,
-          g % 2 === 0 ? 0.12 : -0.12,
+          g % 2 === 0 ? 0.14 : -0.14,
           simTime,
           pointer.smoothX,
           pointer.smoothY,
@@ -288,7 +295,7 @@ export function Hero({
 
         const edgeHighlight = Math.pow(Math.abs(layerRatio), 1.35);
         const ridgePulse = 0.5 + 0.5 * Math.sin(normF * Math.PI * 4.5 - simTime * 1.45);
-        const alpha = 0.08 + ridgePulse * 0.18 + edgeHighlight * 0.08;
+        const alpha = 0.085 + ridgePulse * 0.185 + edgeHighlight * 0.085;
 
         const r = (16 + ridgePulse * 52) | 0;
         const g = (95 + ridgePulse * 105) | 0;
@@ -314,13 +321,13 @@ export function Hero({
       }
 
       // 3. Fine Cross-Mesh Weave Lines
-      const crossCount = isMobile ? 28 : 48;
+      const crossCount = isMobile ? 30 : 48;
       const crossSteps = 10;
       ctx.lineWidth = 0.8;
       for (let c = 0; c < crossCount; c++) {
         const u = c / crossCount;
         const waveShimmer = 0.5 + 0.5 * Math.sin(u * 12 - simTime * 1.8);
-        ctx.strokeStyle = `rgba(38, 125, 250, ${(0.045 + waveShimmer * 0.085).toFixed(3)})`;
+        ctx.strokeStyle = `rgba(38, 125, 250, ${(0.048 + waveShimmer * 0.088).toFixed(3)})`;
 
         ctx.beginPath();
         for (let k = 0; k <= crossSteps; k++) {
@@ -347,7 +354,7 @@ export function Hero({
 
         const pt = getWavePoint(
           sp.u,
-          sp.vOffset * 0.75,
+          sp.vOffset * 0.78,
           simTime,
           pointer.smoothX,
           pointer.smoothY,
@@ -423,7 +430,7 @@ export function Hero({
     <section
       ref={sectionRef}
       aria-label="Aidellex Technology Products and News Hero"
-      className="relative overflow-hidden bg-[#000000] border-b border-white/[0.08] pt-14 pb-16 sm:pt-20 sm:pb-22 md:pt-24 md:pb-28 z-10 w-full"
+      className="relative overflow-hidden bg-[#000000] border-b border-white/[0.08] min-h-[calc(100svh-4rem)] sm:min-h-[82vh] flex flex-col justify-center items-center py-12 sm:py-20 md:py-24 z-10 w-full"
     >
       <style>{`
         @keyframes aidellex-cursor-blink {
@@ -437,22 +444,22 @@ export function Hero({
         }
       `}</style>
 
-      {/* Pure Procedural 3D Blue Silk Mesh Wave + Flowing Golden Stardust Canvas Backdrop */}
+      {/* Full-Viewport Procedural 3D Blue Silk Mesh Wave + Flowing Golden Stardust Canvas Backdrop */}
       <div className="absolute inset-0 z-0 pointer-events-none overflow-hidden bg-[#000000]" aria-hidden="true">
         <canvas
           ref={canvasRef}
           className="absolute inset-0 w-full h-full block will-change-transform"
         />
 
-        {/* Smooth Center & Edge Contrast Vignette for Crisp Typography */}
+        {/* Smooth Center & Edge Contrast Vignette so background wave shines fully while text stays crisp */}
         <div
           className="absolute inset-0"
           style={{
             background:
-              'radial-gradient(ellipse 52% 46% at 50% 46%, rgba(0,0,0,0.42) 0%, rgba(0,0,0,0.08) 65%, rgba(0,0,0,0.68) 100%)',
+              'radial-gradient(ellipse 56% 44% at 50% 48%, rgba(0,0,0,0.34) 0%, rgba(0,0,0,0.05) 65%, rgba(0,0,0,0.6) 100%)',
           }}
         />
-        <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#000000] to-transparent" />
+        <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#000000] to-transparent" />
       </div>
 
       {customHeroBg && (
@@ -478,12 +485,12 @@ export function Hero({
       )}
 
       {/* Centered Hero Content */}
-      <div className="relative z-10 mx-auto max-w-6xl px-3 sm:px-6 lg:px-8">
-        <div className="w-full text-center mx-auto flex flex-col items-center space-y-5 sm:space-y-7">
+      <div className="relative z-10 mx-auto max-w-6xl px-3 sm:px-6 lg:px-8 w-full">
+        <div className="w-full text-center mx-auto flex flex-col items-center space-y-4 sm:space-y-6">
           
-          {/* Main Heading (Strict 2-Line Layout: "Explore the Latest in" on top, "Tech Products & News" below) */}
-          <div className="space-y-3 sm:space-y-4 flex flex-col items-center text-center w-full">
-            <h1 className="font-display font-bold tracking-tight text-[clamp(1.75rem,7.2vw,4.35rem)] sm:text-5xl md:text-6xl lg:text-[68px] text-[#FFFFFF] leading-[1.12] text-center mx-auto drop-shadow-[0_4px_24px_rgba(0,0,0,0.85)]">
+          {/* Main Heading: Big on Mobile (strict 2 lines) and Extra Large on Big Displays */}
+          <div className="space-y-2.5 sm:space-y-4 flex flex-col items-center text-center w-full">
+            <h1 className="font-display font-bold tracking-tight text-[clamp(1.82rem,7.6vw,2.75rem)] sm:text-5xl md:text-6xl lg:text-[74px] xl:text-[82px] text-[#FFFFFF] leading-[1.1] text-center mx-auto drop-shadow-[0_4px_24px_rgba(0,0,0,0.85)]">
               <span className="block whitespace-nowrap">
                 Explore the Latest in
               </span>
@@ -492,9 +499,9 @@ export function Hero({
               </span>
             </h1>
 
-            {/* Clean Boxless Discover Typing Line (Scaled Larger on Mobile & Desktop) */}
+            {/* Clean Boxless Discover Typing Line: Compact on Mobile, Same Balanced Size on Desktop */}
             <div
-              className="font-display font-bold tracking-tight text-[clamp(1.45rem,5.8vw,3.35rem)] sm:text-4xl md:text-5xl lg:text-[52px] leading-[1.18] min-h-[1.22em] flex items-center justify-center flex-wrap gap-x-2.5 text-center mx-auto drop-shadow-[0_4px_20px_rgba(0,0,0,0.85)]"
+              className="font-display font-bold tracking-tight text-xl sm:text-4xl lg:text-[44px] leading-[1.2] min-h-[1.25em] flex items-center justify-center flex-wrap gap-x-2 sm:gap-x-2.5 text-center mx-auto drop-shadow-[0_4px_20px_rgba(0,0,0,0.85)]"
               aria-live="polite"
               aria-atomic="true"
             >
@@ -503,7 +510,7 @@ export function Hero({
                 <span>{displayedCompany}</span>
                 <span
                   aria-hidden="true"
-                  className="aidellex-cursor ml-1.5 inline-block w-[3px] sm:w-[4px] h-[0.86em] bg-[#60A5FA] rounded-full shrink-0 shadow-[0_0_12px_rgba(96,165,250,0.85)]"
+                  className="aidellex-cursor ml-1 sm:ml-1.5 inline-block w-[2.5px] sm:w-[4px] h-[0.86em] bg-[#60A5FA] rounded-full shrink-0 shadow-[0_0_12px_rgba(96,165,250,0.85)]"
                   style={{ animation: 'aidellex-cursor-blink 1s infinite' }}
                 />
               </span>
@@ -513,16 +520,16 @@ export function Hero({
             </div>
           </div>
 
-          {/* Subtitle: Short on Mobile, Full on Tablet & Desktop */}
-          <p className="sm:hidden font-sans text-sm text-[#D4D4D8] leading-relaxed max-w-xs text-center mx-auto drop-shadow-[0_2px_10px_rgba(0,0,0,0.8)]">
-            Latest tech products, new launches &amp; innovation news.
+          {/* Subtitle: Small & Short on Mobile, Full on Tablet & Desktop */}
+          <p className="sm:hidden font-sans text-xs text-[#A1A1AA] leading-relaxed max-w-[260px] text-center mx-auto drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)]">
+            Latest tech products, launches &amp; innovation news.
           </p>
-          <p className="hidden sm:block font-sans text-base md:text-lg lg:text-xl text-[#D4D4D8] leading-[1.65] max-w-2xl text-center mx-auto drop-shadow-[0_2px_12px_rgba(0,0,0,0.8)]">
+          <p className="hidden sm:block font-sans text-base md:text-lg text-[#B5B9CA] leading-[1.65] max-w-2xl text-center mx-auto drop-shadow-[0_2px_12px_rgba(0,0,0,0.85)]">
             Get the latest updates on technology products, new launches, leading tech companies and innovations shaping the digital world.
           </p>
 
           {/* Existing Buttons (Preserved Unchanged) */}
-          <div className="flex flex-row items-center justify-center gap-3.5 sm:gap-4 pt-2 w-full max-w-md sm:max-w-none">
+          <div className="flex flex-row items-center justify-center gap-3 sm:gap-4 pt-2 w-full max-w-sm sm:max-w-none">
             <div 
               onClick={(e) => {
                 if (isEditMode && onSelectElement) {
@@ -549,7 +556,7 @@ export function Hero({
                     }
                   }
                 }}
-                className="group w-full sm:w-auto flex items-center justify-center gap-2 rounded-full bg-[#1967D2] hover:bg-[#1557B0] px-7 py-3.5 text-white transition-all duration-200 cursor-pointer select-none"
+                className="group w-full sm:w-auto flex items-center justify-center gap-2 rounded-full bg-[#1967D2] hover:bg-[#1557B0] px-6 sm:px-7 py-3.5 text-white transition-all duration-200 cursor-pointer select-none"
               >
                 <EditableNode
                   id="hero_btn_left"
@@ -580,7 +587,7 @@ export function Hero({
                     onExploreTrending();
                   }
                 }}
-                className="w-full sm:w-auto flex items-center justify-center gap-2 rounded-full bg-[#E8F0FE] hover:bg-[#D2E3FC] dark:bg-[#111826] dark:hover:bg-[#162033] px-7 py-3.5 cursor-pointer transition-colors duration-300 select-none"
+                className="w-full sm:w-auto flex items-center justify-center gap-2 rounded-full bg-[#E8F0FE] hover:bg-[#D2E3FC] dark:bg-[#111826] dark:hover:bg-[#162033] px-6 sm:px-7 py-3.5 cursor-pointer transition-colors duration-300 select-none"
               >
                 <EditableNode
                   id="hero_btn_right"
