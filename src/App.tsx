@@ -38,6 +38,7 @@ import { AIAssistantPage } from './components/AIAssistantPage';
 import { AdminAIPage } from './components/AdminAIPage';
 import { AdminFAQPage } from './components/AdminFAQPage';
 import { trackGAPageView } from './lib/analytics';
+import { HilltopDirectAd } from './components/HilltopDirectAd';
 
 const getCategoryId = (catStr: string): string => {
   const clean = (catStr || '').toLowerCase().trim();
@@ -1291,6 +1292,9 @@ export default function App() {
               </section>
             );
           })()}
+
+          {/* HILLTOPADS DIRECT LINK SPONSORED BANNER */}
+          <HilltopDirectAd variant="banner" />
 
           {/* FREQUENTLY ASKED QUESTIONS (Borderless soft cards) */}
           <section className="pt-6 space-y-6 text-left">

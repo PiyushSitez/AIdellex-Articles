@@ -6,6 +6,7 @@ import { getCategorySlug, getArticleLink, formatBrandUrl, getArticleBrand } from
 import { motion, AnimatePresence } from 'motion/react';
 import { WebsiteCustomizations } from './VisualEditor';
 import { prepareHighFidelityHtml } from '../lib/htmlParser';
+import { HilltopDirectAd } from './HilltopDirectAd';
 
 interface ArticleDetailProps {
   article: Article;
@@ -587,8 +588,13 @@ export function ArticleDetail({
               </div>
             </div>
 
+            {/* HilltopAds Direct Link Banner */}
+            <div className="mt-10">
+              <HilltopDirectAd variant="banner" />
+            </div>
+
             {/* Newsletter element */}
-            <div className="mt-12 bg-gradient-to-tr from-purple-950/20 via-[#0c0c0c] to-cyan-950/20 border border-white/5 p-8 rounded-2xl text-center space-y-4">
+            <div className="mt-10 bg-gradient-to-tr from-purple-950/20 via-[#0c0c0c] to-cyan-950/20 border border-white/5 p-8 rounded-2xl text-center space-y-4">
               <span className="font-mono text-[10px] text-cyan-400 tracking-wider font-bold">MONITOR INTEL REGULARLY</span>
               <h3 className="font-display font-semibold text-xl text-white">Ready for more future forecasts?</h3>
               <p className="font-sans text-xs text-zinc-400 max-w-sm mx-auto leading-normal">
@@ -610,6 +616,9 @@ export function ArticleDetail({
 
           {/* SIDEBAR ZONE */}
           <aside className="lg:col-span-4 space-y-10">
+            
+            {/* HilltopAds Direct Link Compact Ad in Sidebar */}
+            <HilltopDirectAd variant="compact" />
             
             {/* Related items */}
             {relatedArticles.length > 0 && (
