@@ -263,7 +263,7 @@ export function ArticleDetail({
     <div className="relative min-h-screen bg-white dark:bg-[#050507] text-[#1F1F1F] dark:text-zinc-100 transition-colors duration-500">
       
       {/* READING PROGRESS BAR */}
-      <div className="sticky top-[112px] z-30 h-1 w-full bg-black/5 dark:bg-zinc-900">
+      <div className="sticky top-16 z-30 h-1 w-full bg-black/5 dark:bg-zinc-900">
         <div 
           className="h-full bg-[#1967D2] transition-all duration-75"
           style={{ width: `${scrollPercent}%` }}
