@@ -71,7 +71,7 @@ export function Navbar({
   ];
 
   return (
-    <header className="sticky top-0 z-40 w-full border-b border-black/10 dark:border-white/10 bg-white/95 dark:bg-[#050507]/95 backdrop-blur-md transition-colors duration-500">
+    <header className="sticky top-0 z-40 w-full border-b border-gray-200 dark:border-zinc-800 bg-white/95 dark:bg-[#050507]/95 backdrop-blur-md transition-colors duration-500">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="flex h-16 items-center justify-between">
           

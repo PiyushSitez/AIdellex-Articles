@@ -158,11 +158,11 @@ export function Categories({ onSelectBrand }: CategoriesProps) {
         {/* SIMPLE MODERN SECTION HEADER */}
         <div className="text-center space-y-2">
           <h2 className="font-display font-bold text-2xl sm:text-4xl text-[#1F1F1F] dark:text-white tracking-tight leading-tight transition-colors duration-500">
-            AIdelleX Tech
+            Tech Articles
           </h2>
         </div>
 
-        {/* BORDERLESS LOGO BOX + CAPITAL COMPANY NAME UNDERNEATH (No nested box inside box) */}
+        {/* LOGO BOX WITH THIN GREY BORDER + CAPITAL COMPANY NAME UNDERNEATH (No nested box inside box) */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-5 sm:gap-6">
           {brandsList.map((brand) => (
             <motion.button
@@ -174,9 +174,9 @@ export function Categories({ onSelectBrand }: CategoriesProps) {
               onClick={() => handleBrandClick(brand.id)}
               className="group flex flex-col items-center text-center gap-3 cursor-pointer focus:outline-none w-full"
             >
-              {/* Single Borderless Box that IS the Logo */}
+              {/* Single Box that IS the Logo with a very thin grey border */}
               <div
-                className={`w-full aspect-[16/10] rounded-[24px] sm:rounded-[28px] overflow-hidden flex items-center justify-center ${brand.boxBg} transition-transform duration-300`}
+                className={`w-full aspect-[16/10] rounded-[24px] sm:rounded-[28px] overflow-hidden flex items-center justify-center border border-gray-200 dark:border-white/10 ${brand.boxBg} transition-transform duration-300`}
               >
                 <img
                   src={brand.logoUrl}

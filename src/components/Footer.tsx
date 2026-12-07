@@ -47,7 +47,7 @@ export function Footer({
           {/* Col 2: Tech Brands */}
           <div className="space-y-3 text-left">
             <h4 className="font-display font-bold text-sm text-[#1F1F1F] dark:text-white">
-              AIdelleX Tech
+              Tech Articles
             </h4>
             <ul className="space-y-2 text-sm font-sans">
               <li>
