@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { Search, Menu, X, Sparkles, Home, Cpu, Coins, ShieldCheck, Mail, Info, LogOut, Sun, Moon } from 'lucide-react';
 import { Link } from './Link';
 import { Logo } from './Logo';
@@ -225,79 +226,97 @@ export function Navbar({
         </div>
       </div>
 
-      {/* MOBILE NAV DRAWER */}
-      {mobileMenuOpen && (
-        <div className="md:hidden border-t border-black/10 dark:border-zinc-900 bg-white dark:bg-[#050507] px-4 py-4 space-y-2 transition-colors duration-300">
-          {menuItems.map((item) => {
-            const Icon = item.icon;
-            return (
-              <Link
-                key={item.path}
-                href={item.path}
-                onClick={() => {
-                  if (item.path === '/') onSelectCategory(null);
-                  setMobileMenuOpen(false);
-                }}
-                className={`flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors ${
-                  isActive(item.path)
-                    ? 'bg-[#E8F0FE] text-[#174EA6] dark:bg-zinc-900 dark:text-white'
-                    : 'text-[#3C4043] hover:bg-black/5 dark:text-zinc-400 dark:hover:bg-zinc-900/50 dark:hover:text-white'
-                }`}
-              >
-                <Icon className="h-4 w-4" />
-                {item.label}
-              </Link>
-            );
-          })}
+      {/* MOBILE NAV OVERLAY DROPDOWN BOX */}
+      <AnimatePresence>
+        {mobileMenuOpen && (
+          <>
+            {/* Invisible tap-outside backdrop so tapping anywhere on page smoothly closes the dropdown */}
+            <div
+              className="fixed inset-0 top-16 z-40 md:hidden"
+              onClick={() => setMobileMenuOpen(false)}
+            />
 
-          {isAdminAuthorized && (
-            <div className="border-t border-black/10 dark:border-zinc-900 pt-3 mt-3 space-y-2">
-              <div className="px-3 py-1 text-[10px] font-sans font-semibold text-[#5F6368] dark:text-zinc-500 uppercase tracking-wider">
-                Owner Controls
-              </div>
-              <button
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  onNavigate && onNavigate('/admin-financerevealex/PiyushSharma-Dashboard');
-                }}
-                className="w-full text-left px-3.5 py-2.5 rounded-xl text-sm font-medium flex items-center gap-3 text-[#1F1F1F] dark:text-zinc-300 hover:bg-black/5 dark:hover:bg-zinc-900 transition-colors cursor-pointer"
-              >
-                <ShieldCheck className="h-4 w-4 text-purple-500" />
-                <span>Admin Panel</span>
-              </button>
-              <button
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  onToggleEditMode && onToggleEditMode();
-                }}
-                className={`w-full text-left px-3.5 py-2.5 rounded-xl text-sm font-medium flex items-center gap-3 transition-colors cursor-pointer ${
-                  isEditMode
-                    ? 'bg-[#D2E3FC] text-[#174EA6]'
-                    : 'text-[#1F1F1F] dark:text-zinc-300 hover:bg-black/5 dark:hover:bg-zinc-900'
-                }`}
-              >
-                <Sparkles className="h-4 w-4" />
-                <span>Edit Panel: {isEditMode ? 'On' : 'Off'}</span>
-              </button>
-              <button
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  if (onTerminateSession) {
-                    onTerminateSession();
-                  } else {
-                    terminateAdminSession();
-                    if (onNavigate) onNavigate('/');
-                  }
-                }}
-                className="w-full text-left px-3.5 py-2.5 rounded-xl text-sm font-medium flex items-center gap-3 text-red-600 dark:text-red-500 hover:bg-red-500/10 transition-all cursor-pointer"
-              >
-                <LogOut className="h-4 w-4 text-red-500" />
-                <span>Log Out</span>
-              </button>
-            </div>
-          )}
-        </div>
-      )}
+            <motion.div
+              initial={{ opacity: 0, y: -10, scale: 0.97 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -8, scale: 0.97 }}
+              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+              style={{ willChange: 'transform, opacity' }}
+              className="md:hidden absolute top-full left-3 right-3 mt-2 rounded-2xl border border-gray-400/70 dark:border-zinc-600 bg-[#050507] px-3.5 py-3.5 space-y-1.5 shadow-[0_24px_55px_rgba(0,0,0,0.75)] z-50"
+            >
+              {menuItems.map((item) => {
+                const Icon = item.icon;
+                const active = isActive(item.path);
+                return (
+                  <Link
+                    key={item.path}
+                    href={item.path}
+                    onClick={() => {
+                      if (item.path === '/') onSelectCategory(null);
+                      setMobileMenuOpen(false);
+                    }}
+                    className={`flex items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-medium transition-all duration-200 ${
+                      active
+                        ? 'bg-[#1967D2] text-white shadow-sm'
+                        : 'text-zinc-200 hover:bg-white/10 hover:text-white active:scale-[0.99]'
+                    }`}
+                  >
+                    <Icon className={`h-4 w-4 ${active ? 'text-white' : 'text-zinc-400'}`} />
+                    <span>{item.label}</span>
+                  </Link>
+                );
+              })}
+
+              {isAdminAuthorized && (
+                <div className="border-t border-zinc-800 pt-3 mt-2.5 space-y-1.5">
+                  <div className="px-3 py-1 text-[10px] font-sans font-semibold text-zinc-500 uppercase tracking-wider">
+                    Owner Controls
+                  </div>
+                  <button
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      onNavigate && onNavigate('/admin-financerevealex/PiyushSharma-Dashboard');
+                    }}
+                    className="w-full text-left px-4 py-2.5 rounded-xl text-sm font-medium flex items-center gap-3 text-zinc-200 hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
+                  >
+                    <ShieldCheck className="h-4 w-4 text-purple-400" />
+                    <span>Admin Panel</span>
+                  </button>
+                  <button
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      onToggleEditMode && onToggleEditMode();
+                    }}
+                    className={`w-full text-left px-4 py-2.5 rounded-xl text-sm font-medium flex items-center gap-3 transition-colors cursor-pointer ${
+                      isEditMode
+                        ? 'bg-[#1967D2] text-white'
+                        : 'text-zinc-200 hover:bg-white/10 hover:text-white'
+                    }`}
+                  >
+                    <Sparkles className="h-4 w-4" />
+                    <span>Edit Panel: {isEditMode ? 'On' : 'Off'}</span>
+                  </button>
+                  <button
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      if (onTerminateSession) {
+                        onTerminateSession();
+                      } else {
+                        terminateAdminSession();
+                        if (onNavigate) onNavigate('/');
+                      }
+                    }}
+                    className="w-full text-left px-4 py-2.5 rounded-xl text-sm font-medium flex items-center gap-3 text-red-400 hover:bg-red-500/15 transition-all cursor-pointer"
+                  >
+                    <LogOut className="h-4 w-4 text-red-400" />
+                    <span>Log Out</span>
+                  </button>
+                </div>
+              )}
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
     </header>
   );
 }

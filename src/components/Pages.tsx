@@ -1548,19 +1548,43 @@ export function TermsPage({ isEditMode = false, activeElementId = null, onSelect
 export function AboutPage({ isEditMode = false, activeElementId = null, onSelectElement, customizations }: PageProps) {
   return (
     <div className="mx-auto max-w-5xl px-4 pt-5 pb-12 md:pt-8 md:pb-16 space-y-8 font-sans text-[#1F1F1F] dark:text-zinc-100 transition-colors duration-300">
+      <style>{`
+        @keyframes aidellex-gradient-flow {
+          0% { background-position: 0% 50%; }
+          50% { background-position: 100% 50%; }
+          100% { background-position: 0% 50%; }
+        }
+        .aidellex-brand-gradient-text {
+          background: linear-gradient(90deg, #FACC15 0%, #F97316 26%, #3B82F6 54%, #A855F7 78%, #FACC15 100%);
+          background-size: 240% auto;
+          -webkit-background-clip: text;
+          background-clip: text;
+          color: transparent;
+          animation: aidellex-gradient-flow 5s ease infinite;
+        }
+        .aidellex-story-gradient-text {
+          background: linear-gradient(90deg, #EF4444 0%, #F97316 38%, #F59E0B 72%, #EF4444 100%);
+          background-size: 220% auto;
+          -webkit-background-clip: text;
+          background-clip: text;
+          color: transparent;
+          animation: aidellex-gradient-flow 4.5s ease infinite;
+        }
+        .aidellex-mission-gradient-text {
+          background: linear-gradient(90deg, #F59E0B 0%, #FB7185 38%, #EA580C 72%, #F59E0B 100%);
+          background-size: 220% auto;
+          -webkit-background-clip: text;
+          background-clip: text;
+          color: transparent;
+          animation: aidellex-gradient-flow 4.8s ease infinite;
+        }
+      `}</style>
       
       {/* 1. CLEAN HEADER (Moved higher, no 'About Us' label, short mobile subtitle) */}
       <div className="space-y-2.5 text-left border-b border-gray-200 dark:border-white/10 pb-6">
-        <EditableNode
-          id="about_title"
-          defaultText="About Aidellex"
-          asComponent="h1"
-          isEditMode={isEditMode}
-          activeElementId={activeElementId}
-          onSelectElement={onSelectElement}
-          customizations={customizations}
-          defaultClass="font-display font-bold text-3xl sm:text-5xl text-[#1F1F1F] dark:text-white tracking-tight leading-tight"
-        />
+        <h1 className="font-display font-bold text-3xl sm:text-5xl text-[#1F1F1F] dark:text-white tracking-tight leading-tight">
+          About <span className="aidellex-brand-gradient-text">Aidellex</span>
+        </h1>
         <p className="sm:hidden text-[#5F6368] dark:text-zinc-400 text-xs leading-relaxed">
           Latest tech products, honest reviews &amp; innovation news.
         </p>
@@ -1576,12 +1600,15 @@ export function AboutPage({ isEditMode = false, activeElementId = null, onSelect
         />
       </div>
 
-      {/* 2. TWO BORDERLESS CARDS (No duplicate headings on top, single credit at bottom) */}
+      {/* 2. TWO BORDERLESS CARDS */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         
-        {/* Box 1: Starts directly with 'Founded in 2026...', 'Founder Piyush Sharma' only at bottom */}
-        <div className="bg-[#F4F6F9] dark:bg-[#111217] rounded-[26px] p-6 sm:p-7 flex flex-col justify-between space-y-6 transition-colors duration-300">
-          <div className="text-left">
+        {/* Box 1: 'Story' gradient title inside + 'Founded in 2026...' slightly larger text + 'Founder Piyush Sharma' at bottom */}
+        <div className="bg-[#F4F6F9] dark:bg-[#111217] rounded-[26px] p-6 sm:p-8 flex flex-col justify-between space-y-6 transition-colors duration-300">
+          <div className="space-y-3 text-left">
+            <h2 className="font-display font-bold text-2xl sm:text-[28px] tracking-tight leading-tight">
+              <span className="aidellex-story-gradient-text">Story</span>
+            </h2>
             <EditableNode
               id="about_card_p1"
               defaultText="Founded in 2026 in Hinganghat, Maharashtra, India, Aidellex was built to deliver fast, distraction-free technology reviews and product intelligence that readers can trust."
@@ -1590,7 +1617,7 @@ export function AboutPage({ isEditMode = false, activeElementId = null, onSelect
               activeElementId={activeElementId}
               onSelectElement={onSelectElement}
               customizations={customizations}
-              defaultClass="text-sm sm:text-base text-[#1F1F1F] dark:text-zinc-200 leading-relaxed font-medium"
+              defaultClass="text-base sm:text-[17px] text-[#1F1F1F] dark:text-zinc-200 leading-relaxed font-medium"
             />
           </div>
 
@@ -1600,9 +1627,12 @@ export function AboutPage({ isEditMode = false, activeElementId = null, onSelect
           </div>
         </div>
 
-        {/* Box 2: Clean intention statement inside, 'Managed by Revealex Team' only at bottom */}
-        <div className="bg-[#F4F6F9] dark:bg-[#111217] rounded-[26px] p-6 sm:p-7 flex flex-col justify-between space-y-6 transition-colors duration-300">
-          <div className="text-left">
+        {/* Box 2: 'Mission' warm variation gradient title + intention statement + 'Managed by Revealex Team' at bottom */}
+        <div className="bg-[#F4F6F9] dark:bg-[#111217] rounded-[26px] p-6 sm:p-8 flex flex-col justify-between space-y-6 transition-colors duration-300">
+          <div className="space-y-3 text-left">
+            <h2 className="font-display font-bold text-2xl sm:text-[28px] tracking-tight leading-tight">
+              <span className="aidellex-mission-gradient-text">Mission</span>
+            </h2>
             <EditableNode
               id="about_widget_p1"
               defaultText="Our goal is to make technology simple and transparent for everyone—bringing you accurate smartphone comparisons, real hardware insights, and timely tech updates without clutter."
@@ -1611,7 +1641,7 @@ export function AboutPage({ isEditMode = false, activeElementId = null, onSelect
               activeElementId={activeElementId}
               onSelectElement={onSelectElement}
               customizations={customizations}
-              defaultClass="text-sm sm:text-base text-[#1F1F1F] dark:text-zinc-200 leading-relaxed font-medium"
+              defaultClass="text-base sm:text-[17px] text-[#1F1F1F] dark:text-zinc-200 leading-relaxed font-medium"
             />
           </div>
 
@@ -1623,7 +1653,7 @@ export function AboutPage({ isEditMode = false, activeElementId = null, onSelect
 
       </div>
 
-      {/* 3. WHAT WE COVER (Borderless short-text boxes: 2 on mobile, 4 on PC) */}
+      {/* 3. WHAT WE COVER (Borderless short-text boxes: all 4 visible on mobile & PC) */}
       <section className="space-y-4 pt-1">
         <h2 className="font-display font-bold text-xl sm:text-2xl text-[#1F1F1F] dark:text-white tracking-tight text-left">
           What We Cover
@@ -1642,13 +1672,13 @@ export function AboutPage({ isEditMode = false, activeElementId = null, onSelect
             </span>
           </div>
 
-          <div className="hidden sm:flex bg-[#F4F6F9] dark:bg-[#111217] rounded-[22px] py-5 px-4 items-center justify-center text-center transition-colors duration-300">
+          <div className="bg-[#F4F6F9] dark:bg-[#111217] rounded-[22px] py-5 px-4 flex items-center justify-center text-center transition-colors duration-300">
             <span className="font-display font-bold text-sm sm:text-base text-[#1F1F1F] dark:text-white">
-              Tech Product Review
+              Tech Company
             </span>
           </div>
 
-          <div className="hidden sm:flex bg-[#F4F6F9] dark:bg-[#111217] rounded-[22px] py-5 px-4 items-center justify-center text-center transition-colors duration-300">
+          <div className="bg-[#F4F6F9] dark:bg-[#111217] rounded-[22px] py-5 px-4 flex items-center justify-center text-center transition-colors duration-300">
             <span className="font-display font-bold text-sm sm:text-base text-[#1F1F1F] dark:text-white">
               Tech Blog
             </span>
@@ -1656,8 +1686,19 @@ export function AboutPage({ isEditMode = false, activeElementId = null, onSelect
         </div>
       </section>
 
-      {/* 4. SIMPLE CONTACT BANNER (Only 'Managed by Revealex Team' below heading) */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5 bg-[#E8F0FE] dark:bg-[#111826] rounded-[26px] p-6 sm:p-7 text-left transition-colors duration-300">
+      {/* 4. MOBILE: Centered Large Blue Button with Grey Border ('Talk to Aidellex', no outer box) */}
+      <div className="sm:hidden flex justify-center w-full pt-2">
+        <Link
+          href="/contact"
+          className="w-full py-4 px-6 rounded-full bg-[#1967D2] hover:bg-[#1557B0] border border-gray-300 dark:border-zinc-500 text-white font-display font-bold text-base flex items-center justify-center gap-2 text-center transition-all cursor-pointer"
+        >
+          <span>Talk to Aidellex</span>
+          <ArrowRight className="h-4.5 w-4.5 text-white shrink-0" />
+        </Link>
+      </div>
+
+      {/* 4. TABLET & DESKTOP: Existing Contact Banner Unchanged */}
+      <div className="hidden sm:flex flex-row items-center justify-between gap-5 bg-[#E8F0FE] dark:bg-[#111826] rounded-[26px] p-6 sm:p-7 text-left transition-colors duration-300">
         <div className="space-y-1">
           <h3 className="font-display font-bold text-lg sm:text-xl text-[#1F1F1F] dark:text-white">
             Get in Touch with Aidellex

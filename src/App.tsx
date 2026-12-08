@@ -1432,10 +1432,11 @@ export default function App() {
           <AnimatePresence mode="wait">
             <motion.div
               key={selectedArticle ? `article-${selectedArticle.slug}` : currentPath + (activeCategory || '')}
-              initial={{ opacity: 0, y: 12 }}
+              initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -12 }}
-              transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+              style={{ willChange: 'opacity, transform' }}
             >
               {renderMainContent()}
             </motion.div>
