@@ -29,7 +29,7 @@ import AdminPanel from './components/AdminPanel';
 import { PrivacyPage, TermsPage, AboutPage, ContactPage, AIPage, EarningPage, TechPage, SmartPhonesPage, StudentArenaPage } from './components/Pages';
 import { Footer } from './components/Footer';
 import { Link } from './components/Link';
-import { Flame, ShieldCheck, Sparkles, AlertTriangle, ArrowRight, Coins, Newspaper, BookOpen, CheckCircle, Database, GraduationCap, Search, Bell, X, HelpCircle, ChevronDown, ChevronUp, ChevronRight } from 'lucide-react';
+import { Flame, ShieldCheck, Sparkles, AlertTriangle, ArrowRight, ArrowLeft, Coins, Newspaper, BookOpen, CheckCircle, Database, GraduationCap, Search, Bell, X, HelpCircle, ChevronDown, ChevronUp, ChevronRight } from 'lucide-react';
 import { VisualEditor, DEFAULT_CUSTOMIZATIONS, WebsiteCustomizations } from './components/VisualEditor';
 import { CATEGORIES_LIST, getCategorySlug, formatBrandUrl, parseBrandFromUrl, getArticleBrand } from './categories';
 import { InstallPrompt } from './components/InstallPrompt';
@@ -995,36 +995,28 @@ export default function App() {
         : filterArticlesFuzzy(displayedArticles, catSearchQuery);
 
       return (
-        <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8 space-y-10">
-          <div className="flex items-center gap-3">
-            <button 
-              onClick={() => {
-                handleSelectCategory(null);
-                handleNavigate('/');
-              }}
-              className="px-4 py-2 text-xs font-sans font-medium text-[#174EA6] bg-[#E8F0FE] hover:bg-[#D2E3FC] rounded-full transition-colors cursor-pointer flex items-center gap-1.5"
-            >
-              ← Return Home
-            </button>
-            <span className="text-xs font-sans font-medium text-[#3C4043] dark:text-zinc-300 bg-[#F1F3F4] dark:bg-white/10 px-3.5 py-1.5 rounded-full">
-              {displayedArticles.length} Articles
-            </span>
-          </div>
-
-          <div className="space-y-4 text-left pb-4">
-            <div className="space-y-2">
-              <span className="inline-flex items-center bg-[#D2E3FC] text-[#174EA6] rounded-full px-3 py-1 font-sans text-xs font-medium capitalize">
-                {activeCategory.replace(/_/g, ' ').replace(/-/g, ' ')}
-              </span>
-              <h2 className="font-display font-bold text-3xl md:text-5xl text-[#1F1F1F] dark:text-white tracking-tight leading-tight capitalize">
-                {title}
+        <div className="mx-auto max-w-7xl px-4 py-10 md:py-14 sm:px-6 lg:px-8 space-y-7">
+          <div className="space-y-5 text-left">
+            <div className="flex items-center gap-3.5">
+              <button 
+                type="button"
+                aria-label="Back to Home"
+                onClick={() => {
+                  handleSelectCategory(null);
+                  handleNavigate('/');
+                }}
+                className="w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center bg-[#E8F0FE] text-[#174EA6] hover:bg-[#D2E3FC] dark:bg-[#111826] dark:text-[#93C5FD] dark:hover:bg-[#162033] transition-colors cursor-pointer shrink-0"
+              >
+                <ArrowLeft className="h-5 w-5" />
+              </button>
+              <h2 className="font-display font-bold text-3xl sm:text-4xl md:text-5xl text-[#1F1F1F] dark:text-white tracking-tight uppercase leading-none">
+                {title.toUpperCase()}
               </h2>
-              <p className="font-sans text-sm sm:text-base text-[#5F6368] dark:text-zinc-400 max-w-2xl leading-relaxed">{tagline}</p>
             </div>
 
-            {/* CLEAN BORDERLESS SEARCH INPUT */}
-            <div className="w-full max-w-2xl pt-2">
-              <div className="relative group">
+            {/* CLEAN WIDE BORDERLESS SEARCH INPUT */}
+            <div className="w-full">
+              <div className="relative group w-full">
                 <span className="absolute inset-y-0 left-0 flex items-center pl-4 pointer-events-none">
                   <Search className={`h-4.5 w-4.5 transition-colors duration-200 ${
                     isAdultDetected ? "text-red-500" : "text-[#5F6368] dark:text-zinc-400"
@@ -1034,7 +1026,7 @@ export default function App() {
                   type="text"
                   value={catSearchQuery}
                   onChange={(e) => setCatSearchQuery(e.target.value)}
-                  placeholder={`Search articles in ${title.toLowerCase()}...`}
+                  placeholder={`Search ${title.toUpperCase()} articles...`}
                   className={`w-full rounded-full bg-[#F1F3F4] dark:bg-[#111217] py-3.5 pl-11 pr-10 text-sm font-sans text-[#1F1F1F] dark:text-white outline-none placeholder-[#5F6368] dark:placeholder-zinc-500 transition-all duration-200 ${
                     isAdultDetected 
                       ? "ring-2 ring-red-500/50" 
@@ -1071,22 +1063,14 @@ export default function App() {
                 Clear Search
               </button>
             </div>
-          ) : catSearchQuery !== '' && filteredDisplayedArticles.length === 0 ? (
-            <div className="py-16 text-center space-y-3 max-w-md mx-auto">
-              <AlertTriangle className="h-8 w-8 text-amber-500 mx-auto" />
-              <div className="font-display font-bold text-lg text-[#1F1F1F] dark:text-white">No matching articles</div>
-              <p className="font-sans text-sm text-[#5F6368] dark:text-zinc-400 leading-relaxed">
-                We found 0 articles matching your search inside {title}. Try another keyword or view all articles.
-              </p>
-              <button 
-                onClick={() => setCatSearchQuery('')}
-                className="mt-2 px-5 py-2 text-xs font-sans font-medium text-[#174EA6] bg-[#E8F0FE] hover:bg-[#D2E3FC] rounded-full transition-all cursor-pointer"
-              >
-                View All Articles
-              </button>
-            </div>
           ) : isLoadingArticles && filteredDisplayedArticles.length === 0 ? (
             <ArticleGridSkeleton count={6} />
+          ) : filteredDisplayedArticles.length === 0 ? (
+            <div className="py-16 text-center max-w-md mx-auto">
+              <div className="font-display font-bold text-lg sm:text-xl text-[#1F1F1F] dark:text-white">
+                No {title.toUpperCase()} Articles Yet
+              </div>
+            </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {filteredDisplayedArticles.map((art, idx) => (

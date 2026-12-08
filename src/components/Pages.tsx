@@ -1544,437 +1544,135 @@ export function TermsPage({ isEditMode = false, activeElementId = null, onSelect
   );
 }
 
-/* 3. PREMIUM STORY-DRIVEN ABOUT VIEW */
+/* 3. PREMIUM EDITORIAL ABOUT VIEW */
 export function AboutPage({ isEditMode = false, activeElementId = null, onSelectElement, customizations }: PageProps) {
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 md:py-16 space-y-12 font-sans text-zinc-300">
+    <div className="mx-auto max-w-5xl px-4 pt-5 pb-12 md:pt-8 md:pb-16 space-y-8 font-sans text-[#1F1F1F] dark:text-zinc-100 transition-colors duration-300">
       
-      {/* 1. HERO HEADER SECTION */}
-      <div className="space-y-4 text-center max-w-3xl mx-auto">
-        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-cyan-950/40 border border-cyan-500/20 text-cyan-400 shadow-[0_0_20px_rgba(6,182,212,0.15)]">
-          <Globe className="h-7 w-7" />
-        </div>
+      {/* 1. CLEAN HEADER (Moved higher, no 'About Us' label, short mobile subtitle) */}
+      <div className="space-y-2.5 text-left border-b border-gray-200 dark:border-white/10 pb-6">
         <EditableNode
           id="about_title"
-          defaultText="The Story of Aidellex"
+          defaultText="About Aidellex"
           asComponent="h1"
           isEditMode={isEditMode}
           activeElementId={activeElementId}
           onSelectElement={onSelectElement}
           customizations={customizations}
-          defaultClass="font-display font-black text-4xl sm:text-5xl md:text-6xl text-white tracking-tight leading-none"
+          defaultClass="font-display font-bold text-3xl sm:text-5xl text-[#1F1F1F] dark:text-white tracking-tight leading-tight"
         />
-        <EditableNode
-          id="about_sub"
-          defaultText="Sovereign Intelligence Architecture & Future-Proof Signals"
-          asComponent="p"
-          isEditMode={isEditMode}
-          activeElementId={activeElementId}
-          onSelectElement={onSelectElement}
-          customizations={customizations}
-          defaultClass="font-mono text-xs text-cyan-400 uppercase tracking-widest font-bold"
-        />
+        <p className="sm:hidden text-[#5F6368] dark:text-zinc-400 text-xs leading-relaxed">
+          Latest tech products, honest reviews &amp; innovation news.
+        </p>
         <EditableNode
           id="about_intro"
-          defaultText="We don't publish filler media, speculative rumors, or promotional clutter. We build highly curated cognitive pipelines, giving our readers a direct strategic edge in artificial intelligence, engineering, and digital capital."
+          defaultText="Aidellex is a modern technology publication dedicated to clear, structured coverage of smartphones, consumer hardware, new product launches, and digital innovation."
           asComponent="p"
           isEditMode={isEditMode}
           activeElementId={activeElementId}
           onSelectElement={onSelectElement}
           customizations={customizations}
-          defaultClass="text-zinc-400 text-sm md:text-base leading-relaxed"
+          defaultClass="hidden sm:block text-[#5F6368] dark:text-zinc-400 text-base max-w-3xl leading-relaxed"
         />
       </div>
 
-      {/* 2. THE FOUNDATION MAP & FOUNDER SPOTLIGHT CARD */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch pt-4">
+      {/* 2. TWO BORDERLESS CARDS (No duplicate headings on top, single credit at bottom) */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
         
-        {/* Left Hand: Founder Narrative & Roots */}
-        <div className="lg:col-span-7 bg-[#07070a] border border-white/5 rounded-3xl p-6 md:p-8 space-y-6 flex flex-col justify-between hover:border-purple-500/10 transition-colors">
-          <div className="space-y-4 text-left">
-            <div className="inline-flex items-center gap-2 rounded-full border border-purple-500/20 bg-purple-950/10 px-3 py-1 text-[10px] font-bold tracking-widest text-purple-400 uppercase">
-              <Users className="h-3 w-3" />
-              <span>VISIONARY GENESIS</span>
-            </div>
-            
-            <EditableNode
-              id="about_card_title"
-              defaultText="Pioneered by Piyush Sharma"
-              asComponent="h2"
-              isEditMode={isEditMode}
-              activeElementId={activeElementId}
-              onSelectElement={onSelectElement}
-              customizations={customizations}
-              defaultClass="font-display font-bold text-2xl md:text-3xl text-white tracking-tight leading-tight"
-            />
-            
+        {/* Box 1: Starts directly with 'Founded in 2026...', 'Founder Piyush Sharma' only at bottom */}
+        <div className="bg-[#F4F6F9] dark:bg-[#111217] rounded-[26px] p-6 sm:p-7 flex flex-col justify-between space-y-6 transition-colors duration-300">
+          <div className="text-left">
             <EditableNode
               id="about_card_p1"
-              defaultText="Launched into operational status in early 2026, Aidellex was envisioned and bootstrapped from the ground up by its founder, Piyush Sharma."
+              defaultText="Founded in 2026 in Hinganghat, Maharashtra, India, Aidellex was built to deliver fast, distraction-free technology reviews and product intelligence that readers can trust."
               asComponent="p"
               isEditMode={isEditMode}
               activeElementId={activeElementId}
               onSelectElement={onSelectElement}
               customizations={customizations}
-              defaultClass="text-sm md:text-base text-zinc-400 leading-relaxed"
-            />
-            
-            <EditableNode
-              id="about_card_p2"
-              defaultText="Operating right from the central, historically rich city of Hinganghat, Maharashtra, India (IND), Piyush recognized a severe structural flaw in the global information supply chain: modern tech journalism was succumbing rapidly to speed over substance, and clicks over clarity."
-              asComponent="p"
-              isEditMode={isEditMode}
-              activeElementId={activeElementId}
-              onSelectElement={onSelectElement}
-              customizations={customizations}
-              defaultClass="text-sm md:text-base text-zinc-400 leading-relaxed"
-            />
-
-            <EditableNode
-              id="about_card_p3"
-              defaultText="What began as a single analytical terminal in Maharashtra has matured into a sovereign global network nodes, stripping away the hype and offering pure, concept-dense, practical pipelines. Each bulletin published is curated using rigorous empirical frameworks to ensure you receive verified telemetry."
-              asComponent="p"
-              isEditMode={isEditMode}
-              activeElementId={activeElementId}
-              onSelectElement={onSelectElement}
-              customizations={customizations}
-              defaultClass="text-sm text-zinc-400 leading-relaxed"
+              defaultClass="text-sm sm:text-base text-[#1F1F1F] dark:text-zinc-200 leading-relaxed font-medium"
             />
           </div>
 
-          <div className="pt-6 border-t border-white/5 flex flex-wrap items-center gap-6 justify-between">
-            <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-full bg-gradient-to-tr from-purple-600 to-cyan-500 p-[1px]">
-                <div className="h-full w-full rounded-full bg-black flex items-center justify-center">
-                  <span className="font-mono text-xs font-bold text-white">PS</span>
-                </div>
-              </div>
-              <div className="text-left">
-                <EditableNode
-                  id="about_founder_name"
-                  defaultText="Piyush Sharma"
-                  asComponent="div"
-                  isEditMode={isEditMode}
-                  activeElementId={activeElementId}
-                  onSelectElement={onSelectElement}
-                  customizations={customizations}
-                  defaultClass="text-xs font-bold text-white"
-                />
-                <EditableNode
-                  id="about_founder_role"
-                  defaultText="Founder & Chief Architect"
-                  asComponent="span"
-                  isEditMode={isEditMode}
-                  activeElementId={activeElementId}
-                  onSelectElement={onSelectElement}
-                  customizations={customizations}
-                  defaultClass="text-[10px] font-mono text-zinc-500 block"
-                />
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 text-zinc-400 hover:text-white transition-colors">
-              <MapPin className="h-4 w-4 text-emerald-400 animate-bounce" />
-              <div className="text-left leading-none">
-                <div className="text-[9px] font-mono text-zinc-500 uppercase tracking-widest">Base Operations</div>
-                <EditableNode
-                  id="about_founder_country"
-                  defaultText="Hinganghat, MH, India"
-                  asComponent="div"
-                  isEditMode={isEditMode}
-                  activeElementId={activeElementId}
-                  onSelectElement={onSelectElement}
-                  customizations={customizations}
-                  defaultClass="text-xs font-bold text-white"
-                />
-              </div>
-            </div>
+          <div className="pt-4 border-t border-black/5 dark:border-white/5 flex items-center justify-between text-xs text-[#5F6368] dark:text-zinc-400">
+            <span className="font-semibold text-[#1F1F1F] dark:text-white">Founder Piyush Sharma</span>
+            <span>Hinganghat, MH, India</span>
           </div>
         </div>
 
-        {/* Right Hand: Aesthetic Server Image with telemetry watermark */}
-        <div className="lg:col-span-5 relative rounded-3xl overflow-hidden border border-white/10 shadow-2xl bg-[#09090c] flex flex-col justify-between p-6">
-          <div className="absolute inset-0 z-0 opacity-40 pointer-events-none">
-            <EditableNode
-              id="about_concept_bg"
-              asComponent="img"
-              isEditMode={isEditMode}
-              activeElementId={activeElementId}
-              onSelectElement={onSelectElement}
-              customizations={customizations}
-              defaultClass="w-full h-full object-cover rounded-3xl"
-              src="https://images.unsplash.com/photo-1550751827-4bd374c3f58b?auto=format&fit=crop&w=700&q=80"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-black via-black/80 to-[#09090c]/20" />
-          </div>
-
-          <div className="relative z-10 space-y-2 text-left">
-            <div className="h-8 w-8 rounded-lg bg-black/80 border border-white/10 flex items-center justify-center text-cyan-400">
-              <Terminal className="h-4 w-4" />
-            </div>
-            <div className="font-mono text-[9px] text-cyan-300 tracking-wider">SECURE TELEMETRY NODE Active</div>
-          </div>
-
-          <div className="relative z-10 space-y-3 text-left pt-20">
-            <EditableNode
-              id="about_widget_title"
-              defaultText="Global Reach. Local Roots."
-              asComponent="div"
-              isEditMode={isEditMode}
-              activeElementId={activeElementId}
-              onSelectElement={onSelectElement}
-              customizations={customizations}
-              defaultClass="font-display font-black text-xl text-white"
-            />
+        {/* Box 2: Clean intention statement inside, 'Managed by Revealex Team' only at bottom */}
+        <div className="bg-[#F4F6F9] dark:bg-[#111217] rounded-[26px] p-6 sm:p-7 flex flex-col justify-between space-y-6 transition-colors duration-300">
+          <div className="text-left">
             <EditableNode
               id="about_widget_p1"
-              defaultText="From Hinganghat to global digital dashboards, we route real-time premium briefs covering decentralized revenue loops, physical computing nodes, and automated reasoning assets directly to your device."
+              defaultText="Our goal is to make technology simple and transparent for everyone—bringing you accurate smartphone comparisons, real hardware insights, and timely tech updates without clutter."
               asComponent="p"
               isEditMode={isEditMode}
               activeElementId={activeElementId}
               onSelectElement={onSelectElement}
               customizations={customizations}
-              defaultClass="text-xs text-zinc-400 leading-relaxed font-sans"
+              defaultClass="text-sm sm:text-base text-[#1F1F1F] dark:text-zinc-200 leading-relaxed font-medium"
             />
-            <div className="inline-flex items-center gap-1 text-[9px] font-mono text-zinc-500 uppercase">
-              <span>Verified Node ID:</span>
-              <span className="text-purple-400">TX-MH-IND-2026</span>
-            </div>
+          </div>
+
+          <div className="pt-4 border-t border-black/5 dark:border-white/5 flex items-center justify-between text-xs text-[#5F6368] dark:text-zinc-400">
+            <span className="font-semibold text-[#1F1F1F] dark:text-white">Managed by Revealex Team</span>
+            <span>Editorial &amp; Tech Desk</span>
           </div>
         </div>
 
       </div>
 
-      {/* 3. COGNITIVE TIMELINE & PLATFORM OVERVIEW (How We Build Our Core Articles) */}
-      <section className="space-y-8 pt-8 border-t border-white/5 font-sans">
-        <div className="space-y-2 text-center md:text-left max-w-2xl">
-          <div className="inline-flex items-center gap-1.5 bg-cyan-950/20 border border-cyan-500/20 rounded-full px-3.5 py-1 font-mono text-[10px] tracking-widest text-cyan-400 font-bold uppercase">
-            <Zap className="h-3 w-3" />
-            <span>HOW WE OPERATE</span>
+      {/* 3. WHAT WE COVER (Borderless short-text boxes: 2 on mobile, 4 on PC) */}
+      <section className="space-y-4 pt-1">
+        <h2 className="font-display font-bold text-xl sm:text-2xl text-[#1F1F1F] dark:text-white tracking-tight text-left">
+          What We Cover
+        </h2>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+          <div className="bg-[#F4F6F9] dark:bg-[#111217] rounded-[22px] py-5 px-4 flex items-center justify-center text-center transition-colors duration-300">
+            <span className="font-display font-bold text-sm sm:text-base text-[#1F1F1F] dark:text-white">
+              Tech Articles
+            </span>
           </div>
-          <h2 className="font-display font-black text-2xl sm:text-3xl md:text-4xl text-white tracking-tight">
-            How Aidellex Redefines Modern Knowledge Assets
-          </h2>
-          <p className="text-sm text-zinc-400 leading-relaxed">
-            The platform is engineered around absolute operational rigor. We follow a strict, multi-layer verification process designed by Piyush Sharma before any briefing drops onto the main dashboard.
+
+          <div className="bg-[#F4F6F9] dark:bg-[#111217] rounded-[22px] py-5 px-4 flex items-center justify-center text-center transition-colors duration-300">
+            <span className="font-display font-bold text-sm sm:text-base text-[#1F1F1F] dark:text-white">
+              Tech News
+            </span>
+          </div>
+
+          <div className="hidden sm:flex bg-[#F4F6F9] dark:bg-[#111217] rounded-[22px] py-5 px-4 items-center justify-center text-center transition-colors duration-300">
+            <span className="font-display font-bold text-sm sm:text-base text-[#1F1F1F] dark:text-white">
+              Tech Product Review
+            </span>
+          </div>
+
+          <div className="hidden sm:flex bg-[#F4F6F9] dark:bg-[#111217] rounded-[22px] py-5 px-4 items-center justify-center text-center transition-colors duration-300">
+            <span className="font-display font-bold text-sm sm:text-base text-[#1F1F1F] dark:text-white">
+              Tech Blog
+            </span>
+          </div>
+        </div>
+      </section>
+
+      {/* 4. SIMPLE CONTACT BANNER (Only 'Managed by Revealex Team' below heading) */}
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5 bg-[#E8F0FE] dark:bg-[#111826] rounded-[26px] p-6 sm:p-7 text-left transition-colors duration-300">
+        <div className="space-y-1">
+          <h3 className="font-display font-bold text-lg sm:text-xl text-[#1F1F1F] dark:text-white">
+            Get in Touch with Aidellex
+          </h3>
+          <p className="text-xs sm:text-sm text-[#3C4043] dark:text-zinc-300">
+            Managed by Revealex Team
           </p>
-        </div>
-
-        {/* 4 Pillars in Responsive Grid Layout */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
-          
-          {/* Pillar 1: Pristine Layout Architecture */}
-          <div className="group bg-[#09090c] border border-white/5 rounded-2xl p-6 space-y-4 hover:border-purple-500/20 transition-all duration-300">
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-xl bg-purple-950/30 border border-purple-500/20 text-purple-400 group-hover:scale-105 transition-transform">
-                <Award className="h-5 w-5" />
-              </div>
-              <h3 className="font-display font-bold text-lg text-white group-hover:text-purple-300 transition-colors text-left">
-                Pristine Layout & Typography
-              </h3>
-            </div>
-            <p className="text-xs md:text-sm text-zinc-400 leading-relaxed text-left">
-              Reading should be an effortless experience. We strictly design with high-contrast, responsive interfaces utilizing generous negative space. By avoiding intrusive ad columns, system logs, and banner tickers, the core thesis remains the single focus.
-            </p>
-            <ul className="space-y-1.5 text-left text-xs font-mono text-zinc-500">
-              <li className="flex items-center gap-2">
-                <span className="h-1 w-1 bg-purple-400 rounded-full" /> No intrusive system logs or clutter
-              </li>
-              <li className="flex items-center gap-2">
-                <span className="h-1 w-1 bg-purple-400 rounded-full" /> Swiss-modern responsive font alignment
-              </li>
-              <li className="flex items-center gap-2">
-                <span className="h-1 w-1 bg-purple-400 rounded-full" /> Impeccable contrast index profiles
-              </li>
-            </ul>
-          </div>
-
-          {/* Pillar 2: Strict Empirical Accuracy */}
-          <div className="group bg-[#09090c] border border-white/5 rounded-2xl p-6 space-y-4 hover:border-cyan-500/20 transition-all duration-300">
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-xl bg-cyan-950/30 border border-cyan-500/20 text-cyan-400 group-hover:scale-105 transition-transform">
-                <CheckCircle2 className="h-5 w-5" />
-              </div>
-              <h3 className="font-display font-bold text-lg text-white group-hover:text-cyan-300 transition-colors text-left">
-                Real, Active & Verified Data
-              </h3>
-            </div>
-            <p className="text-xs md:text-sm text-zinc-400 leading-relaxed text-left">
-              Outdated news is a financial or operational liability. Piyush Sharma established a mandatory verification node that tests every statistical statement, model token cost, and network yield projection to guarantee correctness in the active 2026 landscape.
-            </p>
-            <ul className="space-y-1.5 text-left text-xs font-mono text-zinc-500">
-              <li className="flex items-center gap-2">
-                <span className="h-1 w-1 bg-cyan-400 rounded-full" /> Real world asset verification
-              </li>
-              <li className="flex items-center gap-2">
-                <span className="h-1 w-1 bg-cyan-400 rounded-full" /> Zero speculative AI-generated hallucination
-              </li>
-              <li className="flex items-center gap-2">
-                <span className="h-1 w-1 bg-cyan-400 rounded-full" /> 2026 calibrated market metrics
-              </li>
-            </ul>
-          </div>
-
-          {/* Pillar 3: Actionable Financial Blueprints */}
-          <div className="group bg-[#09090c] border border-white/5 rounded-2xl p-6 space-y-4 hover:border-amber-500/20 transition-all duration-300">
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-xl bg-amber-950/30 border border-amber-500/20 text-amber-500 group-hover:scale-105 transition-transform">
-                <Binary className="h-5 w-5" />
-              </div>
-              <h3 className="font-display font-bold text-lg text-white group-hover:text-amber-300 transition-colors text-left">
-                Technical Blueprinting Focus
-              </h3>
-            </div>
-            <p className="text-xs md:text-sm text-zinc-400 leading-relaxed text-left">
-              Information is only valuable if it is translatable. We guide and provide actual operational procedures. We expose exact API structures, compute leasing nodes, setup configurations, and algorithmic frameworks side-by-side with our high-level analysis.
-            </p>
-            <ul className="space-y-1.5 text-left text-xs font-mono text-zinc-500">
-              <li className="flex items-center gap-2">
-                <span className="h-1 w-1 bg-amber-400 rounded-full" /> Detailed step-by-step checklists
-              </li>
-              <li className="flex items-center gap-2">
-                <span className="h-1 w-1 bg-amber-400 rounded-full" /> Authentic, testable technical parameters
-              </li>
-              <li className="flex items-center gap-2">
-                <span className="h-1 w-1 bg-amber-400 rounded-full" /> Direct routes to practical passive yields
-              </li>
-            </ul>
-          </div>
-
-          {/* Pillar 4: Reader Sovereignty First */}
-          <div className="group bg-[#09090c] border border-white/5 rounded-2xl p-6 space-y-4 hover:border-emerald-500/20 transition-all duration-300">
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-xl bg-emerald-950/30 border border-emerald-500/20 text-emerald-450 group-hover:scale-105 transition-transform">
-                <Shield className="h-5 w-5" />
-              </div>
-              <h3 className="font-display font-bold text-lg text-white group-hover:text-emerald-300 transition-colors text-left">
-                Sovereign Data Storage
-              </h3>
-            </div>
-            <p className="text-xs md:text-sm text-zinc-400 leading-relaxed text-left">
-              We govern with deep mathematical boundaries. Any article bookmark, tag configuration, or analytics preference stays inside your private browser cache (LocalStorage node). We collect absolute zero user surveillance or background telemetry trackers.
-            </p>
-            <ul className="space-y-1.5 text-left text-xs font-mono text-zinc-500">
-              <li className="flex items-center gap-2">
-                <span className="h-1 w-1 bg-emerald-400 rounded-full" /> 100% private client-side bookmarking
-              </li>
-              <li className="flex items-center gap-2">
-                <span className="h-1 w-1 bg-emerald-400 rounded-full" /> No database record of your reading habits
-              </li>
-              <li className="flex items-center gap-2">
-                <span className="h-1 w-1 bg-emerald-400 rounded-full" /> Instant locally cleared privacy state
-              </li>
-            </ul>
-          </div>
-
-        </div>
-      </section>
-
-      {/* 5. AIDELLEX DEEP SYSTEM TELEMETRY (How we keep data pure) */}
-      <section className="bg-[#050508] border border-white/5 rounded-3xl p-6 md:p-8 space-y-6">
-        <div className="border-b border-white/5 pb-4 flex flex-col md:flex-row justify-between gap-4 items-start md:items-center">
-          <div className="flex items-center gap-2.5">
-            <Sparkles className="h-5 w-5 text-purple-400 animate-pulse" />
-            <h3 className="font-display font-bold text-lg text-white">Aidellex Global Ingestion Pipeline</h3>
-          </div>
-          <span className="font-mono text-[9px] bg-[#111] px-3 py-1 rounded-full text-zinc-500 border border-white/10 uppercase tracking-wider">
-            Verified Network Handshake: PASSING
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          
-          <div className="space-y-2 text-left">
-            <h4 className="font-mono text-xs text-white uppercase tracking-wider">Phase I: Raw Filtering</h4>
-            <p className="text-xs text-zinc-400 leading-relaxed">
-              We monitor over 200 primary engineering indexes, academic papers, github releases, and decentralised liquidity nodes to notice sudden micro-changes. Piyush Sharma's core filter purges 98% of the surface-level redundant press hype.
-            </p>
-          </div>
-
-          <div className="space-y-2 text-left">
-            <h4 className="font-mono text-xs text-white uppercase tracking-wider font-semibold text-purple-400">Phase II: Structural Synthesis</h4>
-            <p className="text-xs text-zinc-400 leading-relaxed">
-              Our editorial node structures the verified highlights, expert reviews, checklists, and data tables. We refine the tone to maintain extreme clarity. This gives you a fast 5-minute read loaded with hours of empirical engineering value.
-            </p>
-          </div>
-
-          <div className="space-y-2 text-left">
-            <h4 className="font-mono text-xs text-white uppercase tracking-wider font-semibold text-cyan-400">Phase III: Calibrating the Signal</h4>
-            <p className="text-xs text-zinc-400 leading-relaxed">
-              We test links, analyze coin contracts or API credentials if mentioned, and deploy responsive code blocks to verify that everything works correctly. Our nodes publish only after validation criteria are officially cleared.
-            </p>
-          </div>
-
-        </div>
-
-        {/* Detailed Bulleted Breakdown of Core Website Sections */}
-        <div className="pt-6 border-t border-white/5 text-left space-y-4">
-          <h4 className="font-display font-bold text-sm text-white uppercase tracking-wide">
-            Detailed Platform Breakdown & What We Offer readers:
-          </h4>
-          
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs text-zinc-400 leading-relaxed">
-            <ul className="space-y-3">
-              <li className="flex items-start gap-2.5">
-                <CheckCircle2 className="h-4 w-4 text-purple-400 shrink-0 mt-0.5" />
-                <span>
-                  <strong>Interactive Search Matrix:</strong> Clean overlay filtering index using React states to provide real-time updates as you search topics.
-                </span>
-              </li>
-              <li className="flex items-start gap-2.5">
-                <CheckCircle2 className="h-4 w-4 text-purple-400 shrink-0 mt-0.5" />
-                <span>
-                  <strong>Live Categories Dashboard:</strong> Dedicated streams for <strong>AI & Intelligence</strong>, <strong>Digital Earning</strong>, and <strong>Future Technology</strong>.
-                </span>
-              </li>
-              <li className="flex items-start gap-2.5">
-                <CheckCircle2 className="h-4 w-4 text-purple-400 shrink-0 mt-0.5" />
-                <span>
-                  <strong>Private dispatch telemetry:</strong> Submit direct encrypted correspondence to administrators via our reactive, socket-simulated contact gateway.
-                </span>
-              </li>
-            </ul>
-
-            <ul className="space-y-3">
-              <li className="flex items-start gap-2.5">
-                <CheckCircle2 className="h-4 w-4 text-cyan-400 shrink-0 mt-0.5" />
-                <span>
-                  <strong>Actionable Deployment Checklists:</strong> Learn exactly how to secure resources, run neural modules, or establish capital pipelines offline.
-                </span>
-              </li>
-              <li className="flex items-start gap-2.5">
-                <CheckCircle2 className="h-4 w-4 text-cyan-400 shrink-0 mt-0.5" />
-                <span>
-                  <strong>Secure Administration Gate:</strong> Protected endpoint gateways built to secure the platform database schemas against malicious scripts.
-                </span>
-              </li>
-              <li className="flex items-start gap-2.5">
-                <CheckCircle2 className="h-4 w-4 text-cyan-400 shrink-0 mt-0.5" />
-                <span>
-                  <strong>Sovereignty & Local Persistency:</strong> No sign-ups required. Control bookmarks and local layout telemetry through standard cookies.
-                </span>
-              </li>
-            </ul>
-          </div>
-        </div>
-
-      </section>
-
-      {/* 6. BOTTOM CORE DISPATCH CALL TO ACTION */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-6 bg-gradient-to-r from-purple-950/20 to-cyan-950/20 border border-white/5 rounded-3xl p-6 md:p-8 text-center sm:text-left relative overflow-hidden">
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[300px] h-[150px] bg-purple-500/10 rounded-full blur-[80px] pointer-events-none" />
-        
-        <div className="space-y-1 z-10">
-          <h3 className="font-display font-medium text-lg md:text-xl text-white">Join the Sovereign Signal Matrix</h3>
-          <p className="text-xs text-zinc-450">Get action-ready, curated analyses delivered weekly with zero clutter.</p>
         </div>
 
         <Link
           href="/contact"
-          className="z-10 group flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-xs font-bold uppercase tracking-widest text-black hover:bg-zinc-200 transition-all shadow-md cursor-pointer shrink-0"
+          className="group inline-flex items-center gap-2 rounded-full bg-[#1967D2] hover:bg-[#1557B0] px-6 py-3 text-sm font-medium text-white transition-all cursor-pointer shrink-0"
         >
-          <span>Connect with piyush</span>
-          <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+          <span>Contact Us</span>
+          <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
         </Link>
       </div>
 
@@ -1982,7 +1680,7 @@ export function AboutPage({ isEditMode = false, activeElementId = null, onSelect
   );
 }
 
-/* 4. TELEMETRY COGNITIVE CONTACT FORM (SUBMITTABLE WITH MOCK RECEIPT KEY) */
+/* 4. CLEAN PREMIUM CONTACT PAGE (MATCHING SITE TYPOGRAPHY & BORDERLESS THEME) */
 export function ContactPage({ isEditMode = false, activeElementId = null, onSelectElement, customizations }: PageProps) {
   const formRef = useRef<HTMLFormElement>(null);
   const [formData, setFormData] = useState({ name: '', email: '', phone: '', message: '' });
@@ -1993,11 +1691,10 @@ export function ContactPage({ isEditMode = false, activeElementId = null, onSele
 
   const [aiAssistantVisible, setAiAssistantVisible] = useState<boolean>(() => {
     const localVal = localStorage.getItem('aidellex_ai_assistant_visible');
-    return localVal !== 'false'; // Defaults to true (visible)
+    return localVal !== 'false';
   });
 
   useEffect(() => {
-    // Fetch latest visibility parameter from Supabase database
     async function fetchAiVisibility() {
       try {
         const { data, error } = await supabase
@@ -2018,7 +1715,6 @@ export function ContactPage({ isEditMode = false, activeElementId = null, onSele
 
     fetchAiVisibility();
 
-    // Event listener to synchronize instantly with Admin Sorter edits without page refreshes!
     const handleSettingsUpdate = () => {
       const localVal = localStorage.getItem('aidellex_ai_assistant_visible');
       if (localVal !== null) {
@@ -2032,7 +1728,6 @@ export function ContactPage({ isEditMode = false, activeElementId = null, onSele
     };
   }, []);
 
-  // Filter letters & symbols, accept only up to 10 digits
   const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const numericValue = e.target.value.replace(/[^0-9]/g, '').slice(0, 10);
     setFormData((prev) => ({ ...prev, phone: numericValue }));
@@ -2047,7 +1742,6 @@ export function ContactPage({ isEditMode = false, activeElementId = null, onSele
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    // Enforce phone validation
     if (formData.phone.length !== 10) {
       setPhoneTouched(true);
       return;
@@ -2056,24 +1750,11 @@ export function ContactPage({ isEditMode = false, activeElementId = null, onSele
     setIsSubmitting(true);
     setSubmitStatus('idle');
 
-    // =========================================================================
-    // === [EMAILJS CONFIGURATION PLACEHOLDERS & INSTRUCTIONS] ===
-    // =========================================================================
-    // Copy/paste your EmailJS dashboard credentials in these lines to configure:
-
-    // [SERVICE ID]: Paste your EmailJS Service ID here (e.g., "service_xxxxxx")
     const YOUR_SERVICE_ID = "Aidellex_Team";
-
-    // [TEMPLATE ID (OWNER)]: Paste your primary message template ID here (e.g., "template_xxxxxx")
     const YOUR_TEMPLATE_ID = "template_ch7ye7u";
-
-    // [PUBLIC KEY (USER ID)]: Paste your EmailJS Account Public Key here (e.g., "xxxxxx-xxxxxxx")
     const YOUR_PUBLIC_KEY = "gb92OovLQLdQDWah9";
-
-    // [AUTO REPLY TEMPLATE ID]: Paste your auto-reply template ID here
     const YOUR_AUTO_REPLY_TEMPLATE_ID = "template_di74tif";
 
-    // Fallback supporting both direct edit placeholders or environment variables
     const serviceId = ((YOUR_SERVICE_ID as string) !== "YOUR_SERVICE_ID" && YOUR_SERVICE_ID) || (import.meta as any).env.VITE_EMAILJS_SERVICE_ID;
     const templateId = ((YOUR_TEMPLATE_ID as string) !== "YOUR_TEMPLATE_ID" && YOUR_TEMPLATE_ID) || (import.meta as any).env.VITE_EMAILJS_TEMPLATE_ID;
     const publicKey = ((YOUR_PUBLIC_KEY as string) !== "YOUR_PUBLIC_KEY" && YOUR_PUBLIC_KEY) || (import.meta as any).env.VITE_EMAILJS_PUBLIC_KEY;
@@ -2081,35 +1762,17 @@ export function ContactPage({ isEditMode = false, activeElementId = null, onSele
 
     if (serviceId && templateId && publicKey && formRef.current) {
       try {
-        console.log('[EMAILJS Client] Initializing connection with Public Key:', publicKey);
-        // Explicitly initialize EmailJS client
         emailjs.init(publicKey);
+        await emailjs.sendForm(serviceId, templateId, formRef.current, publicKey);
 
-        console.log('[EMAILJS Transmission] Dispatched telemetry package to administrator...');
-        console.log(' - Service ID used:', serviceId);
-        console.log(' - Admin Template ID used:', templateId);
-
-        // 1. Send form content to owner
-        const responsePrimary = await emailjs.sendForm(serviceId, templateId, formRef.current, publicKey);
-        console.log('[EMAILJS Success] Telemetry received by administrator gateway:', responsePrimary);
-
-        // 2. Send professional auto reply message to the customer
         if (autoReplyTemplateId) {
           const autoReplyParams = {
-            name: formData.name,       // Recipient’s Name
-            email: formData.email,     // Recipient’s email address where auto response will be delivered
-            phone: formData.phone,     // Recipient’s input Phone 
-            message: formData.message, // Recipient’s raw message 
+            name: formData.name,
+            email: formData.email,
+            phone: formData.phone,
+            message: formData.message,
           };
-
-          console.log('[EMAILJS Transmission] Dispatching automatic professional reply response sequence...');
-          console.log(' - Auto Reply Template ID used:', autoReplyTemplateId);
-          console.log(' - Target Delivery Mail:', formData.email);
-
-          const responseAuto = await emailjs.send(serviceId, autoReplyTemplateId, autoReplyParams, publicKey);
-          console.log('[EMAILJS Success] Auto-reply dispatched successfully. Response status:', responseAuto);
-        } else {
-          console.warn('[EMAILJS Warning] Auto-reply template parameter undefined. Skipping auto-reply.');
+          await emailjs.send(serviceId, autoReplyTemplateId, autoReplyParams, publicKey);
         }
 
         setSubmitStatus('success');
@@ -2117,14 +1780,12 @@ export function ContactPage({ isEditMode = false, activeElementId = null, onSele
         setFormData({ name: '', email: '', phone: '', message: '' });
         setPhoneTouched(false);
       } catch (error) {
-        console.error('[EMAILJS ERROR]: Failed to complete administrator transmission or customer auto-response dispatch:', error);
+        console.error('[EMAILJS ERROR]:', error);
         setSubmitStatus('error');
       } finally {
         setIsSubmitting(false);
       }
     } else {
-      // Graceful fallback simulation
-      console.warn('[EMAILJS] Service parameters not configured yet. Simulating connection...');
       setTimeout(() => {
         setIsSubmitting(false);
         setSubmitStatus('success');
@@ -2136,41 +1797,34 @@ export function ContactPage({ isEditMode = false, activeElementId = null, onSele
   };
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-12 md:py-20 font-sans relative">
-      {/* Absolute ambient glowing backgrounds behind the form */}
-      <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[350px] h-[350px] bg-blue-600/10 blur-[130px] rounded-full pointer-events-none select-none" />
-      <div className="absolute bottom-1/4 left-1/3 w-[250px] h-[250px] bg-cyan-500/5 blur-[100px] rounded-full pointer-events-none select-none" />
-
-      <div className="space-y-4 text-center relative z-10">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#09152b] border border-cyan-500/30 text-cyan-400 shadow-[0_0_15px_rgba(6,182,212,0.15)]">
-          <Mail className="h-5 w-5" />
-        </div>
+    <div className="mx-auto max-w-3xl px-4 pt-5 pb-12 md:pt-8 md:pb-16 space-y-8 font-sans text-[#1F1F1F] dark:text-zinc-100 transition-colors duration-300">
+      
+      {/* Clean Header */}
+      <div className="space-y-2.5 text-left border-b border-gray-200 dark:border-white/10 pb-6">
         <EditableNode
           id="contact_title"
-          defaultText="Contact Terminal"
+          defaultText="Contact Us"
           asComponent="h1"
           isEditMode={isEditMode}
           activeElementId={activeElementId}
           onSelectElement={onSelectElement}
           customizations={customizations}
-          defaultClass="font-display font-medium text-3xl md:text-5xl text-white tracking-tight"
+          defaultClass="font-display font-bold text-3xl sm:text-5xl text-[#1F1F1F] dark:text-white tracking-tight leading-tight"
         />
         <EditableNode
           id="contact_sub"
-          defaultText="Dispatch secure messages to Aidellex administrators"
+          defaultText="Have a question, feedback, or media inquiry? Send a message directly to the Aidellex team."
           asComponent="p"
           isEditMode={isEditMode}
           activeElementId={activeElementId}
           onSelectElement={onSelectElement}
           customizations={customizations}
-          defaultClass="font-mono text-xs text-zinc-500 uppercase tracking-widest"
+          defaultClass="text-xs sm:text-base text-[#5F6368] dark:text-zinc-400 leading-relaxed"
         />
       </div>
 
-      <div className="mt-12 bg-black/45 backdrop-blur-xl border border-white/10 rounded-3xl p-6 md:p-8 shadow-[0_8px_40px_rgba(0,0,0,0.8)] relative overflow-hidden group hover:border-[#0c4a6e]/40 transition-colors duration-500">
-        {/* Design highlight stroke */}
-        <div className="absolute top-0 left-0 right-0 h-[1.5px] bg-gradient-to-r from-transparent via-cyan-500/30 to-transparent" />
-        
+      {/* Borderless Surface Form Card */}
+      <div className="bg-[#F4F6F9] dark:bg-[#111217] rounded-[28px] p-6 sm:p-8 transition-colors duration-300">
         <AnimatePresence mode="wait">
           {submitStatus !== 'success' ? (
             <motion.form
@@ -2178,70 +1832,68 @@ export function ContactPage({ isEditMode = false, activeElementId = null, onSele
               id="contact-form"
               ref={formRef}
               onSubmit={handleSubmit}
-              initial={{ opacity: 0, y: 15 }}
+              initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -15 }}
-              className="space-y-6 relative z-10"
+              exit={{ opacity: 0, y: -10 }}
+              className="space-y-5 text-left"
             >
               {submitStatus === 'error' && (
-                <motion.div
-                  initial={{ opacity: 0, y: -10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="p-4 rounded-xl border border-red-500/20 bg-red-950/25 flex items-start gap-3 text-left"
-                >
-                  <AlertCircle className="h-4 w-4 text-red-400 shrink-0 mt-0.5" />
+                <div className="p-4 rounded-2xl bg-[#FCE8E6] dark:bg-red-950/30 flex items-start gap-3 text-left">
+                  <AlertCircle className="h-5 w-5 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
                   <div>
-                    <h4 className="font-semibold text-white text-xs uppercase tracking-wide">Failed To Send Message</h4>
-                    <p className="text-zinc-400 text-xs mt-1">Please verify your details and connect valid EmailJS parameters.</p>
+                    <h4 className="font-display font-bold text-[#1F1F1F] dark:text-white text-sm">Failed to send message</h4>
+                    <p className="text-[#3C4043] dark:text-zinc-300 text-xs mt-0.5">Please check your details and try again.</p>
                   </div>
-                </motion.div>
+                </div>
               )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                 {/* Name */}
-                <div className="space-y-2">
-                  <label className="block text-[10px] font-mono uppercase tracking-widest text-[#0ea5e9]/80 font-bold">Identity Name</label>
-                  <div className="relative">
-                    <input
-                      type="text"
-                      name="name"
-                      required
-                      placeholder="Enter your name"
-                      value={formData.name}
-                      onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                      className="w-full rounded-xl border border-white/10 bg-[#04060d]/90 py-3.5 px-4 text-xs text-zinc-300 outline-none focus:border-cyan-500/80 focus:shadow-[0_0_15px_rgba(6,182,212,0.15)] focus:bg-[#070d19]/80 hover:border-zinc-700/60 max-h-[46px] transition-all duration-300"
-                    />
-                  </div>
+                <div className="space-y-1.5">
+                  <label className="block text-xs sm:text-sm font-sans font-medium text-[#1F1F1F] dark:text-zinc-200">
+                    Your Name
+                  </label>
+                  <input
+                    type="text"
+                    name="name"
+                    required
+                    placeholder="Enter your name"
+                    value={formData.name}
+                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                    className="w-full rounded-2xl border border-gray-200 dark:border-white/10 bg-white dark:bg-[#181A22] py-3.5 px-4 text-sm font-sans text-[#1F1F1F] dark:text-white placeholder-[#5F6368] dark:placeholder-zinc-500 outline-none focus:ring-2 focus:ring-[#1967D2] focus:border-transparent transition-all"
+                  />
                 </div>
 
                 {/* Email */}
-                <div className="space-y-2">
-                  <label className="block text-[10px] font-mono uppercase tracking-widest text-[#0ea5e9]/80 font-bold">Communications Mail</label>
-                  <div className="relative">
-                    <input
-                      type="email"
-                      name="email"
-                      required
-                      placeholder="address@domain.com"
-                      value={formData.email}
-                      onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                      className="w-full rounded-xl border border-white/10 bg-[#04060d]/90 py-3.5 px-4 text-xs text-zinc-300 outline-none focus:border-cyan-500/80 focus:shadow-[0_0_15px_rgba(6,182,212,0.15)] focus:bg-[#070d19]/80 hover:border-zinc-700/60 max-h-[46px] transition-all duration-300"
-                    />
-                  </div>
+                <div className="space-y-1.5">
+                  <label className="block text-xs sm:text-sm font-sans font-medium text-[#1F1F1F] dark:text-zinc-200">
+                    Email Address
+                  </label>
+                  <input
+                    type="email"
+                    name="email"
+                    required
+                    placeholder="name@example.com"
+                    value={formData.email}
+                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                    className="w-full rounded-2xl border border-gray-200 dark:border-white/10 bg-white dark:bg-[#181A22] py-3.5 px-4 text-sm font-sans text-[#1F1F1F] dark:text-white placeholder-[#5F6368] dark:placeholder-zinc-500 outline-none focus:ring-2 focus:ring-[#1967D2] focus:border-transparent transition-all"
+                  />
                 </div>
               </div>
 
-              {/* Phone Container */}
-              <div className="space-y-2">
+              {/* Phone */}
+              <div className="space-y-1.5">
                 <div className="flex justify-between items-center">
-                  <label className="block text-[10px] font-mono uppercase tracking-widest text-[#0ea5e9]/80 font-bold">Phone Number</label>
-                  <span className="text-[10px] font-mono text-zinc-500 select-none">
+                  <label className="block text-xs sm:text-sm font-sans font-medium text-[#1F1F1F] dark:text-zinc-200">
+                    Phone Number
+                  </label>
+                  <span className="text-xs font-sans text-[#5F6368] dark:text-zinc-400 select-none">
                     {formData.phone.length}/10 digits
                   </span>
                 </div>
                 <div className="relative">
-                  <div className="absolute left-4 top-1/2 -translate-y-1/2 text-zinc-500 flex items-center gap-1.5 focus-within:text-cyan-400">
-                    <Phone className="h-3.5 w-3.5 animate-pulse" />
+                  <div className="absolute left-4 top-1/2 -translate-y-1/2 text-[#5F6368] dark:text-zinc-400 flex items-center">
+                    <Phone className="h-4 w-4" />
                   </div>
                   <input
                     type="tel"
@@ -2249,58 +1901,56 @@ export function ContactPage({ isEditMode = false, activeElementId = null, onSele
                     required
                     inputMode="numeric"
                     pattern="[0-9]{10}"
-                    placeholder="Enter your 10-digit number"
+                    placeholder="Enter your 10-digit phone number"
                     onBlur={handlePhoneBlur}
                     value={formData.phone}
                     onChange={handlePhoneChange}
-                    className={`w-full rounded-xl border py-3.5 pl-11 pr-4 text-xs text-zinc-300 outline-none max-h-[46px] transition-all duration-300 ${
+                    className={`w-full rounded-2xl border bg-white dark:bg-[#181A22] py-3.5 pl-11 pr-4 text-sm font-sans text-[#1F1F1F] dark:text-white placeholder-[#5F6368] dark:placeholder-zinc-500 outline-none transition-all ${
                       isPhoneInvalid
-                        ? 'border-red-500/50 bg-red-950/10 focus:border-red-400 focus:shadow-[0_0_12px_rgba(239,68,68,0.2)]'
-                        : 'border-white/10 bg-[#04060d]/90 focus:border-cyan-500/80 focus:shadow-[0_0_15px_rgba(6,182,212,0.15)] focus:bg-[#070d19]/80 hover:border-zinc-700/60'
+                        ? 'border-red-500 focus:ring-2 focus:ring-red-500/40'
+                        : 'border-gray-200 dark:border-white/10 focus:ring-2 focus:ring-[#1967D2] focus:border-transparent'
                     }`}
                   />
                 </div>
                 {isPhoneInvalid && (
-                  <motion.p
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: 'auto' }}
-                    className="text-[11px] text-red-400 flex items-center gap-1 font-mono"
-                  >
-                    <AlertCircle className="h-3 w-3 inline shrink-0" />
-                    <span>Phone number must be exactly 10 digits</span>
-                  </motion.p>
+                  <p className="text-xs text-red-600 dark:text-red-400 flex items-center gap-1 font-sans pt-0.5">
+                    <AlertCircle className="h-3.5 w-3.5 inline shrink-0" />
+                    <span>Phone number must be 10 digits</span>
+                  </p>
                 )}
               </div>
 
-              {/* Problem Message Textarea */}
-              <div className="space-y-2">
-                <label className="block text-[10px] font-mono uppercase tracking-widest text-[#0ea5e9]/80 font-bold">Telemetry Message Core</label>
+              {/* Message */}
+              <div className="space-y-1.5">
+                <label className="block text-xs sm:text-sm font-sans font-medium text-[#1F1F1F] dark:text-zinc-200">
+                  Message
+                </label>
                 <textarea
                   name="message"
                   required
                   rows={5}
-                  placeholder="Insert transmission details here..."
+                  placeholder="Write your message here..."
                   value={formData.message}
                   onChange={(e) => setFormData({ ...formData, message: e.target.value })}
-                  className="w-full rounded-xl border border-white/10 bg-[#04060d]/90 py-3.5 px-4 text-xs text-zinc-300 outline-none focus:border-cyan-500/80 focus:shadow-[0_0_15px_rgba(6,182,212,0.15)] focus:bg-[#070d19]/80 hover:border-zinc-700/60 transition-all duration-300"
+                  className="w-full rounded-2xl border border-gray-200 dark:border-white/10 bg-white dark:bg-[#181A22] py-3.5 px-4 text-sm font-sans text-[#1F1F1F] dark:text-white placeholder-[#5F6368] dark:placeholder-zinc-500 outline-none focus:ring-2 focus:ring-[#1967D2] focus:border-transparent transition-all"
                 />
               </div>
 
-              {/* Enhanced Submit Button with loading animation & cursor hover */}
+              {/* Submit Button */}
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="w-full flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-blue-700 via-cyan-500 to-blue-600 hover:from-blue-600 hover:to-cyan-400 hover:shadow-[0_0_20px_rgba(6,182,212,0.3)] py-3.5 text-xs font-mono uppercase tracking-widest text-white font-bold cursor-pointer active:scale-[0.99] transition-all disabled:opacity-50"
+                className="w-full flex items-center justify-center gap-2 rounded-full bg-[#1967D2] hover:bg-[#1557B0] py-3.5 px-6 text-sm font-sans font-medium text-white cursor-pointer active:scale-[0.99] transition-all disabled:opacity-50"
               >
                 {isSubmitting ? (
-                  <span className="flex items-center gap-2 animate-pulse">
-                    <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-                    <span>TRANSMITTING BUNDLE...</span>
+                  <span className="flex items-center gap-2">
+                    <RefreshCw className="h-4 w-4 animate-spin" />
+                    <span>Sending Message...</span>
                   </span>
                 ) : (
                   <>
-                    <Send className="h-3.5 w-3.5" />
-                    <span>Send Secure Mail</span>
+                    <Send className="h-4 w-4" />
+                    <span>Send Message</span>
                   </>
                 )}
               </button>
@@ -2308,36 +1958,32 @@ export function ContactPage({ isEditMode = false, activeElementId = null, onSele
           ) : (
             <motion.div
               key="success-card"
-              initial={{ opacity: 0, scale: 0.95 }}
+              initial={{ opacity: 0, scale: 0.96 }}
               animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="text-center py-10 space-y-5"
+              exit={{ opacity: 0, scale: 0.96 }}
+              className="text-center py-8 space-y-4"
             >
-              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-950/40 border-2 border-emerald-400/40 text-emerald-400 shadow-[0_0_25px_rgba(16,185,129,0.2)]">
-                <CheckCircle2 className="h-10 w-10 animate-pulse" />
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                <CheckCircle2 className="h-8 w-8" />
               </div>
-              <div className="space-y-2">
-                <h3 className="font-display font-bold text-xl text-emerald-400 tracking-wide">
+              <div className="space-y-1.5">
+                <h3 className="font-display font-bold text-xl text-[#1F1F1F] dark:text-white">
                   Message Sent Successfully
                 </h3>
-                <p className="font-sans text-sm text-zinc-400 max-w-sm mx-auto leading-relaxed">
-                  Your message has been safely encrypted and routed to our administrative queue. Here is your receipt token:
+                <p className="font-sans text-sm text-[#5F6368] dark:text-zinc-400 max-w-sm mx-auto leading-relaxed">
+                  Thank you for reaching out. Our team has received your message. Reference ID: <span className="font-semibold text-[#1F1F1F] dark:text-white">{subReceipt}</span>
                 </p>
               </div>
-              <div className="inline-flex items-center gap-2 font-mono text-xs text-cyan-400 border border-cyan-500/20 bg-cyan-950/30 px-5 py-3 rounded-xl shadow-[0_0_20px_rgba(6,182,212,0.15)]">
-                <span className="h-2 w-2 rounded-full bg-cyan-400 animate-ping" />
-                <span>{subReceipt}</span>
-              </div>
               
-              <div className="pt-6">
+              <div className="pt-3">
                 <button
                   onClick={() => {
                     setSubmitStatus('idle');
                     setSubReceipt(null);
                   }}
-                  className="px-6 py-2.5 rounded-xl border border-white/10 bg-zinc-900 text-xs font-mono font-bold uppercase tracking-wider text-zinc-300 hover:text-white hover:border-cyan-500/30 hover:bg-black transition-all cursor-pointer"
+                  className="px-6 py-2.5 rounded-full bg-[#E8F0FE] hover:bg-[#D2E3FC] text-[#174EA6] dark:bg-[#111826] dark:text-[#93C5FD] text-xs font-sans font-medium transition-all cursor-pointer"
                 >
-                  Submit Another Message
+                  Send Another Message
                 </button>
               </div>
             </motion.div>
@@ -2345,40 +1991,28 @@ export function ContactPage({ isEditMode = false, activeElementId = null, onSele
         </AnimatePresence>
       </div>
 
-      {/* Premium Aidellex AI Assistant Section */}
+      {/* Aidellex AI Assistant Card */}
       {aiAssistantVisible && (
-        <div className="mt-16 bg-gradient-to-br from-[#0c1a30]/55 via-[#030914]/80 to-[#1e1b4b]/20 backdrop-blur-3xl border border-cyan-500/15 rounded-3xl p-6 md:p-8 shadow-[0_20px_50px_rgba(0,0,0,0.9)] relative overflow-hidden group">
-          {/* Glow ambient effects inside */}
-          <div className="absolute top-0 right-0 w-[120px] h-[120px] bg-cyan-500/10 blur-[40px] rounded-full pointer-events-none" />
-          <div className="absolute bottom-0 left-0 w-[150px] h-[150px] bg-purple-500/5 blur-[50px] rounded-full pointer-events-none" />
-          <div className="absolute top-0 left-0 right-0 h-[1.5px] bg-gradient-to-r from-transparent via-[#06b6d4]/40 to-transparent" />
-
-          <div className="flex flex-col md:flex-row items-center justify-between gap-6 relative z-10 text-left">
-            <div className="space-y-3 max-w-lg">
-              <div className="inline-flex h-10 w-10 items-center justify-center rounded-2xl bg-[#09152b] border border-cyan-400/20 text-cyan-400 shadow-[0_0_15px_rgba(6,182,212,0.1)]">
-                <Bot className="h-5 w-5 animate-pulse" />
-              </div>
-              <h2 className="font-display font-black text-2xl md:text-3xl text-white tracking-tight">
-                Aidellex AI Assistant
-              </h2>
-              <p className="font-sans text-xs md:text-sm text-zinc-400 leading-relaxed">
-                Ask questions about Crypto, Finance, Investing, Technology, AI, and Aidellex articles.
-              </p>
-            </div>
-
-            <div className="w-full md:w-auto shrink-0">
-              <button
-                onClick={() => {
-                  window.history.pushState(null, '', '/ai-assistant');
-                  window.dispatchEvent(new Event('popstate'));
-                }}
-                className="w-full md:w-auto px-8 py-4 rounded-xl bg-gradient-to-r from-blue-700 via-cyan-500 to-blue-600 hover:from-blue-600 hover:to-cyan-400 text-white text-xs font-mono font-bold uppercase tracking-widest hover:shadow-[0_0_30px_rgba(6,182,212,0.45)] active:scale-[0.98] transition-all duration-300 relative overflow-hidden group/btn flex items-center justify-center gap-2 cursor-pointer shadow-[0_0_15px_rgba(37,99,235,0.15)] animate-pulse"
-              >
-                <Sparkles className="h-4 w-4 text-cyan-200 group-hover/btn:rotate-12 transition-transform" />
-                <span>Ask Aidellex AI</span>
-              </button>
-            </div>
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5 bg-[#E8F0FE] dark:bg-[#111826] rounded-[26px] p-6 sm:p-7 text-left transition-colors duration-300">
+          <div className="space-y-1 max-w-lg">
+            <h2 className="font-display font-bold text-lg sm:text-xl text-[#1F1F1F] dark:text-white">
+              Aidellex AI Assistant
+            </h2>
+            <p className="font-sans text-xs sm:text-sm text-[#3C4043] dark:text-zinc-300 leading-relaxed">
+              Ask questions about smartphones, technology reviews, and Aidellex articles.
+            </p>
           </div>
+
+          <button
+            onClick={() => {
+              window.history.pushState(null, '', '/ai-assistant');
+              window.dispatchEvent(new Event('popstate'));
+            }}
+            className="w-full sm:w-auto px-6 py-3 rounded-full bg-[#1967D2] hover:bg-[#1557B0] text-white text-sm font-sans font-medium transition-all flex items-center justify-center gap-2 cursor-pointer shrink-0"
+          >
+            <Sparkles className="h-4 w-4" />
+            <span>Ask Aidellex AI</span>
+          </button>
         </div>
       )}
     </div>
@@ -3302,7 +2936,12 @@ export function SmartPhonesPage({
   if (selectedBrand && activeBrand) {
     const filteredArticles = getBrandFilteredArticles();
     const activeBrandRawName = activeBrand.name;
-    const activeBrandName = (activeBrandRawName.toLowerCase() === 'iphone' || activeBrand.id === 'apple' || activeBrand.id === 'iphone') ? 'Apple' : activeBrandRawName;
+    const activeBrandName = (activeBrandRawName.toLowerCase() === 'iphone' || activeBrand.id === 'apple' || activeBrand.id === 'iphone')
+      ? 'Apple'
+      : (activeBrandRawName.toLowerCase() === 'google pixel' || activeBrand.id === 'google-pixel')
+        ? 'Google'
+        : activeBrandRawName;
+    const activeBrandUpper = activeBrandName.toUpperCase();
     
     const isArticleAdultDetected = checkAdultWords(articleSearchQuery);
     const searchFilteredArticles = isArticleAdultDetected 
@@ -3310,32 +2949,28 @@ export function SmartPhonesPage({
       : filterArticlesFuzzy(filteredArticles, articleSearchQuery);
 
     return (
-      <div className="mx-auto max-w-7xl px-4 py-10 md:py-14 space-y-8">
-        {/* Clean Back Button */}
-        <div className="flex items-center gap-3">
-          <button
-            onClick={() => {
-              window.history.pushState(null, '', '/');
-              window.dispatchEvent(new Event('popstate'));
-            }}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-sans font-medium bg-[#E8F0FE] text-[#174EA6] hover:bg-[#D2E3FC] dark:bg-[#111826] dark:text-[#93C5FD] dark:hover:bg-[#162033] transition-colors cursor-pointer"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            <span>Back to Home</span>
-          </button>
-          <span className="text-xs font-sans font-medium text-[#3C4043] dark:text-zinc-300 bg-[#F1F3F4] dark:bg-white/10 px-3.5 py-1.5 rounded-full">
-            {searchFilteredArticles.length} Articles
-          </span>
-        </div>
+      <div className="mx-auto max-w-7xl px-4 py-10 md:py-14 space-y-7">
+        {/* Brand Header with Left Circular Borderless Back Icon Button & Wide Search Bar */}
+        <div className="space-y-5 text-left">
+          <div className="flex items-center gap-3.5">
+            <button
+              type="button"
+              aria-label="Back to Home"
+              onClick={() => {
+                window.history.pushState(null, '', '/');
+                window.dispatchEvent(new Event('popstate'));
+              }}
+              className="w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center bg-[#E8F0FE] text-[#174EA6] hover:bg-[#D2E3FC] dark:bg-[#111826] dark:text-[#93C5FD] dark:hover:bg-[#162033] transition-colors cursor-pointer shrink-0"
+            >
+              <ArrowLeft className="h-5 w-5" />
+            </button>
+            <h1 className="font-display font-bold text-3xl sm:text-4xl md:text-5xl text-[#1F1F1F] dark:text-white tracking-tight uppercase leading-none">
+              {activeBrandUpper}
+            </h1>
+          </div>
 
-        {/* Simple Modern Brand Header & Search */}
-        <div className="space-y-4 text-left">
-          <h1 className="font-display font-bold text-3xl sm:text-4xl md:text-5xl text-[#1F1F1F] dark:text-white tracking-tight">
-            {activeBrandName}
-          </h1>
-
-          <div className="w-full max-w-xl pt-1">
-            <div className="relative group">
+          <div className="w-full">
+            <div className="relative group w-full">
               <span className="absolute inset-y-0 left-0 flex items-center pl-4 pointer-events-none">
                 <Search className={`h-4.5 w-4.5 transition-colors duration-200 ${
                   isArticleAdultDetected ? "text-red-500" : "text-[#5F6368] dark:text-zinc-400"
@@ -3345,7 +2980,7 @@ export function SmartPhonesPage({
                 type="text"
                 value={articleSearchQuery}
                 onChange={(e) => setArticleSearchQuery(e.target.value)}
-                placeholder={`Search ${activeBrandName} articles...`}
+                placeholder={`Search ${activeBrandUpper} articles...`}
                 className={`w-full rounded-full bg-[#F1F3F4] dark:bg-[#111217] py-3.5 pl-11 pr-10 text-sm font-sans text-[#1F1F1F] dark:text-white outline-none placeholder-[#5F6368] dark:placeholder-zinc-500 transition-all duration-200 ${
                   isArticleAdultDetected 
                     ? "ring-2 ring-red-500/50" 
@@ -3385,23 +3020,10 @@ export function SmartPhonesPage({
               </button>
             </div>
           ) : searchFilteredArticles.length === 0 ? (
-            <div className="py-16 text-center space-y-3 max-w-md mx-auto bg-[#F4F6F9] dark:bg-[#111217] rounded-[28px] px-6">
-              <div className="font-display font-bold text-lg text-[#1F1F1F] dark:text-white">
-                {articleSearchQuery ? 'No matching articles' : `No ${activeBrandName} articles yet`}
+            <div className="py-16 text-center max-w-md mx-auto">
+              <div className="font-display font-bold text-lg sm:text-xl text-[#1F1F1F] dark:text-white">
+                No {activeBrandUpper} Articles Yet
               </div>
-              <p className="font-sans text-sm text-[#5F6368] dark:text-zinc-400 leading-relaxed">
-                {articleSearchQuery
-                  ? `No articles matched "${articleSearchQuery}" in ${activeBrandName}.`
-                  : `New ${activeBrandName} reviews and articles will appear here soon.`}
-              </p>
-              {articleSearchQuery && (
-                <button 
-                  onClick={() => setArticleSearchQuery('')}
-                  className="mt-2 px-5 py-2 text-xs font-sans font-medium text-[#174EA6] bg-[#E8F0FE] hover:bg-[#D2E3FC] dark:bg-[#1D2D47] dark:text-[#93C5FD] rounded-full transition-all cursor-pointer"
-                >
-                  Reset Search
-                </button>
-              )}
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -3419,10 +3041,10 @@ export function SmartPhonesPage({
                       window.history.pushState(null, '', `/category/Mobile_Tech/${brandUrlSegment}/article/${art.slug}`);
                       window.dispatchEvent(new Event('popstate'));
                     }}
-                    className="group relative cursor-pointer overflow-hidden bg-[#F4F6F9] hover:bg-[#E9EEF6] dark:bg-[#111217] dark:hover:bg-[#161822] rounded-[28px] p-4 transition-colors duration-300 flex flex-col h-full justify-between"
+                    className="group relative cursor-pointer overflow-hidden bg-[#F4F6F9] hover:bg-[#E9EEF6] dark:bg-[#111217] dark:hover:bg-[#161822] rounded-[26px] p-2 transition-colors duration-300 flex flex-col h-full justify-between"
                   >
                     <div>
-                      <div className="relative aspect-[16/10] overflow-hidden w-full rounded-[20px] bg-black/5 dark:bg-zinc-900">
+                      <div className="relative aspect-video overflow-hidden w-full rounded-[20px] bg-black/5 dark:bg-zinc-900">
                         <img
                           src={thumbnailSrc}
                           alt={art.title}
@@ -3432,15 +3054,7 @@ export function SmartPhonesPage({
                         />
                       </div>
 
-                      <div className="pt-5 px-2 space-y-2.5 text-left">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="px-3 py-1 rounded-full text-xs font-sans font-medium bg-[#D2E3FC] text-[#174EA6] dark:bg-[#1D2D47] dark:text-[#93C5FD]">
-                            {activeBrandName}
-                          </span>
-                          <span className="text-xs font-sans text-[#5F6368] dark:text-zinc-400">
-                            {art.publishDate || 'Recent'}
-                          </span>
-                        </div>
+                      <div className="pt-4 px-3 space-y-2 text-left">
                         <h3 className="font-display font-bold text-lg sm:text-xl text-[#1F1F1F] dark:text-white group-hover:text-[#1967D2] dark:group-hover:text-[#8AB4F8] transition-colors line-clamp-2 leading-snug">
                           {art.title}
                         </h3>
@@ -3450,7 +3064,10 @@ export function SmartPhonesPage({
                       </div>
                     </div>
 
-                    <div className="pt-4 px-2 pb-1 mt-auto flex items-center justify-start">
+                    <div className="pt-4 px-3 pb-2.5 mt-auto flex items-center justify-between gap-2">
+                      <span className="text-xs font-sans text-[#5F6368] dark:text-zinc-400">
+                        {art.publishDate || 'Recent'}
+                      </span>
                       <span className="inline-flex items-center gap-1 text-sm font-sans font-medium text-[#1967D2] dark:text-[#8AB4F8] group-hover:underline">
                         <span>Read article</span>
                         <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />

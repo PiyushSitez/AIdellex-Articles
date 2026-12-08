@@ -252,9 +252,9 @@ export const INITIAL_ARTICLES: Article[] = [
     category: "earning",
     thumbnail: "https://images.unsplash.com/photo-1523474253046-8cd2748b5fd2?auto=format&fit=crop&w=800&q=80",
     author: {
-      name: "Piyush Sharma",
+      name: "Managed by Revealex Team",
       avatar: "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=120&q=80",
-      role: "Lead Platform Growth Specialist"
+      role: "Editorial & Platform Desk"
     },
     publishDate: "May 23, 2026",
     readTime: "8 min read",
@@ -557,9 +557,9 @@ export const INITIAL_ARTICLES: Article[] = [
     category: "business_2026",
     thumbnail: "https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=800&q=80",
     author: {
-      name: "Piyush Sharma",
+      name: "Managed by Revealex Team",
       avatar: "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=120&q=80",
-      role: "Lead Platform Growth Specialist"
+      role: "Editorial & Platform Desk"
     },
     publishDate: "May 24, 2026",
     readTime: "8 min read",

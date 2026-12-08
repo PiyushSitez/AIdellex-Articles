@@ -126,32 +126,24 @@ export function ArticleCard({
   };
 
   const cardContent = (
-    <div className={`flex flex-col h-full ${palette.cardBg} rounded-[28px] overflow-hidden group transition-colors duration-300 ${isEditMode ? '' : 'cursor-pointer'}`}>
-      {/* Top Category Pill + Thumbnail */}
-      <div className="p-4 pb-0 space-y-3">
-        <div className="flex items-center justify-between">
-          <span className={`px-3 py-1 rounded-full text-xs font-medium font-sans transition-colors duration-300 ${palette.badge}`}>
-            {displayCategory}
-          </span>
-        </div>
-
-        <div 
-          onClick={(e) => handleElementClick('thumbnail', e)}
-          className={`relative aspect-[16/10] overflow-hidden w-full rounded-2xl bg-black/5 dark:bg-black/30 ${editableStyle('thumbnail')}`}
-        >
-          <img
-            src={article.thumbnail}
-            alt={article.title}
-            loading="lazy"
-            referrerPolicy="no-referrer"
-            className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
-          />
-        </div>
+    <div className={`flex flex-col h-full ${palette.cardBg} rounded-[26px] p-2 overflow-hidden group transition-colors duration-300 ${isEditMode ? '' : 'cursor-pointer'}`}>
+      {/* 16:9 Thumbnail with minimal gap to outer card border */}
+      <div 
+        onClick={(e) => handleElementClick('thumbnail', e)}
+        className={`relative aspect-video overflow-hidden w-full rounded-[20px] bg-black/5 dark:bg-black/30 ${editableStyle('thumbnail')}`}
+      >
+        <img
+          src={article.thumbnail}
+          alt={article.title}
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+        />
       </div>
 
-      {/* Content wrapper */}
-      <div className="flex flex-col flex-grow p-6 pt-5 justify-between text-left">
-        <div className="space-y-2.5">
+      {/* Content wrapper: Title -> Subtitle -> Date & Read article */}
+      <div className="flex flex-col flex-grow px-3 pt-4 pb-2.5 justify-between text-left">
+        <div className="space-y-2">
           <h3 
             onClick={(e) => handleElementClick('title', e)} 
             className={`font-display font-bold text-lg md:text-xl text-[#1F1F1F] dark:text-white group-hover:text-[#1967D2] dark:group-hover:text-[#8AB4F8] transition-colors line-clamp-2 leading-snug rounded ${editableStyle('title')}`}
@@ -161,21 +153,21 @@ export function ArticleCard({
 
           <p 
             onClick={(e) => handleElementClick('summary', e)}
-            className={`font-sans text-sm text-[#3C4043] dark:text-zinc-300 line-clamp-3 leading-relaxed rounded transition-colors ${editableStyle('summary')}`}
+            className={`font-sans text-sm text-[#3C4043] dark:text-zinc-300 line-clamp-2 leading-relaxed rounded transition-colors ${editableStyle('summary')}`}
           >
             {article.summary}
           </p>
         </div>
 
-        {/* Google Store style blue link + date */}
-        <div className="mt-6 pt-3 flex items-center justify-between">
-          <span className="inline-flex items-center gap-1 text-sm font-medium text-[#1967D2] dark:text-[#8AB4F8] group-hover:underline">
-            <span>Read Full Story</span>
-            <ChevronRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
-          </span>
-
+        {/* Date + Read article link */}
+        <div className="pt-4 mt-auto flex items-center justify-between gap-2">
           <span className="text-xs font-sans text-[#5F6368] dark:text-zinc-400">
             {article.publishDate}
+          </span>
+
+          <span className="inline-flex items-center gap-1 text-sm font-medium text-[#1967D2] dark:text-[#8AB4F8] group-hover:underline">
+            <span>Read article</span>
+            <ChevronRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
           </span>
         </div>
       </div>

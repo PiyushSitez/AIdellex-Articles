@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Search, Menu, X, Sparkles, TrendingUp, Cpu, Coins, ShieldCheck, Mail, Info, LogOut, Sun, Moon } from 'lucide-react';
+import { Search, Menu, X, Sparkles, Home, Cpu, Coins, ShieldCheck, Mail, Info, LogOut, Sun, Moon } from 'lucide-react';
 import { Link } from './Link';
 import { Logo } from './Logo';
 import { terminateAdminSession } from '../data';
@@ -64,7 +64,7 @@ export function Navbar({
   const isActive = (path: string) => logicalPath === path;
 
   const menuItems = [
-    { label: 'Trending', path: '/trending', icon: TrendingUp },
+    { label: 'Home', path: '/', icon: Home },
     { label: 'Latest', path: '/latest', icon: Sparkles },
     { label: 'About', path: '/about', icon: Info },
     { label: 'Contact', path: '/contact', icon: Mail },
@@ -100,6 +100,9 @@ export function Navbar({
                 <Link
                   key={item.path}
                   href={item.path}
+                  onClick={() => {
+                    if (item.path === '/') onSelectCategory(null);
+                  }}
                   className={`flex items-center gap-1.5 font-sans text-sm font-medium transition-colors whitespace-nowrap shrink-0 ${
                     isActive(item.path)
                       ? 'text-[#1967D2] dark:text-white'
@@ -231,7 +234,10 @@ export function Navbar({
               <Link
                 key={item.path}
                 href={item.path}
-                onClick={() => setMobileMenuOpen(false)}
+                onClick={() => {
+                  if (item.path === '/') onSelectCategory(null);
+                  setMobileMenuOpen(false);
+                }}
                 className={`flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors ${
                   isActive(item.path)
                     ? 'bg-[#E8F0FE] text-[#174EA6] dark:bg-zinc-900 dark:text-white'

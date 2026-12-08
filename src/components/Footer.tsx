@@ -128,6 +128,9 @@ export function Footer({
           <p className="text-xs font-sans text-[#5F6368] dark:text-zinc-500">
             © 2026 Aidellex. All rights reserved.
           </p>
+          <p className="text-xs font-sans text-[#5F6368] dark:text-zinc-500">
+            Managed by Revealex Team
+          </p>
         </div>
       </div>
     </footer>

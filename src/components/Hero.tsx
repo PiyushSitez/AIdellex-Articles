@@ -14,15 +14,15 @@ interface HeroProps {
 }
 
 const TECH_COMPANIES = [
-  'Apple',
-  'Samsung',
-  'Xiaomi',
-  'OnePlus',
-  'Vivo',
+  'APPLE',
+  'SAMSUNG',
+  'XIAOMI',
+  'ONEPLUS',
+  'VIVO',
   'OPPO',
-  'Realme',
-  'Motorola',
-  'Google',
+  'REALME',
+  'MOTOROLA',
+  'GOOGLE',
 ];
 
 interface SparkParticle {
@@ -63,7 +63,7 @@ const DiscoverTypingLine = memo(function DiscoverTypingLine({
   prefersReducedMotion: boolean;
 }) {
   const [companyIndex, setCompanyIndex] = useState(0);
-  const [displayedCompany, setDisplayedCompany] = useState('Apple');
+  const [displayedCompany, setDisplayedCompany] = useState('APPLE');
   const [isDeleting, setIsDeleting] = useState(false);
 
   useEffect(() => {
