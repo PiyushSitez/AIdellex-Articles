@@ -273,7 +273,7 @@ export function ArticleDetail({
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
         
         {/* TOP CONTROLS & BREADCRUMBS */}
-        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between pb-6 mb-6">
+        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between pb-4 mb-4">
           
           {/* Back button & Breadcrumb */}
           <div className="flex flex-wrap items-center gap-2 text-xs md:text-sm text-[#5F6368] dark:text-zinc-400">
@@ -313,98 +313,47 @@ export function ArticleDetail({
             <span className="text-[#1F1F1F] dark:text-zinc-200 font-medium truncate max-w-[220px] hidden sm:inline">{article.title}</span>
           </div>
 
-          {/* Share & actions */}
-          <div className="flex items-center gap-2 self-end sm:self-auto">
-            <button 
-              onClick={handleCopyLink}
-              className="flex items-center gap-1.5 py-2 px-4 rounded-full bg-[#F1F3F4] hover:bg-[#E8EAED] text-[#1F1F1F] dark:bg-white/10 dark:text-zinc-200 dark:hover:bg-white/15 transition-all cursor-pointer text-xs font-medium"
-              title="Copy link address"
-            >
-              {copied ? (
-                <>
-                  <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-                  <span className="text-emerald-600 dark:text-emerald-400">Copied</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="h-4 w-4" />
-                  <span>Copy Link</span>
-                </>
-              )}
-            </button>
-            <button 
-              onClick={handleShare}
-              className="p-2.5 rounded-full bg-[#F1F3F4] hover:bg-[#E8EAED] text-[#1F1F1F] dark:bg-white/10 dark:text-zinc-200 dark:hover:bg-white/15 transition-all cursor-pointer"
-              title="Share Page"
-            >
-              <Share2 className="h-4 w-4" />
-            </button>
-          </div>
-
         </div>
 
-        {/* BORDERLESS ARTICLE HEADER (Soft pastel in Light mode, rich dark-tinted box in Dark mode) */}
-        <div className="mb-12 bg-[#E8F0FE] dark:bg-[#111826] rounded-[28px] p-6 sm:p-8 lg:p-10 relative overflow-hidden transition-colors duration-300">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center relative z-10">
+        {/* BORDERLESS ARTICLE HEADER (Title -> Featured Image -> Author Box) */}
+        <div className="mb-10 bg-[#E8F0FE] dark:bg-[#111826] rounded-[28px] p-5 sm:p-8 lg:p-10 relative overflow-hidden transition-colors duration-300">
+          <div className="max-w-3xl mx-auto flex flex-col gap-6 relative z-10">
             
-            {/* LEFT SIDE - FEATURED IMAGE */}
-            <div className="lg:col-span-5 flex justify-center w-full order-2 lg:order-1">
-              <div className="relative group w-full max-w-[440px] aspect-square rounded-2xl overflow-hidden bg-black/5 dark:bg-black/30">
+            {/* 1. TITLE AT TOP */}
+            <div className="text-left">
+              {renderEditableNode('title', article.title, 'h1', 'font-display font-bold text-2xl sm:text-3xl lg:text-4xl text-[#1F1F1F] dark:text-white leading-tight tracking-tight transition-colors duration-300')}
+            </div>
+
+            {/* 2. FEATURED IMAGE DIRECTLY BELOW TITLE */}
+            <div className="flex justify-center w-full">
+              <div className="relative group w-full max-w-[460px] aspect-square rounded-2xl overflow-hidden bg-black/5 dark:bg-black/30">
                 <div className="w-full h-full aspect-square transition-transform duration-500 ease-out group-hover:scale-[1.02]">
                   {renderEditableNode('thumbnail', article.thumbnail, 'img', 'w-full h-full aspect-square object-cover object-center rounded-2xl')}
                 </div>
               </div>
             </div>
 
-            {/* RIGHT SIDE - EDITORIAL DETAILS */}
-            <div className="lg:col-span-7 space-y-5 text-left flex flex-col justify-between h-full order-1 lg:order-2">
-              
-              {/* Category Pill */}
-              <div className="flex flex-wrap gap-2 items-center">
-                <span className="bg-[#D2E3FC] text-[#174EA6] dark:bg-[#1D2D47] dark:text-[#93C5FD] px-3.5 py-1 rounded-full text-xs font-medium font-sans transition-colors duration-300">
-                  {getBreadcrumbCategory(article.category)}
+            {/* 3. AUTHOR INFO & META BAR BELOW IMAGE */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 bg-white/75 dark:bg-black/30 rounded-2xl transition-colors duration-300">
+              <div className="flex items-center gap-3">
+                {renderEditableNode('author-avatar', article.author.avatar, 'img', 'w-9 h-9 rounded-full object-cover')}
+                <div className="text-left">
+                  {renderEditableNode('author-name', article.author.name, 'div', 'text-sm font-bold text-[#1F1F1F] dark:text-white')}
+                  {renderEditableNode('author-role', article.author.role, 'div', 'text-xs text-[#5F6368] dark:text-zinc-400 font-sans')}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-4 text-xs font-sans text-[#5F6368] dark:text-zinc-400 pt-2 sm:pt-0">
+                <span className="flex items-center gap-1.5">
+                  <Calendar className="h-3.5 w-3.5 text-[#1967D2] dark:text-[#8AB4F8]" />
+                  {renderEditableNode('publishDate', article.publishDate, 'span', '')}
                 </span>
-                
-                {article.trending && (
-                  <span className="flex items-center gap-1 bg-[#FEEFC3] text-[#7A4F01] dark:bg-[#332A16] dark:text-[#FDE68A] px-3.5 py-1 rounded-full text-xs font-medium font-sans transition-colors duration-300">
-                    <Flame className="h-3.5 w-3.5 fill-current" />
-                    Trending
-                  </span>
-                )}
+                <span className="hidden sm:inline text-black/20 dark:text-white/20">•</span>
+                <span className="flex items-center gap-1.5 text-[#174EA6] dark:text-[#8AB4F8] font-medium">
+                  <Clock className="h-3.5 w-3.5" />
+                  {renderEditableNode('readTime', article.readTime, 'span', '')}
+                </span>
               </div>
-
-              {/* Title & Summary */}
-              <div className="space-y-3">
-                {renderEditableNode('title', article.title, 'h1', 'font-display font-bold text-2xl sm:text-3xl lg:text-4xl text-[#1F1F1F] dark:text-white leading-tight tracking-tight transition-colors duration-300')}
-                
-                <div className="text-[#3C4043] dark:text-zinc-300 text-sm sm:text-base leading-relaxed font-sans transition-colors duration-300">
-                  {renderEditableNode('summary', article.summary || '', 'p', 'text-[#3C4043] dark:text-zinc-300')}
-                </div>
-              </div>
-
-              {/* Author Info & Meta Bar */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 bg-white/75 dark:bg-black/30 rounded-2xl mt-2 transition-colors duration-300">
-                <div className="flex items-center gap-3">
-                  {renderEditableNode('author-avatar', article.author.avatar, 'img', 'w-9 h-9 rounded-full object-cover')}
-                  <div className="text-left">
-                    {renderEditableNode('author-name', article.author.name, 'div', 'text-sm font-bold text-[#1F1F1F] dark:text-white')}
-                    {renderEditableNode('author-role', article.author.role, 'div', 'text-xs text-[#5F6368] dark:text-zinc-400 font-sans')}
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-4 text-xs font-sans text-[#5F6368] dark:text-zinc-400 pt-2 sm:pt-0">
-                  <span className="flex items-center gap-1.5">
-                    <Calendar className="h-3.5 w-3.5 text-[#1967D2] dark:text-[#8AB4F8]" />
-                    {renderEditableNode('publishDate', article.publishDate, 'span', '')}
-                  </span>
-                  <span className="hidden sm:inline text-black/20 dark:text-white/20">•</span>
-                  <span className="flex items-center gap-1.5 text-[#174EA6] dark:text-[#8AB4F8] font-medium">
-                    <Clock className="h-3.5 w-3.5" />
-                    {renderEditableNode('readTime', article.readTime, 'span', '')}
-                  </span>
-                </div>
-              </div>
-
             </div>
 
           </div>
