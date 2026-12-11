@@ -640,17 +640,24 @@ export default function App() {
       await pullArticles();
     } catch (err: any) {
       console.error("[Supabase Error] Creating article failed:", err.message);
+      throw err;
     }
   };
 
   const handleUpdateArticle = async (updatedArt: Article) => {
     try {
       console.log("[Supabase] Modifying existing article:", updatedArt.slug);
-      await updateSupabaseArticle(updatedArt);
-      // Immediately refetch from database to ensure fresh state
+      const saved = await updateSupabaseArticle(updatedArt);
+      // Immediately sync active full article cache in React state if currently viewing it
+      setCurrentFullArticle((prev) =>
+        prev && (prev.id === saved.id || prev.slug === saved.slug) ? saved : prev
+      );
+      // Optimistically update in-memory list and refetch from database to ensure fresh state
+      setArticles((prev) => prev.map((a) => (a.id === saved.id ? { ...a, ...saved } : a)));
       await pullArticles();
     } catch (err: any) {
       console.error("[Supabase Error] Editing article failed:", err.message);
+      throw err;
     }
   };
 

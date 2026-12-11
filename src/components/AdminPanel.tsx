@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { Article } from '../types';
 import { getSecurityState, saveSecurityState, getAdminSession, terminateAdminSession } from '../data';
-import { uploadSupabaseImage, mapArticleToRow } from '../lib/supabaseBlog';
+import { uploadSupabaseImage, mapArticleToRow, getSupabaseArticleById } from '../lib/supabaseBlog';
 import { getSmartphones, insertSmartphone, updateSmartphone, deleteSmartphone, saveSmartphonesOrder } from '../lib/supabaseSmartphones';
 import { supabase } from '../lib/supabase';
 import { Smartphone as SmartphoneType } from '../types';
@@ -40,8 +40,8 @@ import { Logo } from './Logo';
 
 interface AdminPanelProps {
   articles: Article[];
-  onAddArticle: (article: Article) => void;
-  onUpdateArticle: (article: Article) => void;
+  onAddArticle: (article: Article) => Promise<void> | void;
+  onUpdateArticle: (article: Article) => Promise<void> | void;
   onDeleteArticle: (id: string) => void;
   currentPath: string;
   onNavigate: (path: string) => void;
@@ -119,6 +119,9 @@ export default function AdminPanel({
   const [isUploadingAuthorAvatar, setIsUploadingAuthorAvatar] = useState(false);
   const [showSuccessOverlay, setShowSuccessOverlay] = useState(false);
   const [showStorageGuide, setShowStorageGuide] = useState(false);
+  const [isLoadingArticleForEdit, setIsLoadingArticleForEdit] = useState(false);
+  const [isSavingArticle, setIsSavingArticle] = useState(false);
+  const editFetchTokenRef = useRef<number>(0);
   const [deployedArticle, setDeployedArticle] = useState<{title: string, category: string, slug: string} | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [deleteTitle, setDeleteTitle] = useState<string>('');
@@ -596,24 +599,19 @@ export default function AdminPanel({
     setTimeout(() => setNotification(null), 3000);
   };
 
-  // Pre-fill editor on selecting existing draft
-  const handleEditInit = (article: Article) => {
-    const parsedParts = extractEditorParts(article.content || '');
+  const applyLoadedContentToEditor = (rawContent: string, articleSeoKeywords?: string) => {
+    const parsedParts = extractEditorParts(rawContent || '');
     const shouldOpenHtmlMode =
       /<!doctype|<html\b|<head\b|<style\b|<section\b|<article\b|<table\b|class="/i.test(parsedParts.html) ||
       parsedParts.css.trim().length > 0;
 
     const resolvedTypography: ArticleTypographySettings = {
-      headingFont: parsedParts.typography.headingFont || extractHeadingFontFromKeywords(article.seoKeywords),
+      headingFont: parsedParts.typography.headingFont || extractHeadingFontFromKeywords(articleSeoKeywords),
       bodyFont: parsedParts.typography.bodyFont || '',
       fontWeight: '',
       fontSize: '',
     };
 
-    setSelectedArticleId(article.id);
-    setFormTitle(article.title);
-    setFormSlug(article.slug);
-    setFormSummary(article.summary);
     setFormContent(parsedParts.html);
     setFormCustomCss(parsedParts.css);
     setFormTypography(resolvedTypography);
@@ -621,6 +619,19 @@ export default function AdminPanel({
     setDebouncedPreviewCss(parsedParts.css);
     setDebouncedPreviewTypography(resolvedTypography);
     setEditorMode(shouldOpenHtmlMode ? 'html' : 'visual');
+    if (editorRef.current && !shouldOpenHtmlMode) {
+      editorRef.current.innerHTML = parsedParts.html;
+    }
+  };
+
+  // Pre-fill editor on selecting existing article (automatically hydrates full content from Supabase)
+  const handleEditInit = async (article: Article) => {
+    const fetchToken = ++editFetchTokenRef.current;
+
+    setSelectedArticleId(article.id);
+    setFormTitle(article.title);
+    setFormSlug(article.slug);
+    setFormSummary(article.summary);
     setFormCategory(article.category);
     setFormThumbnail(article.thumbnail || '');
     setFormAuthorName(article.author?.name || 'Aidellex Research Team');
@@ -629,7 +640,7 @@ export default function AdminPanel({
     setFormReadTime(article.readTime || '5 min read');
     setFormTrending(article.trending || false);
     setFormLatest(article.latest || false);
-    setFormDraft(false); // default edited is active
+    setFormDraft(false);
     setFormNavbarCategories(article.navbarCategories || []);
     setSeoTitle(article.seoTitle || article.title);
     setSeoDescription(article.seoDescription || article.summary);
@@ -664,9 +675,31 @@ export default function AdminPanel({
       }
       setFormProductType(matchedProductType);
     }
-    
-    // Switch to composer views tab
+
+    // Apply any content already on the object immediately
+    applyLoadedContentToEditor(article.content || '', article.seoKeywords);
     setActiveTab('editor');
+
+    // Because lightweight list queries omit `content`, fetch the full article body from Supabase
+    if (!article.content || article.content.trim().length < 5) {
+      setIsLoadingArticleForEdit(true);
+      try {
+        const fullArticle = await getSupabaseArticleById(article.id);
+        if (editFetchTokenRef.current !== fetchToken) return;
+        if (fullArticle && fullArticle.content) {
+          applyLoadedContentToEditor(fullArticle.content, fullArticle.seoKeywords || article.seoKeywords);
+        }
+      } catch (err) {
+        console.warn('[Admin Edit] Failed to fetch full article content:', err);
+      } finally {
+        if (editFetchTokenRef.current === fetchToken) {
+          setIsLoadingArticleForEdit(false);
+        }
+      }
+    } else {
+      setIsLoadingArticleForEdit(false);
+    }
+
     triggerNotify(`Loaded article: ${article.title}`);
   };
 
@@ -697,15 +730,16 @@ export default function AdminPanel({
     }
   };
 
-  // Build clean automatic slugs on title edits (No Manual Edit required)
+  // Build clean automatic slugs ONLY for newly created articles (preserve existing slug when editing)
   useEffect(() => {
+    if (selectedArticleId) return;
     const generated = formTitle
       .toLowerCase()
       .replace(/[^a-z0-9\s-]/g, '')
       .trim()
       .replace(/\s+/g, '-');
     setFormSlug(generated);
-  }, [formTitle]);
+  }, [formTitle, selectedArticleId]);
 
   // Sync state to the contentEditable instance
   useEffect(() => {
@@ -1427,6 +1461,9 @@ export default function AdminPanel({
   };
 
   const handleCreateNewInit = () => {
+    editFetchTokenRef.current++;
+    setIsLoadingArticleForEdit(false);
+    setIsSavingArticle(false);
     setSelectedArticleId(null);
     setFormTitle('');
     setFormSlug('');
@@ -1460,8 +1497,14 @@ export default function AdminPanel({
     setActiveTab('editor');
   };
 
-  const handleFormSubmit = (e: React.FormEvent) => {
+  const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSavingArticle) return;
+    if (isLoadingArticleForEdit) {
+      triggerNotify("Loading full article content... please wait a moment.");
+      return;
+    }
+
     const latestHtml = flushVisualEditorContent();
     if (!formTitle.trim() || !latestHtml.trim()) {
       triggerNotify("Title and content are required.");
@@ -1518,17 +1561,33 @@ export default function AdminPanel({
     const autoSummary = extractPlainTextExcerpt(composedContent, 160);
     const resolvedSummary = autoSummary || formSummary.trim() || formTitle;
 
+    const existingArticle = selectedArticleId
+      ? articles.find((a) => a.id === selectedArticleId)
+      : undefined;
+
+    const resolvedSlug =
+      (formSlug && formSlug.trim()) ||
+      existingArticle?.slug ||
+      formTitle
+        .toLowerCase()
+        .replace(/[^a-z0-9\s-]/g, '')
+        .trim()
+        .replace(/\s+/g, '-') ||
+      `article-${Date.now()}`;
+
     const payload: Article = {
       id: selectedArticleId || `art-${Date.now()}`,
-      slug: formSlug || 'automated-endpoint',
+      slug: resolvedSlug,
       title: formTitle,
       summary: resolvedSummary,
       content: composedContent,
       category: formCategory || 'smart-phones',
       thumbnail: formThumbnail,
-      publishDate: new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }),
+      publishDate:
+        existingArticle?.publishDate ||
+        new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }),
       readTime: formReadTime || '5 min read',
-      views: selectedArticleId ? (articles.find(a => a.id === selectedArticleId)?.views || 142) : 24,
+      views: existingArticle?.views || 24,
       trending: formTrending,
       latest: formLatest,
       seoTitle: seoTitle || formTitle,
@@ -1544,22 +1603,30 @@ export default function AdminPanel({
       productType: formCategory === 'smart-phones' ? formProductType : undefined
     };
 
-    if (selectedArticleId) {
-      onUpdateArticle(payload);
-    } else {
-      onAddArticle(payload);
+    setIsSavingArticle(true);
+    try {
+      if (selectedArticleId) {
+        await onUpdateArticle(payload);
+      } else {
+        await onAddArticle(payload);
+      }
+
+      // Play satisfactory space chord
+      playSpaceChime();
+
+      // Trigger Success Overlay
+      setDeployedArticle({
+        title: formTitle,
+        category: payload.category,
+        slug: payload.slug,
+      });
+      setShowSuccessOverlay(true);
+    } catch (err: any) {
+      console.error('[Admin Save Error]:', err);
+      triggerNotify(`Save failed: ${err?.message || 'Could not update article in Supabase.'}`);
+    } finally {
+      setIsSavingArticle(false);
     }
-
-    // Play satisfactory space chord
-    playSpaceChime();
-
-    // Trigger Success Overlay
-    setDeployedArticle({
-      title: formTitle,
-      category: formCategory,
-      slug: formSlug || 'automated-endpoint',
-    });
-    setShowSuccessOverlay(true);
   };
 
   const playWarningChime = () => {
@@ -3726,18 +3793,28 @@ export default function AdminPanel({
                 <div className="flex items-center gap-3 pt-2">
                   <button
                     type="submit"
-                    className="flex-1 py-3 rounded-full bg-[#1967D2] hover:bg-[#1557B0] text-white text-sm font-sans font-medium transition-colors cursor-pointer"
+                    disabled={isSavingArticle || isLoadingArticleForEdit}
+                    className="flex-1 py-3 rounded-full bg-[#1967D2] hover:bg-[#1557B0] disabled:opacity-60 disabled:cursor-not-allowed text-white text-sm font-sans font-medium transition-colors cursor-pointer"
                   >
-                    {selectedArticleId ? 'Update Article' : 'Publish Article'}
+                    {isLoadingArticleForEdit
+                      ? 'Loading Article...'
+                      : isSavingArticle
+                        ? selectedArticleId
+                          ? 'Updating...'
+                          : 'Publishing...'
+                        : selectedArticleId
+                          ? 'Update Article'
+                          : 'Publish Article'}
                   </button>
                   {selectedArticleId && (
                     <button
                       type="button"
+                      disabled={isSavingArticle}
                       onClick={() => {
                         setSelectedArticleId(null);
                         handleCreateNewInit();
                       }}
-                      className="px-5 py-3 rounded-full bg-white dark:bg-white/[0.07] border border-gray-200 dark:border-white/10 hover:border-gray-300 dark:hover:border-white/20 text-sm font-sans font-medium text-[#1F1F1F] dark:text-zinc-200 transition-colors cursor-pointer"
+                      className="px-5 py-3 rounded-full bg-white dark:bg-white/[0.07] border border-gray-200 dark:border-white/10 hover:border-gray-300 dark:hover:border-white/20 disabled:opacity-50 text-sm font-sans font-medium text-[#1F1F1F] dark:text-zinc-200 transition-colors cursor-pointer"
                     >
                       Cancel
                     </button>

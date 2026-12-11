@@ -319,6 +319,40 @@ export async function getSupabaseArticleById(id: string): Promise<Article | null
 }
 
 /**
+ * Keeps in-memory and sessionStorage single-article caches synchronized after mutations
+ * so navigating to a newly edited article immediately renders the latest content.
+ */
+function syncArticleDetailCaches(article: Article) {
+  const cleanSlug = (article.slug || '').toLowerCase().trim();
+  // Remove any stale cache entries for the same article ID (in case slug changed)
+  for (const [cachedSlug, cachedArt] of articleDetailsCache.entries()) {
+    if (cachedArt.id === article.id && cachedSlug !== cleanSlug) {
+      articleDetailsCache.delete(cachedSlug);
+      try {
+        sessionStorage.removeItem(`aidellex_art_${cachedSlug}`);
+      } catch {}
+    }
+  }
+  if (cleanSlug) {
+    articleDetailsCache.set(cleanSlug, article);
+    try {
+      sessionStorage.setItem(`aidellex_art_${cleanSlug}`, JSON.stringify(article));
+    } catch {}
+  }
+}
+
+function evictArticleDetailCachesById(id: string) {
+  for (const [cachedSlug, cachedArt] of articleDetailsCache.entries()) {
+    if (cachedArt.id === id) {
+      articleDetailsCache.delete(cachedSlug);
+      try {
+        sessionStorage.removeItem(`aidellex_art_${cachedSlug}`);
+      } catch {}
+    }
+  }
+}
+
+/**
  * Inserts a brand new Article node into the Supabase database
  */
 export async function insertSupabaseArticle(article: Article): Promise<Article> {
@@ -362,6 +396,7 @@ export async function insertSupabaseArticle(article: Article): Promise<Article> 
     }
 
     const saved = mapRowToArticle(data);
+    syncArticleDetailCaches(saved);
     const locals = getLocalArticles();
     if (!locals.some(a => a.id === saved.id)) {
       saveLocalArticles([saved, ...locals]);
@@ -369,6 +404,7 @@ export async function insertSupabaseArticle(article: Article): Promise<Article> 
     return saved;
   } catch (err: any) {
     console.warn('[Supabase Insert Error] Saving directly to LocalStorage fallback:', err.message || err);
+    syncArticleDetailCaches(article);
     const locals = getLocalArticles();
     if (!locals.some(a => a.id === article.id)) {
       const updated = [article, ...locals];
@@ -383,17 +419,19 @@ export async function insertSupabaseArticle(article: Article): Promise<Article> 
  */
 export async function updateSupabaseArticle(article: Article): Promise<Article> {
   const row = mapArticleToRow(article);
+  // Exclude primary key `id` from update body to avoid unnecessary PK checks
+  const { id: _rowId, ...updateFields } = row;
   try {
     let { data, error } = await supabase
       .from('articles')
-      .update(row)
+      .update(updateFields)
       .eq('id', article.id)
       .select()
-      .single();
+      .maybeSingle();
 
     if (error && error.message && (error.message.includes('column') || error.message.includes('exist') || error.code === '42703')) {
       console.warn('Suppressing columns row update mismatch, retrying incrementally. Error details:', error.message);
-      const fallbackRow = { ...row };
+      const fallbackRow = { ...updateFields };
       
       // Strategy 1: Delete navbar_categories
       delete fallbackRow.navbar_categories;
@@ -402,7 +440,7 @@ export async function updateSupabaseArticle(article: Article): Promise<Article> 
         .update(fallbackRow)
         .eq('id', article.id)
         .select()
-        .single();
+        .maybeSingle();
       
       // Strategy 2: If it still fails, delete product_type too
       if (retryResult.error && retryResult.error.message && (retryResult.error.message.includes('column') || retryResult.error.message.includes('exist') || retryResult.error.code === '42703')) {
@@ -413,7 +451,7 @@ export async function updateSupabaseArticle(article: Article): Promise<Article> 
           .update(fallbackRow)
           .eq('id', article.id)
           .select()
-          .single();
+          .maybeSingle();
       }
       
       if (retryResult.error) {
@@ -424,23 +462,53 @@ export async function updateSupabaseArticle(article: Article): Promise<Article> 
       throw error;
     }
 
+    // If no row matched by `id` (e.g. legacy/local article), try matching by slug or upsert cleanly
+    if (!data) {
+      const slugAttempt = await supabase
+        .from('articles')
+        .update(updateFields)
+        .eq('slug', article.slug)
+        .select()
+        .maybeSingle();
+
+      if (!slugAttempt.error && slugAttempt.data) {
+        data = slugAttempt.data;
+      } else {
+        const upsertAttempt = await supabase
+          .from('articles')
+          .upsert([row], { onConflict: 'id' })
+          .select()
+          .single();
+
+        if (upsertAttempt.error) {
+          throw upsertAttempt.error;
+        }
+        data = upsertAttempt.data;
+      }
+    }
+
     const saved = mapRowToArticle(data);
+    syncArticleDetailCaches(saved);
+
     const locals = getLocalArticles();
-    const idx = locals.findIndex(a => a.id === saved.id);
+    const idx = locals.findIndex(a => a.id === saved.id || a.id === article.id);
     if (idx !== -1) {
       locals[idx] = saved;
       saveLocalArticles(locals);
+    } else {
+      saveLocalArticles([saved, ...locals]);
     }
     return saved;
   } catch (err: any) {
     console.warn('[Supabase Update Error] Updating in LocalStorage fallback:', err.message || err);
+    syncArticleDetailCaches(article);
     const locals = getLocalArticles();
     const idx = locals.findIndex(a => a.id === article.id);
     if (idx !== -1) {
       locals[idx] = article;
       saveLocalArticles(locals);
     }
-    return article;
+    throw err;
   }
 }
 
@@ -458,11 +526,13 @@ export async function deleteSupabaseArticle(id: string): Promise<void> {
       throw error;
     }
 
+    evictArticleDetailCachesById(id);
     const locals = getLocalArticles();
     const filtered = locals.filter(a => a.id !== id);
     saveLocalArticles(filtered);
   } catch (err: any) {
     console.warn('[Supabase Delete Error] Deleting from LocalStorage fallback:', err.message || err);
+    evictArticleDetailCachesById(id);
     const locals = getLocalArticles();
     const filtered = locals.filter(a => a.id !== id);
     saveLocalArticles(filtered);
