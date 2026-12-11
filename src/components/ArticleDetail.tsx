@@ -6,7 +6,7 @@ import { Logo } from './Logo';
 import { getCategorySlug, getArticleLink, formatBrandUrl, getArticleBrand } from '../categories';
 import { WebsiteCustomizations } from './VisualEditor';
 import { IsolatedArticleRenderer } from './IsolatedArticleRenderer';
-import { IPhone18ProHeroBanner, isIPhone18ProArticle } from './IPhone18ProHeroBanner';
+import { isIPhone18ProArticle } from './IPhone18ProHeroBanner';
 import { getArticleHeadingFontCss } from '../lib/articleEngine';
 
 interface ArticleDetailProps {
@@ -32,8 +32,6 @@ export function ArticleDetail({
 }: ArticleDetailProps) {
   const [scrollPercent, setScrollPercent] = useState(0);
   const isIPhone18Pro = isIPhone18ProArticle(article);
-  const showIPhone18Hero =
-    isIPhone18Pro && !(article.content || '').includes('aidellex-iphone18-hero');
   const articleHeadingFontCss = getArticleHeadingFontCss(article);
 
   const handleElementClick = (field: 'title' | 'summary' | 'thumbnail' | 'content', e: React.MouseEvent) => {
@@ -368,16 +366,12 @@ export function ArticleDetail({
             </div>
 
             {/* 2. CENTERED 16:9 HERO MEDIA + EQUAL-WIDTH AUTHOR BAR */}
-            <div className={`w-full ${showIPhone18Hero ? 'max-w-4xl' : 'max-w-[680px]'} mx-auto flex flex-col gap-5`}>
-              {showIPhone18Hero ? (
-                <IPhone18ProHeroBanner theme={theme} />
-              ) : (
-                <div className="relative group w-full aspect-video rounded-2xl overflow-hidden bg-black/5 dark:bg-black/30">
-                  <div className="w-full h-full aspect-video transition-transform duration-500 ease-out group-hover:scale-[1.02]">
-                    {renderEditableNode('thumbnail', article.thumbnail, 'img', 'w-full h-full aspect-video object-cover object-center rounded-2xl')}
-                  </div>
+            <div className="w-full max-w-[680px] mx-auto flex flex-col gap-5">
+              <div className="relative group w-full aspect-video rounded-2xl overflow-hidden bg-black/5 dark:bg-black/30">
+                <div className="w-full h-full aspect-video transition-transform duration-500 ease-out group-hover:scale-[1.02]">
+                  {renderEditableNode('thumbnail', article.thumbnail, 'img', 'w-full h-full aspect-video object-cover object-center rounded-2xl')}
                 </div>
-              )}
+              </div>
 
               {/* 3. HORIZONTAL AUTHOR INFO & META BAR MATCHING EXACT IMAGE WIDTH */}
               <div className="w-full flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 sm:p-5 bg-white/75 dark:bg-black/30 rounded-2xl transition-colors duration-300">

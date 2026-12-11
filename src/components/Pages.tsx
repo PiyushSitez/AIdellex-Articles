@@ -2595,7 +2595,12 @@ const stripHtml = (htmlStr: string) => {
 };
 
 const getBrandArticleThumbnail = (brandId: string | null | undefined, index: number, userThumbnail?: string) => {
-  if (userThumbnail && userThumbnail.startsWith('http')) {
+  if (
+    userThumbnail &&
+    (userThumbnail.startsWith('http') ||
+      userThumbnail.startsWith('data:image/') ||
+      userThumbnail.startsWith('/'))
+  ) {
     return userThumbnail;
   }
   

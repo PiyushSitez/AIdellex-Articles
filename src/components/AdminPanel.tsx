@@ -30,7 +30,6 @@ import {
 } from '../lib/articleEngine';
 import { IsolatedArticleRenderer } from './IsolatedArticleRenderer';
 import {
-  IPhone18ProHeroBanner,
   IPHONE_18_PRO_HERO_HTML_SNIPPET,
   isIPhone18ProArticle
 } from './IPhone18ProHeroBanner';
@@ -3916,18 +3915,7 @@ export default function AdminPanel({
                     </div>
 
                     <AnimatePresence mode="wait" initial={false}>
-                      {isIPhone18ProArticle({ title: formTitle, slug: formSlug, seoKeywords }) &&
-                      !formContent.includes('aidellex-iphone18-hero') ? (
-                        <motion.div
-                          key="preview-iphone18-hero"
-                          initial={{ opacity: 0, y: 4 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, y: -4 }}
-                          transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-                        >
-                          <IPhone18ProHeroBanner />
-                        </motion.div>
-                      ) : formThumbnail ? (
+                      {formThumbnail ? (
                         <motion.div
                           key={`preview-thumb-${formThumbnail}`}
                           initial={{ opacity: 0.35 }}
