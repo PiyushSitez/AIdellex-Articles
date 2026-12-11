@@ -4,6 +4,7 @@ import { Search, X, Calendar, Clock, Eye, AlertTriangle } from 'lucide-react';
 import { Article } from '../types';
 import { Link } from './Link';
 import { getCategorySlug, getArticleLink, getArticleBrand } from '../categories';
+import { getArticleHeadingFontCss } from '../lib/articleEngine';
 
 interface SearchOverlayProps {
   isOpen: boolean;
@@ -364,7 +365,10 @@ export function SearchOverlay({ isOpen, onClose, articles, initialQuery = '' }: 
                         {/* Right side contents */}
                         <div className="flex flex-col justify-between flex-grow">
                           <div className="space-y-1">
-                            <h4 className="font-display font-semibold text-sm md:text-base text-white group-hover:text-cyan-400 transition-colors line-clamp-1">
+                            <h4
+                              className="font-display font-semibold text-sm md:text-base text-white group-hover:text-cyan-400 transition-colors line-clamp-1"
+                              style={getArticleHeadingFontCss(article) ? { fontFamily: getArticleHeadingFontCss(article) } : undefined}
+                            >
                               {article.title}
                             </h4>
                             <p className="font-sans text-xs text-zinc-400 line-clamp-2 leading-relaxed">

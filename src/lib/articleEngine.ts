@@ -1,0 +1,1191 @@
+/**
+ * Aidellex.in — Advanced HTML5, CSS3 & Google Fonts Article Rendering Engine
+ *
+ * Provides:
+ * - Full HTML5 & CSS3 preservation for AI-generated and custom-designed articles
+ * - Safe DOM-based HTML sanitization & CSS sanitization (blocks scripts & dangerous URLs)
+ * - Dynamic Google Fonts catalog & automatic font detection (@import, <link>, font-family)
+ * - Real-time HTML5 & CSS3 validator with clear error & warning reporting
+ * - Sandboxed iframe document builder with strict CSP and nonce-only auto-resize messaging
+ * - Zero-schema-change persistence helpers for Custom CSS & Typography settings
+ */
+
+import {
+  IPHONE_18_PRO_ARTICLE_THEME_CSS,
+  tagIPhone18ProSemanticRegions,
+} from './iphone18ProArticleTheme';
+
+export interface GoogleFontOption {
+  name: string;
+  category: 'sans-serif' | 'serif' | 'display' | 'monospace';
+  cssValue: string;
+  googleSpec: string;
+}
+
+export interface ArticleTypographySettings {
+  headingFont: string; // '' means Article Default (Auto)
+  bodyFont: string;    // '' means Article Default (Auto)
+  fontWeight: string;  // '' means Article Default (Auto)
+  fontSize: string;    // '' means Article Default (Auto)
+}
+
+export interface ValidationIssue {
+  severity: 'error' | 'warning';
+  source: 'html' | 'css' | 'security';
+  message: string;
+  line?: number;
+}
+
+export interface ArticleValidationResult {
+  valid: boolean;
+  errors: ValidationIssue[];
+  warnings: ValidationIssue[];
+  detectedFonts: string[];
+  hasCustomCss: boolean;
+}
+
+export interface ExtractedEditorParts {
+  html: string;
+  css: string;
+  typography: ArticleTypographySettings;
+}
+
+export const DEFAULT_TYPOGRAPHY_SETTINGS: ArticleTypographySettings = {
+  headingFont: '',
+  bodyFont: '',
+  fontWeight: '',
+  fontSize: '',
+};
+
+export const GOOGLE_FONTS_CATALOG: GoogleFontOption[] = [
+  { name: 'Inter', category: 'sans-serif', cssValue: "'Inter', system-ui, -apple-system, sans-serif", googleSpec: 'Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900' },
+  { name: 'Roboto', category: 'sans-serif', cssValue: "'Roboto', system-ui, -apple-system, sans-serif", googleSpec: 'Roboto:ital,wght@0,100..900;1,100..900' },
+  { name: 'Open Sans', category: 'sans-serif', cssValue: "'Open Sans', system-ui, -apple-system, sans-serif", googleSpec: 'Open+Sans:ital,wght@0,300..800;1,300..800' },
+  { name: 'Lato', category: 'sans-serif', cssValue: "'Lato', system-ui, -apple-system, sans-serif", googleSpec: 'Lato:ital,wght@0,100;0,300;0,400;0,700;0,900;1,400;1,700' },
+  { name: 'Poppins', category: 'sans-serif', cssValue: "'Poppins', system-ui, -apple-system, sans-serif", googleSpec: 'Poppins:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400' },
+  { name: 'Montserrat', category: 'sans-serif', cssValue: "'Montserrat', system-ui, -apple-system, sans-serif", googleSpec: 'Montserrat:ital,wght@0,100..900;1,100..900' },
+  { name: 'Manrope', category: 'sans-serif', cssValue: "'Manrope', system-ui, -apple-system, sans-serif", googleSpec: 'Manrope:wght@200..800' },
+  { name: 'DM Sans', category: 'sans-serif', cssValue: "'DM Sans', system-ui, -apple-system, sans-serif", googleSpec: 'DM+Sans:ital,opsz,wght@0,9..40,100..1000;1,9..40,100..1000' },
+  { name: 'Nunito', category: 'sans-serif', cssValue: "'Nunito', system-ui, -apple-system, sans-serif", googleSpec: 'Nunito:ital,wght@0,200..1000;1,200..1000' },
+  { name: 'Outfit', category: 'sans-serif', cssValue: "'Outfit', system-ui, -apple-system, sans-serif", googleSpec: 'Outfit:wght@100..900' },
+  { name: 'Plus Jakarta Sans', category: 'sans-serif', cssValue: "'Plus Jakarta Sans', system-ui, -apple-system, sans-serif", googleSpec: 'Plus+Jakarta+Sans:ital,wght@0,200..800;1,200..800' },
+  { name: 'Space Grotesk', category: 'sans-serif', cssValue: "'Space Grotesk', system-ui, -apple-system, sans-serif", googleSpec: 'Space+Grotesk:wght@300..700' },
+  { name: 'Playfair Display', category: 'serif', cssValue: "'Playfair Display', Georgia, serif", googleSpec: 'Playfair+Display:ital,wght@0,400..900;1,400..900' },
+  { name: 'Merriweather', category: 'serif', cssValue: "'Merriweather', Georgia, serif", googleSpec: 'Merriweather:ital,wght@0,300..900;1,300..900' },
+  { name: 'Libre Baskerville', category: 'serif', cssValue: "'Libre Baskerville', Georgia, serif", googleSpec: 'Libre+Baskerville:ital,wght@0,400;0,700;1,400' },
+  { name: 'Source Sans 3', category: 'sans-serif', cssValue: "'Source Sans 3', system-ui, -apple-system, sans-serif", googleSpec: 'Source+Sans+3:ital,wght@0,200..900;1,200..900' },
+  { name: 'Work Sans', category: 'sans-serif', cssValue: "'Work Sans', system-ui, -apple-system, sans-serif", googleSpec: 'Work+Sans:ital,wght@0,100..900;1,100..900' },
+  { name: 'Raleway', category: 'sans-serif', cssValue: "'Raleway', system-ui, -apple-system, sans-serif", googleSpec: 'Raleway:ital,wght@0,100..900;1,100..900' },
+  { name: 'Oswald', category: 'display', cssValue: "'Oswald', system-ui, sans-serif", googleSpec: 'Oswald:wght@200..700' },
+  { name: 'Fira Sans', category: 'sans-serif', cssValue: "'Fira Sans', system-ui, -apple-system, sans-serif", googleSpec: 'Fira+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400' },
+  { name: 'Lora', category: 'serif', cssValue: "'Lora', Georgia, serif", googleSpec: 'Lora:ital,wght@0,400..700;1,400..700' },
+  { name: 'JetBrains Mono', category: 'monospace', cssValue: "'JetBrains Mono', ui-monospace, monospace", googleSpec: 'JetBrains+Mono:ital,wght@0,100..800;1,100..800' },
+  { name: 'Bebas Neue', category: 'display', cssValue: "'Bebas Neue', system-ui, sans-serif", googleSpec: 'Bebas+Neue' },
+  { name: 'Tiro Devanagari Hindi', category: 'serif', cssValue: "'Tiro Devanagari Hindi', serif", googleSpec: 'Tiro+Devanagari+Hindi:ital@0;1' },
+];
+
+const GOOGLE_FONTS_BY_LOWER = new Map<string, GoogleFontOption>(
+  GOOGLE_FONTS_CATALOG.map((font) => [font.name.toLowerCase(), font])
+);
+
+const ALLOWED_HTML_TAGS = new Set([
+  // Semantic layout & structure
+  'article', 'main', 'section', 'header', 'footer', 'nav', 'aside', 'address', 'hgroup', 'search',
+  // Grouping & text
+  'div', 'span', 'p', 'br', 'hr', 'wbr', 'pre', 'blockquote',
+  // Headings
+  'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+  // Lists
+  'ul', 'ol', 'li', 'dl', 'dt', 'dd',
+  // Tables
+  'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'caption', 'colgroup', 'col',
+  // Media & figures
+  'img', 'picture', 'source', 'figure', 'figcaption',
+  // Inline formatting & links
+  'a', 'strong', 'b', 'em', 'i', 'u', 's', 'del', 'ins', 'mark', 'small', 'sub', 'sup',
+  'code', 'kbd', 'samp', 'var', 'abbr', 'cite', 'dfn', 'q', 'time', 'data', 'bdi', 'bdo',
+  // Interactive HTML5 (script-free)
+  'details', 'summary', 'meter', 'progress',
+  // Safe static SVG primitives (for icons/diagrams inside AI articles)
+  'svg', 'g', 'path', 'circle', 'ellipse', 'rect', 'line', 'polyline', 'polygon', 'defs',
+  'lineargradient', 'radialgradient', 'stop', 'title', 'desc', 'text', 'tspan', 'clippath', 'mask',
+]);
+
+const STRIP_ENTIRE_TAGS = new Set([
+  'script', 'iframe', 'object', 'embed', 'applet', 'base', 'meta', 'link', 'title',
+  'noscript', 'template', 'foreignobject', 'animate', 'animatemotion', 'animatetransform', 'set',
+]);
+
+const URL_ATTRIBUTES = new Set(['href', 'src', 'srcset', 'poster', 'xlink:href', 'action', 'formaction']);
+
+const SAFE_IMAGE_DATA_URL_REGEX = /^data:image\/(png|jpeg|jpg|gif|webp|avif);base64,[a-z0-9+/=\s]+$/i;
+
+const VOID_HTML_TAGS = new Set([
+  'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr',
+]);
+
+/**
+ * Generates a cryptographically strong random token for CSP nonces and iframe message channels.
+ */
+export function generateSecureToken(bytes: number = 16): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    const arr = new Uint8Array(bytes);
+    crypto.getRandomValues(arr);
+    return Array.from(arr, (b) => b.toString(16).padStart(2, '0')).join('');
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+}
+
+/**
+ * Checks whether a URL is safe for href/src attributes inside article HTML.
+ */
+export function isSafeArticleUrl(rawUrl: string, attrName: string): boolean {
+  const trimmed = (rawUrl || '').trim();
+  if (!trimmed) return true;
+
+  // Reject control characters that can bypass scheme checks
+  const normalized = trimmed.replace(/[\u0000-\u001F\u007F\s]+/g, '').toLowerCase();
+
+  if (
+    normalized.startsWith('javascript:') ||
+    normalized.startsWith('vbscript:') ||
+    normalized.startsWith('file:')
+  ) {
+    return false;
+  }
+
+  if (normalized.startsWith('data:')) {
+    if (attrName === 'src' || attrName === 'srcset' || attrName === 'poster') {
+      return SAFE_IMAGE_DATA_URL_REGEX.test(trimmed);
+    }
+    return false;
+  }
+
+  if (
+    normalized.startsWith('https://') ||
+    normalized.startsWith('http://') ||
+    normalized.startsWith('/') ||
+    normalized.startsWith('#') ||
+    normalized.startsWith('mailto:') ||
+    normalized.startsWith('tel:') ||
+    !normalized.includes(':')
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Checks whether an external stylesheet or @import URL is an approved Google Fonts endpoint.
+ */
+export function isApprovedGoogleFontsUrl(rawUrl: string): boolean {
+  const trimmed = (rawUrl || '').trim().replace(/^['"]|['"]$/g, '');
+  try {
+    const parsed = new URL(trimmed);
+    return (
+      parsed.protocol === 'https:' &&
+      parsed.hostname === 'fonts.googleapis.com' &&
+      (parsed.pathname.startsWith('/css') || parsed.pathname.startsWith('/css2'))
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Sanitizes CSS3 while preserving all modern layout, animation, variable, gradient,
+ * media query, pseudo-element, and typography rules.
+ */
+export function sanitizeArticleCss(rawCss: string): {
+  css: string;
+  approvedFontImports: string[];
+  blockedImportCount: number;
+  sanitizedDangerCount: number;
+} {
+  if (!rawCss || !rawCss.trim()) {
+    return { css: '', approvedFontImports: [], blockedImportCount: 0, sanitizedDangerCount: 0 };
+  }
+
+  const approvedFontImports: string[] = [];
+  let blockedImportCount = 0;
+  let sanitizedDangerCount = 0;
+
+  let css = rawCss;
+
+  // Prevent breaking out of <style> element
+  if (/<\/style/i.test(css)) {
+    sanitizedDangerCount++;
+    css = css.replace(/<\/style/gi, '<\\/style');
+  }
+
+  // Extract & validate @import rules (keep approved Google Fonts via <link>, block non-Google @imports)
+  css = css.replace(/@import\s+(?:url\(\s*([^)]+)\s*\)|(['"])([^'"]+)\2)[^;]*;?/gi, (_match, urlArg, _q, strArg) => {
+    const candidate = (urlArg || strArg || '').trim().replace(/^['"]|['"]$/g, '');
+    if (isApprovedGoogleFontsUrl(candidate)) {
+      approvedFontImports.push(candidate);
+      return '';
+    }
+    blockedImportCount++;
+    return '/* blocked external import */';
+  });
+
+  // Neutralize legacy IE / script-bearing CSS properties
+  const dangerPatterns: RegExp[] = [
+    /expression\s*\(/gi,
+    /behavior\s*:/gi,
+    /-moz-binding\s*:/gi,
+    /@charset\s+[^;]+;/gi,
+  ];
+  for (const pattern of dangerPatterns) {
+    if (pattern.test(css)) {
+      sanitizedDangerCount++;
+      css = css.replace(pattern, '/* removed */');
+    }
+  }
+
+  // Validate url(...) values inside CSS (allow https/http/safe raster data URIs, block javascript:/vbscript:/svg-data)
+  css = css.replace(/url\(\s*([^)]+)\s*\)/gi, (fullMatch, inner) => {
+    const cleaned = (inner || '').trim().replace(/^['"]|['"]$/g, '');
+    const compact = cleaned.replace(/[\u0000-\u001F\u007F\s]+/g, '').toLowerCase();
+    if (
+      compact.startsWith('javascript:') ||
+      compact.startsWith('vbscript:') ||
+      compact.startsWith('data:text/') ||
+      compact.startsWith('data:image/svg')
+    ) {
+      sanitizedDangerCount++;
+      return 'url("")';
+    }
+    return fullMatch;
+  });
+
+  // Prevent </style> tag breakout when embedded inside an HTML <style> element
+  css = css.replace(/<\/style/gi, '<\\/style');
+
+  return {
+    css: css.trim(),
+    approvedFontImports,
+    blockedImportCount,
+    sanitizedDangerCount,
+  };
+}
+
+/**
+ * Extracts Google Fonts referenced in CSS, inline styles, and explicit typography settings.
+ */
+export function detectCatalogFontsFromText(text: string): GoogleFontOption[] {
+  if (!text) return [];
+  const lower = text.toLowerCase();
+  const found: GoogleFontOption[] = [];
+  const seen = new Set<string>();
+
+  for (const font of GOOGLE_FONTS_CATALOG) {
+    const key = font.name.toLowerCase();
+    if (seen.has(key)) continue;
+    // Match exact font name in CSS declarations ('Playfair Display') or Google Fonts URLs (family=Playfair+Display:wght@700)
+    const pattern = key
+      .split(' ')
+      .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+      .join('(?:\\s+|\\+|%20)');
+    const regex = new RegExp(`(?:['"\\s,:;=&]|^)${pattern}(?:['"\\s,;:&#]|$)`, 'i');
+    if (regex.test(lower)) {
+      seen.add(key);
+      found.push(font);
+    }
+  }
+
+  return found;
+}
+
+/**
+ * Builds a single deduplicated Google Fonts v2 stylesheet URL for a set of catalog fonts.
+ */
+export function buildGoogleFontsUrl(fonts: GoogleFontOption[]): string | null {
+  if (!fonts || fonts.length === 0) return null;
+  const seen = new Set<string>();
+  const familyParams: string[] = [];
+
+  for (const f of fonts) {
+    if (seen.has(f.name)) continue;
+    seen.add(f.name);
+    familyParams.push(`family=${f.googleSpec}`);
+  }
+
+  if (familyParams.length === 0) return null;
+  return `https://fonts.googleapis.com/css2?${familyParams.join('&')}&display=swap`;
+}
+
+/**
+ * Resolves a font name (e.g. "Playfair Display") to its full CSS font-family stack.
+ */
+export function resolveGoogleFontCssValue(fontName?: string): string | undefined {
+  const clean = (fontName || '').trim();
+  if (!clean) return undefined;
+  const opt = GOOGLE_FONTS_BY_LOWER.get(clean.toLowerCase());
+  if (opt) return opt.cssValue;
+  const safeName = clean.replace(/['"\\;{}<>]/g, '').trim();
+  return safeName ? `'${safeName}', system-ui, sans-serif` : undefined;
+}
+
+function slugifyFontName(fontName: string): string {
+  return fontName
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+/**
+ * Extracts a heading font name stored as an `hfont_<slug>` metadata token in seoKeywords.
+ * This allows lightweight article list queries (which omit heavy `content`) to render
+ * each article card's Heading Font accurately on Home, Category, and Trending views.
+ */
+export function extractHeadingFontFromKeywords(seoKeywords?: string): string {
+  if (!seoKeywords) return '';
+  const match = seoKeywords.match(/\bhfont_([a-z0-9-]+)\b/i);
+  if (!match || !match[1]) return '';
+  const targetSlug = match[1].toLowerCase();
+  const found = GOOGLE_FONTS_CATALOG.find((f) => slugifyFontName(f.name) === targetSlug);
+  return found ? found.name : '';
+}
+
+/**
+ * Syncs the lightweight `hfont_<slug>` metadata token inside an article's seoKeywords.
+ */
+export function syncHeadingFontKeyword(seoKeywords: string, headingFont: string): string {
+  const tokens = (seoKeywords || '')
+    .split(/[,\s]+/)
+    .map((w) => w.trim())
+    .filter((w) => Boolean(w) && !w.toLowerCase().startsWith('hfont_'));
+
+  const cleanFont = (headingFont || '').trim();
+  if (cleanFont) {
+    const slug = slugifyFontName(cleanFont);
+    if (slug) {
+      tokens.push(`hfont_${slug}`);
+    }
+  }
+  return tokens.join(', ');
+}
+
+/**
+ * Resolves the chosen Heading Font name from either full article content or lightweight seoKeywords.
+ */
+export function getArticleHeadingFontName(article?: { content?: string; seoKeywords?: string }): string {
+  if (!article) return '';
+  if (article.content) {
+    const attrMatch = article.content.match(/data-heading-font="([^"]+)"/i);
+    if (attrMatch && attrMatch[1]) {
+      return attrMatch[1].trim();
+    }
+  }
+  return extractHeadingFontFromKeywords(article.seoKeywords);
+}
+
+/**
+ * Returns the CSS `font-family` value for an article's chosen Heading Font, or `undefined` if Auto.
+ */
+export function getArticleHeadingFontCss(article?: { content?: string; seoKeywords?: string }): string | undefined {
+  return resolveGoogleFontCssValue(getArticleHeadingFontName(article));
+}
+
+/**
+ * Combines HTML, Custom CSS, and optional Typography overrides into a single
+ * Supabase-compatible content string without altering database schema.
+ */
+export function composeArticleContent(
+  html: string,
+  customCss: string,
+  typography: ArticleTypographySettings
+): string {
+  const cleanHtml = (html || '').trim();
+  const cleanCss = (customCss || '').trim();
+
+  const parts: string[] = [];
+
+  const hasTypography =
+    Boolean(typography.headingFont) ||
+    Boolean(typography.bodyFont) ||
+    Boolean(typography.fontWeight) ||
+    Boolean(typography.fontSize);
+
+  if (hasTypography) {
+    const attrs: string[] = ['data-aidellex-typography="true"'];
+    if (typography.headingFont) attrs.push(`data-heading-font="${typography.headingFont.replace(/"/g, '&quot;')}"`);
+    if (typography.bodyFont) attrs.push(`data-body-font="${typography.bodyFont.replace(/"/g, '&quot;')}"`);
+    if (typography.fontWeight) attrs.push(`data-font-weight="${typography.fontWeight.replace(/"/g, '&quot;')}"`);
+    if (typography.fontSize) attrs.push(`data-font-size="${typography.fontSize.replace(/"/g, '&quot;')}"`);
+
+    const cssRules: string[] = [];
+    const bodyCssValue = resolveGoogleFontCssValue(typography.bodyFont);
+    const headingCssValue = resolveGoogleFontCssValue(typography.headingFont);
+
+    const bodyDecls: string[] = [];
+    if (bodyCssValue) bodyDecls.push(`font-family: ${bodyCssValue} !important;`);
+    if (typography.fontWeight) bodyDecls.push(`font-weight: ${typography.fontWeight};`);
+    if (typography.fontSize) bodyDecls.push(`font-size: ${typography.fontSize};`);
+
+    if (bodyDecls.length > 0) {
+      cssRules.push(`body, #aidellex-article-root { ${bodyDecls.join(' ')} }`);
+    }
+    if (bodyCssValue) {
+      cssRules.push(
+        `#aidellex-article-root :where(p, li, td, th, blockquote, figcaption, summary, div, span, a, label, small, strong, em):not(pre):not(code):not(kbd):not(samp) { font-family: ${bodyCssValue} !important; }`
+      );
+    }
+    if (headingCssValue) {
+      cssRules.push(
+        `#aidellex-article-root h1, #aidellex-article-root h2, #aidellex-article-root h3, #aidellex-article-root h4, #aidellex-article-root h5, #aidellex-article-root h6, #aidellex-article-root h1 *, #aidellex-article-root h2 *, #aidellex-article-root h3 *, #aidellex-article-root h4 *, #aidellex-article-root h5 *, #aidellex-article-root h6 * { font-family: ${headingCssValue} !important; }`
+      );
+    }
+
+    parts.push(`<style ${attrs.join(' ')}>\n${cssRules.join('\n')}\n</style>`);
+  }
+
+  if (cleanCss) {
+    parts.push(`<style data-aidellex-custom-css="true">\n${cleanCss}\n</style>`);
+  }
+
+  if (cleanHtml) {
+    parts.push(cleanHtml);
+  }
+
+  return parts.join('\n\n');
+}
+
+/**
+ * Extracts separate HTML, Custom CSS, and Typography settings from stored article.content
+ * when opening an article in the Admin Editor.
+ */
+export function extractEditorParts(storedContent: string): ExtractedEditorParts {
+  const result: ExtractedEditorParts = {
+    html: storedContent || '',
+    css: '',
+    typography: { ...DEFAULT_TYPOGRAPHY_SETTINGS },
+  };
+
+  if (!storedContent || !storedContent.trim()) return result;
+
+  let working = storedContent;
+
+  // 1. Extract Aidellex typography style block
+  working = working.replace(
+    /<style\b([^>]*data-aidellex-typography="true"[^>]*)>([\s\S]*?)<\/style>\s*/gi,
+    (_full, attrs: string) => {
+      const readAttr = (name: string) => {
+        const m = attrs.match(new RegExp(`${name}="([^"]*)"`, 'i'));
+        return m ? m[1] : '';
+      };
+      result.typography = {
+        headingFont: readAttr('data-heading-font'),
+        bodyFont: readAttr('data-body-font'),
+        fontWeight: readAttr('data-font-weight'),
+        fontSize: readAttr('data-font-size'),
+      };
+      return '';
+    }
+  );
+
+  // 2. Extract Aidellex custom CSS block
+  const extractedCssBlocks: string[] = [];
+  working = working.replace(
+    /<style\b[^>]*data-aidellex-custom-css="true"[^>]*>([\s\S]*?)<\/style>\s*/gi,
+    (_full, innerCss: string) => {
+      if (innerCss && innerCss.trim()) {
+        extractedCssBlocks.push(innerCss.trim());
+      }
+      return '';
+    }
+  );
+
+  result.css = extractedCssBlocks.join('\n\n');
+  result.html = working.trim();
+  return result;
+}
+
+/**
+ * Extracts clean plain text from an HTML/CSS article (ignoring <style>, <head>, and tags)
+ * for safe article card summaries and search snippets.
+ */
+export function extractPlainTextExcerpt(rawContent: string, maxLength: number = 160): string {
+  if (!rawContent) return '';
+  const withoutBlocks = rawContent
+    .replace(/<head\b[^>]*>[\s\S]*?<\/head>/gi, ' ')
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ' ');
+  const plain = withoutBlocks
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (plain.length <= maxLength) return plain;
+  return plain.slice(0, maxLength).trimEnd() + '...';
+}
+
+/**
+ * Validates HTML5 structure, CSS3 syntax, and security hygiene for clear editor error reporting.
+ */
+export function validateArticleContent(rawHtml: string, rawCss: string = ''): ArticleValidationResult {
+  const errors: ValidationIssue[] = [];
+  const warnings: ValidationIssue[] = [];
+
+  const html = rawHtml || '';
+  const css = rawCss || '';
+
+  if (!html.trim()) {
+    warnings.push({
+      severity: 'warning',
+      source: 'html',
+      message: 'Article content is empty.',
+    });
+  }
+
+  // 1. Check security patterns in HTML
+  if (/<script\b/i.test(html)) {
+    warnings.push({
+      severity: 'warning',
+      source: 'security',
+      message: '<script> tags are automatically removed for security. Pure HTML & CSS interactions are supported.',
+    });
+  }
+  if (/\son[a-z]+\s*=\s*['"]/i.test(html)) {
+    warnings.push({
+      severity: 'warning',
+      source: 'security',
+      message: 'Inline JavaScript event handlers (e.g. onclick, onerror) are automatically stripped for security.',
+    });
+  }
+  if (/(?:href|src)\s*=\s*['"]\s*javascript:/i.test(html)) {
+    errors.push({
+      severity: 'error',
+      source: 'security',
+      message: 'Blocked unsafe javascript: URL detected in href or src attribute.',
+    });
+  }
+
+  // 2. Check HTML tag balance (ignoring <style>, <script>, HTML comments, DOCTYPE, and void tags)
+  const strippedForTagCheck = html
+    .replace(/<!--[\s\S]*?-->/g, (m) => '\n'.repeat((m.match(/\n/g) || []).length))
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, (m) => '\n'.repeat((m.match(/\n/g) || []).length))
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, (m) => '\n'.repeat((m.match(/\n/g) || []).length))
+    .replace(/<!DOCTYPE[^>]*>/gi, '');
+
+  const tagRegex = /<\/?([a-zA-Z][a-zA-Z0-9-]*)(?:\s+[^<>]*?)?\/?>/g;
+  const stack: Array<{ tag: string; line: number }> = [];
+  let match: RegExpExecArray | null;
+
+  while ((match = tagRegex.exec(strippedForTagCheck)) !== null) {
+    const full = match[0];
+    const tag = match[1].toLowerCase();
+    const isClosing = full.startsWith('</');
+    const isSelfClosing = full.endsWith('/>') || VOID_HTML_TAGS.has(tag);
+    const line = strippedForTagCheck.slice(0, match.index).split('\n').length;
+
+    if (isSelfClosing) continue;
+
+    if (!isClosing) {
+      stack.push({ tag, line });
+    } else {
+      if (stack.length === 0) {
+        errors.push({
+          severity: 'error',
+          source: 'html',
+          line,
+          message: `Unexpected closing tag </${tag}> on line ${line}.`,
+        });
+      } else {
+        const top = stack[stack.length - 1];
+        if (top.tag === tag) {
+          stack.pop();
+        } else {
+          // Search slightly up the stack to recover cleanly
+          const foundIdx = stack.map((s) => s.tag).lastIndexOf(tag);
+          if (foundIdx !== -1) {
+            const unclosed = stack.slice(foundIdx + 1);
+            for (const u of unclosed) {
+              errors.push({
+                severity: 'error',
+                source: 'html',
+                line: u.line,
+                message: `Unclosed <${u.tag}> tag opened on line ${u.line} (closed by </${tag}> on line ${line}).`,
+              });
+            }
+            stack.splice(foundIdx);
+          } else {
+            errors.push({
+              severity: 'error',
+              source: 'html',
+              line,
+              message: `Mismatched closing tag </${tag}> on line ${line} (expected </${top.tag}>).`,
+            });
+          }
+        }
+      }
+    }
+  }
+
+  for (const unclosed of stack) {
+    if (unclosed.tag === 'html' || unclosed.tag === 'head' || unclosed.tag === 'body') continue;
+    errors.push({
+      severity: 'error',
+      source: 'html',
+      line: unclosed.line,
+      message: `Unclosed <${unclosed.tag}> tag opened on line ${unclosed.line}.`,
+    });
+  }
+
+  // 3. Collect all CSS (inline <style> blocks inside HTML + Custom CSS tab) and validate braces/comments/imports
+  const inlineStyles: string[] = [];
+  const styleBlockRegex = /<style\b[^>]*>([\s\S]*?)<\/style>/gi;
+  let styleMatch: RegExpExecArray | null;
+  while ((styleMatch = styleBlockRegex.exec(html)) !== null) {
+    if (styleMatch[1]) inlineStyles.push(styleMatch[1]);
+  }
+  if (css.trim()) inlineStyles.push(css);
+
+  const combinedCss = inlineStyles.join('\n');
+  const hasCustomCss = combinedCss.trim().length > 0;
+
+  if (hasCustomCss) {
+    // Check unclosed CSS block comments
+    const commentOpens = (combinedCss.match(/\/\*/g) || []).length;
+    const commentCloses = (combinedCss.match(/\*\//g) || []).length;
+    if (commentOpens > commentCloses) {
+      errors.push({
+        severity: 'error',
+        source: 'css',
+        message: 'Unclosed CSS comment (/* without matching */).',
+      });
+    }
+
+    // Check brace balance (ignoring comments and quoted strings)
+    const cssClean = combinedCss
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/'(?:\\.|[^'\\])*'/g, '""')
+      .replace(/"(?:\\.|[^"\\])*"/g, '""');
+
+    let depth = 0;
+    for (let i = 0; i < cssClean.length; i++) {
+      if (cssClean[i] === '{') depth++;
+      else if (cssClean[i] === '}') {
+        depth--;
+        if (depth < 0) {
+          errors.push({
+            severity: 'error',
+            source: 'css',
+            message: 'Extra closing curly brace "}" found in CSS.',
+          });
+          break;
+        }
+      }
+    }
+    if (depth > 0) {
+      errors.push({
+        severity: 'error',
+        source: 'css',
+        message: `Missing ${depth} closing curly brace${depth > 1 ? 's' : ''} "}" in CSS.`,
+      });
+    }
+
+    const sanitizedCheck = sanitizeArticleCss(combinedCss);
+    if (sanitizedCheck.blockedImportCount > 0) {
+      warnings.push({
+        severity: 'warning',
+        source: 'security',
+        message: `Blocked ${sanitizedCheck.blockedImportCount} non-Google-Fonts @import rule(s). Only Google Fonts imports are allowed.`,
+      });
+    }
+    if (sanitizedCheck.sanitizedDangerCount > 0) {
+      warnings.push({
+        severity: 'warning',
+        source: 'security',
+        message: 'Removed unsafe CSS expressions or disallowed URL schemes.',
+      });
+    }
+  }
+
+  // 4. Detect Google Fonts referenced across HTML & CSS
+  const detectedCatalog = detectCatalogFontsFromText(`${html}\n${css}`).map((f) => f.name);
+
+  return {
+    valid: errors.length === 0,
+    errors: errors.slice(0, 8),
+    warnings: warnings.slice(0, 6),
+    detectedFonts: detectedCatalog,
+    hasCustomCss,
+  };
+}
+
+/**
+ * Sanitizes DOM nodes recursively while preserving full HTML5 semantic structure,
+ * classes, IDs, data-* attributes, and safe inline CSS3 styles.
+ */
+function sanitizeDomTree(root: Element, doc: Document): void {
+  const children = Array.from(root.childNodes);
+
+  for (const node of children) {
+    if (node.nodeType === Node.COMMENT_NODE) {
+      node.parentNode?.removeChild(node);
+      continue;
+    }
+
+    if (node.nodeType !== Node.ELEMENT_NODE) continue;
+
+    const el = node as Element;
+    const tag = el.tagName.toLowerCase();
+
+    if (STRIP_ENTIRE_TAGS.has(tag)) {
+      el.parentNode?.removeChild(el);
+      continue;
+    }
+
+    if (tag === 'style') {
+      // Handled separately during extraction
+      el.parentNode?.removeChild(el);
+      continue;
+    }
+
+    if (!ALLOWED_HTML_TAGS.has(tag)) {
+      // Unwrap unknown/disallowed wrapper tags safely while preserving their safe children
+      sanitizeDomTree(el, doc);
+      while (el.firstChild) {
+        el.parentNode?.insertBefore(el.firstChild, el);
+      }
+      el.parentNode?.removeChild(el);
+      continue;
+    }
+
+    // Sanitize attributes
+    const attrs = Array.from(el.attributes);
+    for (const attr of attrs) {
+      const nameLower = attr.name.toLowerCase();
+      const val = attr.value || '';
+
+      // Strip all inline JS event handlers and srcdoc
+      if (nameLower.startsWith('on') || nameLower === 'srcdoc') {
+        el.removeAttribute(attr.name);
+        continue;
+      }
+
+      // Validate URL attributes
+      if (URL_ATTRIBUTES.has(nameLower)) {
+        if (nameLower === 'srcset') {
+          const safeParts = val
+            .split(',')
+            .map((part) => part.trim())
+            .filter((part) => {
+              const urlOnly = part.split(/\s+/)[0] || '';
+              return isSafeArticleUrl(urlOnly, 'srcset');
+            });
+          if (safeParts.length > 0) {
+            el.setAttribute('srcset', safeParts.join(', '));
+          } else {
+            el.removeAttribute('srcset');
+          }
+        } else if (!isSafeArticleUrl(val, nameLower)) {
+          el.removeAttribute(attr.name);
+        } else if (
+          (nameLower === 'src' || nameLower === 'poster') &&
+          val.trim().startsWith('/') &&
+          !val.trim().startsWith('//') &&
+          typeof window !== 'undefined' &&
+          window.location?.origin
+        ) {
+          el.setAttribute(attr.name, `${window.location.origin}${val.trim()}`);
+        }
+        continue;
+      }
+
+      // Sanitize inline CSS style attribute without stripping legitimate CSS3 properties
+      if (nameLower === 'style') {
+        const sanitizedInline = sanitizeArticleCss(`x{${val}}`).css;
+        const innerMatch = sanitizedInline.match(/^x\{([\s\S]*)\}$/);
+        el.setAttribute('style', innerMatch ? innerMatch[1].trim() : val);
+      }
+    }
+
+    // Performance & UX enhancements on media and links
+    if (tag === 'img') {
+      if (!el.getAttribute('loading')) el.setAttribute('loading', 'lazy');
+      if (!el.getAttribute('decoding')) el.setAttribute('decoding', 'async');
+      if (!el.getAttribute('referrerpolicy')) el.setAttribute('referrerpolicy', 'no-referrer');
+    }
+
+    if (tag === 'a') {
+      const href = (el.getAttribute('href') || '').trim();
+      if (href && !href.startsWith('#')) {
+        el.setAttribute('target', '_blank');
+        el.setAttribute('rel', 'noopener noreferrer');
+      }
+    }
+
+    // Recurse into children
+    sanitizeDomTree(el, doc);
+  }
+}
+
+/**
+ * Compiles raw article content (fragment or full ChatGPT HTML/CSS document) into a
+ * complete, isolated, CSP-hardened HTML5 document ready for sandboxed iframe rendering.
+ */
+export function buildIsolatedArticleSrcDoc(options: {
+  rawHtml: string;
+  customCss?: string;
+  typography?: ArticleTypographySettings;
+  theme: 'dark' | 'light';
+  frameId: string;
+  articleVariant?: 'iphone-18-pro';
+}): string {
+  const { rawHtml, customCss = '', typography, theme, frameId, articleVariant } = options;
+  const isIPhone18ProVariant = articleVariant === 'iphone-18-pro';
+  const nonce = generateSecureToken(16);
+
+  const approvedFontLinks = new Set<string>();
+  const styleBlocks: string[] = [];
+  const typographyStyleBlocks: string[] = [];
+  let sanitizedBodyHtml = '';
+  let bodyClassAttr = '';
+  let bodyStyleAttr = '';
+
+  const combinedInput = composeArticleContent(
+    rawHtml || '',
+    customCss || '',
+    typography || DEFAULT_TYPOGRAPHY_SETTINGS
+  );
+
+  if (typeof window !== 'undefined' && typeof DOMParser !== 'undefined') {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(combinedInput || '<p></p>', 'text/html');
+
+    // 1. Collect approved Google Fonts <link> elements from both head and body
+    const linkElements = doc.querySelectorAll('link[rel="stylesheet"], link[href*="fonts.googleapis.com"]');
+    linkElements.forEach((linkEl) => {
+      const href = linkEl.getAttribute('href') || '';
+      if (isApprovedGoogleFontsUrl(href)) {
+        approvedFontLinks.add(href);
+      }
+      linkEl.parentNode?.removeChild(linkEl);
+    });
+
+    // 2. Collect all <style> blocks from both <head> and <body>, keeping explicit
+    // Aidellex typography overrides last so Heading/Body font selections always win
+    const allStyles = doc.querySelectorAll('style');
+    allStyles.forEach((styleEl) => {
+      const isTypographyOverride = styleEl.getAttribute('data-aidellex-typography') === 'true';
+      const rawStyleText = styleEl.textContent || '';
+      if (rawStyleText.trim()) {
+        const sanitized = sanitizeArticleCss(rawStyleText);
+        sanitized.approvedFontImports.forEach((url) => approvedFontLinks.add(url));
+        if (sanitized.css) {
+          if (isTypographyOverride) {
+            typographyStyleBlocks.push(sanitized.css);
+          } else {
+            styleBlocks.push(sanitized.css);
+          }
+        }
+      }
+      styleEl.parentNode?.removeChild(styleEl);
+    });
+
+    // 3. Preserve body classes & inline styles if author pasted a full HTML document
+    if (doc.body) {
+      bodyClassAttr = doc.body.getAttribute('class') || '';
+      const rawBodyStyle = doc.body.getAttribute('style') || '';
+      if (rawBodyStyle) {
+        const sanitizedInline = sanitizeArticleCss(`x{${rawBodyStyle}}`).css;
+        const m = sanitizedInline.match(/^x\{([\s\S]*)\}$/);
+        bodyStyleAttr = m ? m[1].trim() : '';
+      }
+
+      // 4. Sanitize body DOM tree safely while preserving HTML5 structure & CSS3 inline styles
+      sanitizeDomTree(doc.body, doc);
+
+      // 5. Wrap bare <table> elements for horizontal scroll on mobile without altering their design
+      const tables = doc.body.querySelectorAll('table');
+      tables.forEach((table) => {
+        const parent = table.parentElement;
+        if (
+          parent &&
+          (parent.hasAttribute('data-aidellex-table-scroll') ||
+            parent.classList.contains('table-responsive') ||
+            parent.classList.contains('table-container') ||
+            (parent.getAttribute('style') || '').includes('overflow-x'))
+        ) {
+          return;
+        }
+        const wrapper = doc.createElement('div');
+        wrapper.setAttribute('data-aidellex-table-scroll', 'true');
+        wrapper.setAttribute(
+          'style',
+          'width: 100%; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch;'
+        );
+        table.parentNode?.insertBefore(wrapper, table);
+        wrapper.appendChild(table);
+      });
+
+      // 5.5. For iPhone 18 Pro articles, non-destructively tag semantic regions while
+      // preserving the existing "Introducing the Pro Experience" hero box completely untouched
+      if (isIPhone18ProVariant) {
+        tagIPhone18ProSemanticRegions(doc.body);
+      }
+
+      sanitizedBodyHtml = doc.body.innerHTML;
+    }
+  } else {
+    sanitizedBodyHtml = rawHtml || '';
+  }
+
+  const authorCss = styleBlocks.join('\n\n');
+  const typographyCss = typographyStyleBlocks.join('\n\n');
+
+  // 6. Auto-detect any catalog Google Fonts referenced in author CSS, typography overrides, or inline styles
+  const detectedFonts = detectCatalogFontsFromText(`${authorCss}\n${typographyCss}\n${sanitizedBodyHtml}\n${bodyStyleAttr}`);
+  const ensureCatalogFont = (fontKey: string) => {
+    const opt = GOOGLE_FONTS_BY_LOWER.get(fontKey);
+    if (opt && !detectedFonts.some((f) => f.name === opt.name)) {
+      detectedFonts.push(opt);
+    }
+  };
+  if (isIPhone18ProVariant) {
+    ensureCatalogFont('plus jakarta sans');
+    ensureCatalogFont('inter');
+  } else if (detectedFonts.length === 0) {
+    ensureCatalogFont('inter');
+  }
+  const autoFontsUrl = buildGoogleFontsUrl(detectedFonts);
+  if (autoFontsUrl) {
+    approvedFontLinks.add(autoFontsUrl);
+  }
+
+  const fontLinkTags = Array.from(approvedFontLinks)
+    .map((url) => `<link rel="stylesheet" href="${url.replace(/"/g, '&quot;')}" />`)
+    .join('\n  ');
+
+  const isDark = theme === 'dark';
+
+  // Zero-specificity (:where) base styles backed by live Light/Dark CSS custom properties
+  // so theme switching is instantaneous (0ms) while NEVER overriding author-defined CSS!
+  const baseZeroSpecificityCss = `
+    :root,
+    html.light,
+    html[data-theme="light"] {
+      --aidellex-text: #1F1F1F;
+      --aidellex-heading: #111827;
+      --aidellex-muted: #5F6368;
+      --aidellex-link: #1967D2;
+      --aidellex-border: rgba(0, 0, 0, 0.12);
+      --aidellex-code-bg: rgba(0, 0, 0, 0.05);
+    }
+    html.dark,
+    html[data-theme="dark"] {
+      --aidellex-text: #e4e4e7;
+      --aidellex-heading: #ffffff;
+      --aidellex-muted: #a1a1aa;
+      --aidellex-link: #8AB4F8;
+      --aidellex-border: rgba(255, 255, 255, 0.12);
+      --aidellex-code-bg: rgba(255, 255, 255, 0.06);
+    }
+    :where(*, *::before, *::after) {
+      box-sizing: border-box;
+    }
+    :where(html) {
+      margin: 0;
+      padding: 0;
+      overflow-x: clip;
+      -webkit-text-size-adjust: 100%;
+    }
+    :where(body) {
+      margin: 0;
+      padding: 0;
+      background: transparent;
+      color: var(--aidellex-text);
+      font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      font-size: 16px;
+      line-height: 1.75;
+      overflow-x: clip;
+      overflow-wrap: break-word;
+      word-wrap: break-word;
+      transition: color 220ms ease, background-color 220ms ease;
+    }
+    :where(h1, h2, h3, h4, h5, h6) {
+      color: var(--aidellex-heading);
+      line-height: 1.25;
+      margin-top: 1.5em;
+      margin-bottom: 0.6em;
+      font-weight: 700;
+    }
+    :where(h1:first-child, h2:first-child, h3:first-child, p:first-child, section:first-child, article:first-child, div:first-child) {
+      margin-top: 0;
+    }
+    :where(h1) { font-size: 2rem; }
+    :where(h2) { font-size: 1.5rem; }
+    :where(h3) { font-size: 1.25rem; }
+    :where(p) { margin-top: 0; margin-bottom: 1em; }
+    :where(a) { color: var(--aidellex-link); text-decoration: underline; text-underline-offset: 3px; }
+    :where(img, picture, svg, video) { max-width: 100%; height: auto; }
+    :where(ul, ol) { padding-left: 1.5rem; margin-top: 0.5rem; margin-bottom: 1rem; }
+    :where(li) { margin-bottom: 0.35rem; }
+    :where(blockquote) {
+      margin: 1.25rem 0;
+      padding: 0.75rem 1.25rem;
+      border-left: 3px solid var(--aidellex-link);
+      color: var(--aidellex-muted);
+      background: var(--aidellex-code-bg);
+      border-radius: 0 12px 12px 0;
+    }
+    :where(pre) {
+      max-width: 100%;
+      overflow-x: auto;
+      padding: 1rem;
+      border-radius: 12px;
+      background: var(--aidellex-code-bg);
+      border: 1px solid var(--aidellex-border);
+      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      font-size: 0.875rem;
+    }
+    :where(code) {
+      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      font-size: 0.9em;
+      padding: 0.15em 0.35em;
+      border-radius: 6px;
+      background: var(--aidellex-code-bg);
+    }
+    :where(pre code) { padding: 0; background: transparent; }
+    :where(table) {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 1rem 0;
+    }
+    :where(th, td) {
+      padding: 0.65rem 0.85rem;
+      border: 1px solid var(--aidellex-border);
+      text-align: left;
+    }
+    :where(th) {
+      background: var(--aidellex-code-bg);
+      font-weight: 600;
+    }
+    :where(hr) {
+      border: none;
+      border-top: 1px solid var(--aidellex-border);
+      margin: 1.75rem 0;
+    }
+    :where(figure) { margin: 1.25rem 0; }
+    :where(figcaption) {
+      font-size: 0.85rem;
+      color: var(--aidellex-muted);
+      margin-top: 0.5rem;
+    }
+    :where(details) {
+      border: 1px solid var(--aidellex-border);
+      border-radius: 12px;
+      padding: 0.75rem 1rem;
+      margin: 1rem 0;
+    }
+    :where(summary) { cursor: pointer; font-weight: 600; }
+  `;
+
+  // Strict CSP: blocks ALL inline/external untrusted scripts, only allows our single nonce resize observer
+  const cspContent = [
+    "default-src 'none'",
+    "style-src 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src https://fonts.gstatic.com data:",
+    "img-src https: http: data:",
+    `script-src 'nonce-${nonce}'`,
+    "connect-src 'none'",
+    "frame-src 'none'",
+    "object-src 'none'",
+    "base-uri 'none'",
+  ].join('; ');
+
+  const safeClassAttr = bodyClassAttr ? ` class="${bodyClassAttr.replace(/"/g, '&quot;')}"` : '';
+  const safeStyleAttr = bodyStyleAttr ? ` style="${bodyStyleAttr.replace(/"/g, '&quot;')}"` : '';
+
+  return `<!DOCTYPE html>
+<html lang="en" class="${isDark ? 'dark' : 'light'}" data-theme="${isDark ? 'dark' : 'light'}">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="${cspContent}" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  ${fontLinkTags}
+  <style data-aidellex-base="true">${baseZeroSpecificityCss}</style>
+  ${authorCss ? `<style data-aidellex-author="true">${authorCss}</style>` : ''}
+  ${isIPhone18ProVariant ? `<style data-aidellex-variant="iphone-18-pro">${IPHONE_18_PRO_ARTICLE_THEME_CSS}</style>` : ''}
+  ${typographyCss ? `<style data-aidellex-typography="true">${typographyCss}</style>` : ''}
+</head>
+<body${safeClassAttr}${safeStyleAttr}>
+  <div id="aidellex-article-root"${isIPhone18ProVariant ? ' data-article-theme="iphone-18-pro"' : ''} style="display:flow-root;width:100%;max-width:100%;overflow-x:clip;">${sanitizedBodyHtml}</div>
+  <script nonce="${nonce}">
+    (function () {
+      var frameId = ${JSON.stringify(frameId)};
+      var lastHeight = 0;
+      var root = document.getElementById('aidellex-article-root');
+
+      function measureHeight() {
+        var rootH = root ? Math.ceil(root.getBoundingClientRect().height) : 0;
+        var rootScrollH = root ? root.scrollHeight : 0;
+        var cs = document.body ? window.getComputedStyle(document.body) : null;
+        var padY = cs ? (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0) : 0;
+        var next = Math.max(Math.ceil(Math.max(rootH, rootScrollH) + padY + 4), 64);
+        if (Math.abs(next - lastHeight) >= 2) {
+          lastHeight = next;
+          try {
+            window.parent.postMessage({ type: 'aidellex-article-height', frameId: frameId, height: next }, '*');
+          } catch (e) {}
+        }
+      }
+
+      window.addEventListener('message', function (ev) {
+        var d = ev && ev.data;
+        if (!d || typeof d !== 'object' || d.type !== 'aidellex-theme-change' || d.frameId !== frameId) return;
+        var nextTheme = d.theme === 'dark' ? 'dark' : 'light';
+        document.documentElement.className = nextTheme;
+        document.documentElement.setAttribute('data-theme', nextTheme);
+        measureHeight();
+      });
+
+      measureHeight();
+      window.addEventListener('load', measureHeight);
+      window.addEventListener('resize', measureHeight);
+
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(measureHeight).catch(function () {});
+      }
+
+      if (typeof ResizeObserver !== 'undefined') {
+        var ro = new ResizeObserver(measureHeight);
+        if (root) ro.observe(root);
+        if (document.body) ro.observe(document.body);
+      }
+
+      if (typeof MutationObserver !== 'undefined' && root) {
+        var mo = new MutationObserver(measureHeight);
+        mo.observe(root, { childList: true, subtree: true, attributes: true });
+      }
+
+      var imgs = document.querySelectorAll('img');
+      for (var i = 0; i < imgs.length; i++) {
+        imgs[i].addEventListener('load', measureHeight);
+        imgs[i].addEventListener('error', measureHeight);
+      }
+
+      var details = document.querySelectorAll('details');
+      for (var j = 0; j < details.length; j++) {
+        details[j].addEventListener('toggle', measureHeight);
+      }
+
+      setTimeout(measureHeight, 150);
+      setTimeout(measureHeight, 600);
+    })();
+  </script>
+</body>
+</html>`;
+}

@@ -81,7 +81,7 @@ export const CATEGORIES_LIST: CategoryInfo[] = [
   },
   {
     id: 'smart-phones',
-    name: 'MOBILES || TECH',
+    name: 'Company',
     icon: Smartphone,
     color: 'text-cyan-400 group-hover:text-cyan-300',
     border: 'border-cyan-500/10 hover:border-cyan-500/35',
@@ -90,10 +90,10 @@ export const CATEGORIES_LIST: CategoryInfo[] = [
     accentBorder: 'group-hover:border-cyan-500/40',
     iconBg: 'bg-cyan-950/30 border-cyan-500/20 text-cyan-400',
     glowColor: 'rgba(6,182,212,0.15)',
-    subtext: 'Next Gen Mobile Tech',
+    subtext: 'Tech Companies',
     countBase: 0,
-    countUnit: 'Devices',
-    title: 'MOBILES || TECH Core',
+    countUnit: 'Companies',
+    title: 'Company',
     tagline: 'AI-infused pocket chips, active cooling bodies, and flexible structures',
     articleId: 'art-smartphones',
     glowTheme: 'cyan'
@@ -271,6 +271,10 @@ export function getArticleBrand(art: { title?: string; content?: string; slug?: 
   if (seoKeywordsLower.includes('brand_oneplus')) return 'oneplus';
   if (seoKeywordsLower.includes('brand_vivo')) return 'vivo';
   if (seoKeywordsLower.includes('brand_google-pixel') || seoKeywordsLower.includes('brand_google_pixel') || seoKeywordsLower.includes('brand_pixel')) return 'google-pixel';
+  const explicitBrandMatch = seoKeywordsLower.match(/\bbrand_([a-z0-9-]+)\b/);
+  if (explicitBrandMatch && explicitBrandMatch[1]) {
+    return explicitBrandMatch[1];
+  }
 
   // 1. Precise check on Title (very high confidence)
   const titleLower = (art.title || '').toLowerCase();

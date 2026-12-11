@@ -4,6 +4,7 @@ import { Link } from './Link';
 import { ChevronRight } from 'lucide-react';
 import { Article } from '../types';
 import { getArticleLink } from '../categories';
+import { getArticleHeadingFontCss } from '../lib/articleEngine';
 
 interface ArticleCardProps {
   article: Article;
@@ -104,6 +105,7 @@ export function ArticleCard({
     : formattedCategory;
 
   const palette = getCardSurfacePalette(article.category);
+  const titleFontFamily = getArticleHeadingFontCss(article);
 
   const handleElementClick = (field: 'title' | 'summary' | 'thumbnail', e: React.MouseEvent) => {
     if (isEditMode && onSelectElement) {
@@ -147,6 +149,7 @@ export function ArticleCard({
           <h3 
             onClick={(e) => handleElementClick('title', e)} 
             className={`font-display font-bold text-lg md:text-xl text-[#1F1F1F] dark:text-white group-hover:text-[#1967D2] dark:group-hover:text-[#8AB4F8] transition-colors line-clamp-2 leading-snug rounded ${editableStyle('title')}`}
+            style={titleFontFamily ? { fontFamily: titleFontFamily } : undefined}
           >
             {article.title}
           </h3>
@@ -211,6 +214,7 @@ export function ArticleCard({
                 <h3 
                   onClick={(e) => handleElementClick('title', e)}
                   className={`font-display font-bold text-2xl lg:text-3xl text-[#1F1F1F] dark:text-white group-hover:text-[#1967D2] dark:group-hover:text-[#8AB4F8] transition-colors leading-tight rounded ${editableStyle('title')}`}
+                  style={titleFontFamily ? { fontFamily: titleFontFamily } : undefined}
                 >
                   {article.title}
                 </h3>

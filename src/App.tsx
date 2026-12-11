@@ -194,6 +194,7 @@ export default function App() {
   useEffect(() => {
     if (typeof document !== 'undefined') {
       document.documentElement.classList.toggle('dark', theme === 'dark');
+      document.documentElement.setAttribute('data-theme', theme);
       localStorage.setItem('aidellex_theme', theme);
     }
   }, [theme]);
@@ -832,6 +833,7 @@ export default function App() {
             activeElementId={activeElementId}
             onSelectElement={setActiveElementId}
             customizations={customizations}
+            theme={theme}
           />
         );
       }
@@ -1360,36 +1362,11 @@ export default function App() {
   };
 
   return (
-    <div className={`min-h-screen bg-white dark:bg-[#050507] text-[#1F1F1F] dark:text-zinc-100 font-sans selection:bg-[#D2E3FC] selection:text-[#174EA6] relative ${isEditMode ? 'pr-0 lg:pr-[400px] xl:pr-[420px]' : ''} transition-colors duration-500 overflow-x-clip`}>
+    <div className="min-h-screen bg-white dark:bg-[#050507] text-[#1F1F1F] dark:text-zinc-100 font-sans selection:bg-[#D2E3FC] selection:text-[#174EA6] relative transition-colors duration-500 overflow-x-clip">
       
       {/* BRANDED INITIAL SPLASH LOADING SCREEN */}
       <AnimatePresence>
         {showSplash && <SplashScreen />}
-      </AnimatePresence>
-
-      {/* WEB BUILDER SIDEBAR EDITOR PANEL */}
-      <AnimatePresence>
-        {isEditMode && (
-          <VisualEditor
-            customizations={customizations}
-            onChangeCustomizations={updateCustomizations}
-            onSave={handleSaveCustomizations}
-            onReset={handleResetCustomizations}
-            activeElementId={activeElementId}
-            onSelectElement={setActiveElementId}
-            previewDevice={previewDevice}
-            onChangePreviewDevice={setPreviewDevice}
-            onClose={() => {
-              setIsEditMode(false);
-              setActiveElementId(null);
-            }}
-            articles={articles}
-            onUpdateArticleDirectly={handleUpdateArticle}
-            onUndo={handleUndo}
-            canUndo={historyIndex > 0}
-            onRestoreBackup={handleRestoreBackup}
-          />
-        )}
       </AnimatePresence>
 
       {/* MAIN CONTAINER */}
@@ -1410,11 +1387,6 @@ export default function App() {
           activeCategory={activeCategory}
           onSelectCategory={handleSelectCategory}
           isAdminAuthorized={isAdminAuthorized}
-          isEditMode={isEditMode}
-          onToggleEditMode={() => {
-            setIsEditMode(!isEditMode);
-            setActiveElementId(null);
-          }}
           onTerminateSession={() => {
             terminateAdminSession();
             setIsAdminAuthorized(false);

@@ -178,19 +178,6 @@ export function Navbar({
                     </button>
                   </div>
                 </div>
-
-                <button 
-                  id="edit-panel-btn"
-                  onClick={onToggleEditMode}
-                  className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full font-sans text-xs font-medium transition-all cursor-pointer ${
-                    isEditMode
-                      ? 'bg-[#D2E3FC] text-[#174EA6]'
-                      : 'bg-[#F1F3F4] text-[#3C4043] hover:bg-[#E8EAED] dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800'
-                  }`}
-                  title="Toggle Visual Editor Toolbar"
-                >
-                  Edit Panel: {isEditMode ? "On" : "Off"}
-                </button>
               </div>
             )}
 
@@ -281,20 +268,6 @@ export function Navbar({
                   >
                     <ShieldCheck className="h-4 w-4 text-purple-400" />
                     <span>Admin Panel</span>
-                  </button>
-                  <button
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      onToggleEditMode && onToggleEditMode();
-                    }}
-                    className={`w-full text-left px-4 py-2.5 rounded-xl text-sm font-medium flex items-center gap-3 transition-colors cursor-pointer ${
-                      isEditMode
-                        ? 'bg-[#1967D2] text-white'
-                        : 'text-zinc-200 hover:bg-white/10 hover:text-white'
-                    }`}
-                  >
-                    <Sparkles className="h-4 w-4" />
-                    <span>Edit Panel: {isEditMode ? 'On' : 'Off'}</span>
                   </button>
                   <button
                     onClick={() => {

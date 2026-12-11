@@ -10,6 +10,7 @@ import { Smartphone as SmartphoneType } from '../types';
 import emailjs from '@emailjs/browser';
 import { getCategorySlug, formatBrandUrl, getArticleBrand } from '../categories';
 import { checkAdultWords, playSafetyAlarmSound, getWordSimilarity, filterArticlesFuzzy } from '../lib/searchUtils';
+import { getArticleHeadingFontCss } from '../lib/articleEngine';
 
 interface PageProps {
   isEditMode?: boolean;
@@ -3096,7 +3097,10 @@ export function SmartPhonesPage({
                       </div>
 
                       <div className="pt-4 px-3 space-y-2 text-left">
-                        <h3 className="font-display font-bold text-lg sm:text-xl text-[#1F1F1F] dark:text-white group-hover:text-[#1967D2] dark:group-hover:text-[#8AB4F8] transition-colors line-clamp-2 leading-snug">
+                        <h3
+                          className="font-display font-bold text-lg sm:text-xl text-[#1F1F1F] dark:text-white group-hover:text-[#1967D2] dark:group-hover:text-[#8AB4F8] transition-colors line-clamp-2 leading-snug"
+                          style={getArticleHeadingFontCss(art) ? { fontFamily: getArticleHeadingFontCss(art) } : undefined}
+                        >
                           {art.title}
                         </h3>
                         <p className="font-sans text-sm text-[#3C4043] dark:text-zinc-300 line-clamp-2 leading-relaxed">
@@ -3208,7 +3212,7 @@ export function SmartPhonesPage({
         </div>
 
         <h1 className="font-display font-black text-3xl sm:text-4xl md:text-6xl text-white tracking-tight leading-none bg-clip-text text-transparent bg-gradient-to-r from-white via-cyan-200 to-indigo-100">
-          MOBILES || TECH
+          Company
         </h1>
       </div>
 
