@@ -22,89 +22,8 @@ export function ArticleCard({
   activeElementId = null,
   onSelectElement
 }: ArticleCardProps) {
-  // Borderless Google Store reference card surfaces (soft pastel in Light mode, rich dark-tinted surfaces in Dark mode)
-  const getCardSurfacePalette = (cat: string) => {
-    switch (cat.toLowerCase()) {
-      case 'ai':
-      case 'ai_careers':
-        return {
-          cardBg: 'bg-[#F3E8FD] hover:bg-[#EAD8FA] dark:bg-[#181324] dark:hover:bg-[#201930]',
-          badge: 'bg-[#E8D0FB] text-[#4A148C] dark:bg-[#2B2042] dark:text-[#E9D5FF]'
-        };
-      case 'earning':
-      case 'genz_earning':
-      case 'online_income':
-      case 'crypto':
-        return {
-          cardBg: 'bg-[#FEF7E0] hover:bg-[#FCEFC7] dark:bg-[#1D1911] dark:hover:bg-[#262015]',
-          badge: 'bg-[#FEEFC3] text-[#7A4F01] dark:bg-[#332A16] dark:text-[#FDE68A]'
-        };
-      case 'tech':
-      case 'smart-phones':
-      case 'digital_gold':
-      case 'investment':
-        return {
-          cardBg: 'bg-[#E8F0FE] hover:bg-[#DCE7FC] dark:bg-[#111826] dark:hover:bg-[#162033]',
-          badge: 'bg-[#D2E3FC] text-[#174EA6] dark:bg-[#1D2D47] dark:text-[#93C5FD]'
-        };
-      case 'business':
-      case 'business_2026':
-      case 'startup_world':
-      case 'economics':
-      case 'india_education':
-        return {
-          cardBg: 'bg-[#E8F5E9] hover:bg-[#DCF0DF] dark:bg-[#111C16] dark:hover:bg-[#16251D]',
-          badge: 'bg-[#C8E6C9] text-[#1B5E20] dark:bg-[#1A3123] dark:text-[#A7F3D0]'
-        };
-      default:
-        return {
-          cardBg: 'bg-[#F4F6F9] hover:bg-[#E9EEF6] dark:bg-[#13151C] dark:hover:bg-[#1A1D27]',
-          badge: 'bg-[#D2E3FC] text-[#174EA6] dark:bg-[#1D2D47] dark:text-[#93C5FD]'
-        };
-    }
-  };
-
-  const formatCategoryName = (cat: string) => {
-    const mapping: Record<string, string> = {
-      ai: 'AI Intelligence',
-      tech: 'Future Tech',
-      earning: 'Digital Earning',
-      apps: 'Apps & Tools',
-      business: 'Business Strategy',
-      tips: 'Tips & Tricks',
-      crypto: 'Crypto Currency',
-      business_2026: '2026 Business',
-      genz_earning: 'GenZ Earning',
-      investment: 'Investment',
-      digital_gold: 'Digital Gold',
-      economics: 'Economics',
-      india_education: 'India Education System',
-      ai_careers: 'AI Careers',
-      online_income: 'Online Income',
-      startup_world: 'Startup World'
-    };
-    return mapping[cat.toLowerCase()] || cat.replace(/_/g, ' ').replace(/-/g, ' ');
-  };
-
-  const formattedCategory = formatCategoryName(article.category);
-
-  const getSubtypeLabel = (pt: string | undefined) => {
-    if (!pt) return null;
-    const clean = pt.toLowerCase().trim();
-    if (clean === 'smart-phone' || clean === 'smart - phone' || clean === 'smartphone' || clean === 'mobile') return 'Mobile';
-    if (clean === 'laptop') return 'Laptop';
-    if (clean === 'tablet') return 'Tablet';
-    if (clean === 'led') return 'LED';
-    if (clean === 'tech') return 'Tech';
-    if (clean === 'ar') return 'AR';
-    return pt;
-  };
-
-  const displayCategory = article.category === 'smart-phones' && article.productType 
-    ? getSubtypeLabel(article.productType) 
-    : formattedCategory;
-
-  const palette = getCardSurfacePalette(article.category);
+  // Uniform clean light/dark card surfaces matching original theme
+  const cardBg = 'bg-[#E8F0FE] hover:bg-[#DCE7FC] dark:bg-[#111826] dark:hover:bg-[#162033]';
   const titleFontFamily = getArticleHeadingFontCss(article);
 
   const handleElementClick = (field: 'title' | 'summary' | 'thumbnail', e: React.MouseEvent) => {
@@ -128,7 +47,7 @@ export function ArticleCard({
   };
 
   const cardContent = (
-    <div className={`flex flex-col h-full ${palette.cardBg} rounded-[26px] p-2 overflow-hidden group transition-colors duration-300 ${isEditMode ? '' : 'cursor-pointer'}`}>
+    <div className={`flex flex-col h-full ${cardBg} rounded-[26px] p-2 overflow-hidden group transition-colors duration-300 ${isEditMode ? '' : 'cursor-pointer'}`}>
       {/* 16:9 Thumbnail with minimal gap to outer card border */}
       <div 
         onClick={(e) => handleElementClick('thumbnail', e)}
@@ -187,7 +106,7 @@ export function ArticleCard({
         className="h-full"
       >
         <Link href={isEditMode ? '#' : getArticleLink(article)} onClick={handleLinkClick} className="block h-full">
-          <div className={`flex flex-col lg:flex-row ${palette.cardBg} rounded-[26px] overflow-hidden group transition-colors duration-300 h-full p-2 lg:items-stretch ${isEditMode ? '' : 'cursor-pointer'}`}>
+          <div className={`flex flex-col lg:flex-row ${cardBg} rounded-[26px] overflow-hidden group transition-colors duration-300 h-full p-2 lg:items-stretch ${isEditMode ? '' : 'cursor-pointer'}`}>
             {/* Left / Top Side: 16:9 Thumbnail matching standard card geometry */}
             <div 
               onClick={(e) => handleElementClick('thumbnail', e)}

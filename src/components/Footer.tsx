@@ -20,7 +20,7 @@ export function Footer({
   customizations
 }: FooterProps) {
   return (
-    <footer className="border-t border-black/5 dark:border-white/5 bg-[#F8F9FA] dark:bg-[#050507] pt-14 pb-10 text-[#5F6368] dark:text-zinc-400 font-sans relative z-10 transition-colors duration-500">
+    <footer className="border-t border-black/5 dark:border-white/5 bg-[#F8F9FA] dark:bg-[#000000] pt-14 pb-10 text-[#5F6368] dark:text-zinc-400 font-sans relative z-10 transition-colors duration-500">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-8 mb-10">
           

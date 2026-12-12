@@ -80,7 +80,7 @@ export function Navbar({
   ];
 
   return (
-    <header className="sticky top-0 z-40 w-full border-b border-gray-200 dark:border-zinc-800 bg-white/95 dark:bg-[#050507]/95 backdrop-blur-sm transition-colors duration-300">
+    <header className="sticky top-0 z-40 w-full border-b border-gray-200 dark:border-zinc-800/80 bg-white/95 dark:bg-[#000000]/95 backdrop-blur-sm transition-colors duration-300">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="flex h-16 items-center justify-between">
           
@@ -257,7 +257,7 @@ export function Navbar({
               exit={{ opacity: 0, y: -8, scale: 0.97 }}
               transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
               style={{ willChange: 'transform, opacity' }}
-              className="md:hidden absolute top-full left-3 right-3 mt-2 rounded-2xl border border-gray-400/70 dark:border-zinc-600 bg-[#050507] px-3.5 py-3.5 space-y-1.5 shadow-[0_24px_55px_rgba(0,0,0,0.75)] z-50"
+              className="md:hidden absolute top-full left-3 right-3 mt-2 rounded-2xl border border-gray-400/70 dark:border-zinc-700 bg-[#000000] px-3.5 py-3.5 space-y-1.5 shadow-[0_24px_55px_rgba(0,0,0,0.85)] z-50"
             >
               {menuItems.map((item) => {
                 const active = isActive(item.path);

@@ -577,14 +577,6 @@ export default function App() {
       setCurrentPath(path);
       setCatSearchQuery('');
       
-      // Instantly scroll window to top before entry visual anims select (except when targeting categories section)
-      if (typeof window !== 'undefined') {
-        const hash = window.location.hash;
-        if (hash !== '#top-categories' && hash !== '#categories-section') {
-          window.scrollTo(0, 0);
-        }
-      }
-      
       // Select category tab automatically based on logicalPath
       const lPath = getLogicalPath(path).toLowerCase();
       let catPath = lPath;
@@ -767,13 +759,12 @@ export default function App() {
     });
   }, [logicalPath, selectedArticle, articles, publicFaqs]);
 
-  // Master page scroll manager for precise, professional, cyber navigation
-  useEffect(() => {
+  // Scroll helper invoked invisibly on pure black right after the previous page's objects finish fading out
+  const handleTransitionExitComplete = React.useCallback(() => {
     if (typeof window === 'undefined') return;
-    
-    // Check if redirect intended for categories-section scroll-to-view
-    const searchStr = typeof window !== 'undefined' && window?.location?.search ? window.location.search : '';
-    const hashStr = typeof window !== 'undefined' && window?.location?.hash ? window.location.hash : '';
+    const searchStr = window?.location?.search || '';
+    const hashStr = window?.location?.hash || '';
+
     if (searchStr.includes('scroll=categories') || hashStr === '#categories-section' || hashStr === '#top-categories') {
       const executeScroll = () => {
         const categoriesEl = document.getElementById('top-categories') || document.getElementById('categories-section');
@@ -783,23 +774,46 @@ export default function App() {
         }
         return false;
       };
-      
+      requestAnimationFrame(() => {
+        if (!executeScroll()) {
+          setTimeout(executeScroll, 60);
+        }
+      });
+      return;
+    }
+
+    // Snap invisibly to the top while the canvas is pure black so the incoming page enters right at top: 0
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    document.documentElement.scrollTop = 0;
+  }, []);
+
+  // Handle in-page category hash scrolls when already on the target route
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const searchStr = window?.location?.search || '';
+    const hashStr = window?.location?.hash || '';
+    if (searchStr.includes('scroll=categories') || hashStr === '#categories-section' || hashStr === '#top-categories') {
+      const executeScroll = () => {
+        const categoriesEl = document.getElementById('top-categories') || document.getElementById('categories-section');
+        if (categoriesEl) {
+          categoriesEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          return true;
+        }
+        return false;
+      };
       if (!executeScroll()) {
         requestAnimationFrame(executeScroll);
       }
-      return;
     }
-    
-    // Smoothly reset scroll position to top on route transitions without fighting browser scroll animations
-    if (window.scrollY > 4) {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    } else {
-      window.scrollTo(0, 0);
-    }
-  }, [currentPath, activeCategory, selectedArticle?.id]);
+  }, [currentPath, activeCategory]);
 
   // Helper page navigation triggers
   const handleNavigate = (href: string) => {
+    const currentUrl = window.location.pathname + window.location.search + window.location.hash;
+    if (currentUrl === href) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
     window.history.pushState(null, '', href);
     window.dispatchEvent(new Event('popstate'));
   };
@@ -1123,9 +1137,8 @@ export default function App() {
     if (logicalPath === '/latest') {
       return (
         <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8 space-y-8">
-          <div className="pb-4 text-left space-y-1.5">
-            <h2 className="font-display font-bold text-3xl text-[#1F1F1F] dark:text-white">Latest Intelligence Briefings</h2>
-            <p className="text-[#5F6368] dark:text-zinc-400 text-sm font-sans">Recently published articles and updates.</p>
+          <div className="pb-2 text-left">
+            <h1 className="font-display font-bold text-3xl text-[#1F1F1F] dark:text-white">Latest Articles</h1>
           </div>
           {isLoadingArticles && latestArticles.length === 0 ? (
             <ArticleGridSkeleton count={6} />
@@ -1365,7 +1378,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-white dark:bg-[#050507] text-[#1F1F1F] dark:text-zinc-100 font-sans selection:bg-[#D2E3FC] selection:text-[#174EA6] relative transition-colors duration-500 overflow-x-clip">
+    <div className="min-h-screen bg-white dark:bg-[#000000] text-[#1F1F1F] dark:text-zinc-100 font-sans selection:bg-[#D2E3FC] selection:text-[#174EA6] relative transition-colors duration-500 overflow-x-clip">
       
       {/* BRANDED INITIAL SPLASH LOADING SCREEN */}
       <AnimatePresence>
@@ -1402,16 +1415,25 @@ export default function App() {
           onToggleTheme={() => setTheme(prev => prev === 'dark' ? 'light' : 'dark')}
         />
 
-        {/* RENDER PAGES OR DYNAMIC ARTICLE DETAILS */}
-        <main className="min-h-[70vh] relative">
-          <AnimatePresence mode="wait">
+        {/* RENDER PAGES OR DYNAMIC ARTICLE DETAILS (Constant Pure-Black Canvas: Objects Dissolve Out -> New Page Objects Emerge Smoothly) */}
+        <main className="min-h-[calc(100vh-4rem)] relative overflow-x-clip bg-white dark:bg-[#000000] transition-colors duration-500">
+          <AnimatePresence mode="wait" initial={false} onExitComplete={handleTransitionExitComplete}>
             <motion.div
-              key={selectedArticle ? `article-${selectedArticle.slug}` : currentPath + (activeCategory || '')}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-              style={{ willChange: 'opacity, transform' }}
+              key={activeArticleSlug ? `article-${activeArticleSlug}` : currentPath + (activeCategory || '')}
+              initial={{ opacity: 0, y: 8, scale: 0.995 }}
+              animate={{
+                opacity: 1,
+                y: 0,
+                scale: 1,
+                transition: { duration: 0.36, ease: [0.22, 1, 0.36, 1] },
+              }}
+              exit={{
+                opacity: 0,
+                scale: 0.992,
+                pointerEvents: 'none',
+                transition: { duration: 0.22, ease: [0.4, 0, 1, 1] },
+              }}
+              className="w-full origin-top will-change-[opacity,transform]"
             >
               {renderMainContent()}
             </motion.div>

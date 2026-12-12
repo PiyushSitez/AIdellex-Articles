@@ -300,7 +300,7 @@ export function ArticleDetail({
     .slice(0, 4);
 
   return (
-    <div className="relative min-h-screen bg-white dark:bg-[#050507] text-[#1F1F1F] dark:text-zinc-100 transition-colors duration-500">
+    <div className="relative min-h-screen bg-white dark:bg-[#000000] text-[#1F1F1F] dark:text-zinc-100 transition-colors duration-500">
       
       {/* READING PROGRESS BAR */}
       <div className="sticky top-16 z-30 h-1 w-full bg-black/5 dark:bg-zinc-900 overflow-hidden">

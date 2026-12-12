@@ -208,17 +208,21 @@ const FRAGMENT_SHADER_SRC = `
       // Slight dim in deepest valleys for authentic 3D sculptural shadow contrast
       col *= (0.68 + 0.38 * vElevation);
     } else {
-      vec3 leftSlateL = vec3(0.25, 0.34, 0.52);
-      vec3 centerSteelL = vec3(0.14, 0.42, 0.62);
-      vec3 rightTealL = vec3(0.05, 0.55, 0.58);
+      // Crisp, rich editorial ink tones so 3D dot waves pop clearly on pure white Light Mode
+      vec3 leftSlateL = vec3(0.08, 0.14, 0.32);
+      vec3 centerCobaltL = vec3(0.10, 0.34, 0.66);
+      vec3 rightTealL = vec3(0.02, 0.44, 0.50);
+      vec3 peakDeepL = vec3(0.04, 0.18, 0.42);
 
-      float xBlend = smoothstep(0.10, 0.92, vScreenX);
-      vec3 baseHue = mix(leftSlateL, centerSteelL, smoothstep(0.0, 0.52, xBlend));
-      col = mix(baseHue, rightTealL, smoothstep(0.44, 0.92, xBlend));
+      float xBlend = smoothstep(0.08, 0.92, vScreenX);
+      vec3 baseHue = mix(leftSlateL, centerCobaltL, smoothstep(0.0, 0.52, xBlend));
+      baseHue = mix(baseHue, rightTealL, smoothstep(0.44, 0.92, xBlend));
+      col = mix(baseHue, peakDeepL, smoothstep(0.55, 1.0, vElevation) * 0.35);
     }
 
-    float bokehAttenuation = mix(1.0, 0.62, vBokeh);
-    float finalAlpha = clamp(circleMask * vAlpha * bokehAttenuation * (uIsDark > 0.5 ? 0.96 : 0.82), 0.0, 1.0);
+    float bokehAttenuation = mix(1.0, uIsDark > 0.5 ? 0.62 : 0.78, vBokeh);
+    float lightBoost = uIsDark > 0.5 ? 0.96 : 1.55;
+    float finalAlpha = clamp(circleMask * vAlpha * bokehAttenuation * lightBoost, 0.0, 0.95);
     gl_FragColor = vec4(col, finalAlpha);
   }
 `;
@@ -536,7 +540,8 @@ export function Hero({
         // Smooth additive glow where ridge silhouettes naturally stack cleanly
         gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
       } else {
-        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        // Premultiplied-alpha-safe blending so dots render vividly over white without alpha washout
+        gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       }
 
       gl.useProgram(program);

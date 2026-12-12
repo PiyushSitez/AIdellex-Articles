@@ -34,12 +34,15 @@ export function Link({ href, className = '', id, onClick, children }: LinkProps)
     e.preventDefault();
     if (onClick) onClick();
     
+    const currentUrl = window.location.pathname + window.location.search + window.location.hash;
+    if (currentUrl === targetHref) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
     window.history.pushState(null, '', targetHref);
-    // Dispatch event so state updates
+    // Dispatch event so state updates and page transition plays smoothly
     window.dispatchEvent(new Event('popstate'));
-    
-    // Scroll smoothly to top
-    window.scrollTo({ top: 0, behavior: 'instant' });
   };
 
   return (
