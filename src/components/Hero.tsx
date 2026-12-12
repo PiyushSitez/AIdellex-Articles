@@ -324,7 +324,7 @@ const DiscoverTypingLine = memo(function DiscoverTypingLine({
 
   return (
     <div
-      className="font-display font-bold tracking-tight text-xl sm:text-4xl lg:text-[44px] leading-[1.2] min-h-[1.25em] flex items-center justify-center flex-wrap gap-x-2 sm:gap-x-2.5 text-center mx-auto drop-shadow-[0_2px_14px_rgba(255,255,255,0.92)] dark:drop-shadow-[0_4px_20px_rgba(0,0,0,0.85)]"
+      className="font-display font-bold tracking-tight text-[24px] sm:text-4xl lg:text-[44px] leading-[1.2] min-h-[1.25em] flex items-center justify-center flex-wrap gap-x-2 sm:gap-x-2.5 text-center mx-auto drop-shadow-[0_2px_14px_rgba(255,255,255,0.92)] dark:drop-shadow-[0_4px_20px_rgba(0,0,0,0.85)]"
       aria-live="polite"
       aria-atomic="true"
     >
@@ -781,9 +781,9 @@ export function Hero({
       <div className="relative z-10 mx-auto max-w-6xl px-3 sm:px-6 lg:px-8 w-full -mt-10 sm:-mt-16">
         <div className="w-full text-center mx-auto flex flex-col items-center space-y-4 sm:space-y-6">
           
-          {/* Main Heading: Big on Mobile (strict 2 lines) and Extra Large on Big Displays */}
+          {/* Main Heading: Big on Mobile (strict 2 equal single lines) and Extra Large on Big Displays */}
           <div className="space-y-2.5 sm:space-y-4 flex flex-col items-center text-center w-full">
-            <h1 className="font-display font-bold tracking-tight text-[clamp(1.82rem,7.6vw,2.75rem)] sm:text-5xl md:text-6xl lg:text-[74px] xl:text-[82px] text-[#111827] dark:text-[#FFFFFF] leading-[1.1] text-center mx-auto drop-shadow-[0_2px_18px_rgba(255,255,255,0.92)] dark:drop-shadow-[0_4px_24px_rgba(0,0,0,0.85)] transition-colors duration-300">
+            <h1 className="font-display font-bold tracking-[-0.025em] sm:tracking-tight text-[clamp(1.75rem,8.8vw,3rem)] sm:text-5xl md:text-6xl lg:text-[74px] xl:text-[82px] text-[#111827] dark:text-[#FFFFFF] leading-[1.08] text-center mx-auto drop-shadow-[0_2px_18px_rgba(255,255,255,0.92)] dark:drop-shadow-[0_4px_24px_rgba(0,0,0,0.85)] transition-colors duration-300">
               <span className="block whitespace-nowrap">
                 Explore the Latest in
               </span>
@@ -804,8 +804,8 @@ export function Hero({
             Get the latest updates on technology products, new launches, leading tech companies and innovations shaping the digital world.
           </p>
 
-          {/* Existing Buttons (Preserved Unchanged) */}
-          <div className="flex flex-row items-center justify-center gap-3 sm:gap-4 pt-2 w-full max-w-sm sm:max-w-none">
+          {/* Buttons: Stacked cleanly on Mobile (View Trending below Explore Articles), Side-by-Side on Tablet/Desktop */}
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4 pt-2 w-full max-w-[260px] sm:max-w-none">
             <div
               onClick={(e) => {
                 if (isEditMode && onSelectElement) {
@@ -813,7 +813,7 @@ export function Hero({
                   onSelectElement('hero_btn_left');
                 }
               }}
-              className="relative flex-1 sm:flex-initial"
+              className="relative w-full sm:w-auto"
             >
               <button
                 onClick={() => {
@@ -855,7 +855,7 @@ export function Hero({
                   onSelectElement('hero_btn_right');
                 }
               }}
-              className="relative flex-1 sm:flex-initial"
+              className="relative w-full sm:w-auto"
             >
               <button
                 onClick={() => {
