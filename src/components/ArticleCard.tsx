@@ -187,33 +187,27 @@ export function ArticleCard({
         className="h-full"
       >
         <Link href={isEditMode ? '#' : getArticleLink(article)} onClick={handleLinkClick} className="block h-full">
-          <div className={`flex flex-col lg:flex-row ${palette.cardBg} rounded-[28px] overflow-hidden group transition-colors duration-300 h-full p-4 lg:p-6 gap-6 items-center`}>
-            {/* Left / Top Side: Image */}
+          <div className={`flex flex-col lg:flex-row ${palette.cardBg} rounded-[26px] overflow-hidden group transition-colors duration-300 h-full p-2 lg:items-stretch ${isEditMode ? '' : 'cursor-pointer'}`}>
+            {/* Left / Top Side: 16:9 Thumbnail matching standard card geometry */}
             <div 
               onClick={(e) => handleElementClick('thumbnail', e)}
-              className={`relative w-full lg:w-[44%] aspect-[16/10] rounded-2xl overflow-hidden bg-black/5 dark:bg-black/30 shrink-0 ${editableStyle('thumbnail')}`}
+              className={`relative w-full lg:w-[44%] aspect-video rounded-[20px] overflow-hidden bg-black/5 dark:bg-black/30 shrink-0 ${editableStyle('thumbnail')}`}
             >
               <img
                 src={article.thumbnail}
                 alt={article.title}
                 loading="lazy"
                 referrerPolicy="no-referrer"
-                className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+                className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
               />
             </div>
 
-            {/* Right Side: Content */}
-            <div className="flex flex-col justify-between py-2 lg:px-2 flex-grow text-left w-full">
-              <div className="space-y-3.5">
-                <div className="flex items-center justify-between">
-                  <span className={`px-3 py-1 rounded-full text-xs font-medium font-sans transition-colors duration-300 ${palette.badge}`}>
-                    {displayCategory}
-                  </span>
-                </div>
-
+            {/* Right / Bottom Side: Exact same Title, Summary, Spacing & Footer as standard iPhone 18 card */}
+            <div className="flex flex-col flex-grow px-3 pt-4 pb-2.5 lg:px-5 lg:py-3.5 justify-between text-left w-full">
+              <div className="space-y-2">
                 <h3 
                   onClick={(e) => handleElementClick('title', e)}
-                  className={`font-display font-bold text-2xl lg:text-3xl text-[#1F1F1F] dark:text-white group-hover:text-[#1967D2] dark:group-hover:text-[#8AB4F8] transition-colors leading-tight rounded ${editableStyle('title')}`}
+                  className={`font-display font-bold text-lg md:text-xl text-[#1F1F1F] dark:text-white group-hover:text-[#1967D2] dark:group-hover:text-[#8AB4F8] transition-colors line-clamp-2 leading-snug rounded ${editableStyle('title')}`}
                   style={titleFontFamily ? { fontFamily: titleFontFamily } : undefined}
                 >
                   {article.title}
@@ -221,20 +215,20 @@ export function ArticleCard({
 
                 <p 
                   onClick={(e) => handleElementClick('summary', e)}
-                  className={`font-sans text-sm sm:text-base text-[#3C4043] dark:text-zinc-300 leading-relaxed line-clamp-3 rounded transition-colors ${editableStyle('summary')}`}
+                  className={`font-sans text-sm text-[#3C4043] dark:text-zinc-300 line-clamp-2 leading-relaxed rounded transition-colors ${editableStyle('summary')}`}
                 >
                   {article.summary}
                 </p>
               </div>
 
-              <div className="mt-6 pt-4 flex items-center justify-between">
-                <span className="inline-flex items-center gap-1 text-sm font-medium text-[#1967D2] dark:text-[#8AB4F8] group-hover:underline">
-                  <span>Read Full Story</span>
-                  <ChevronRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
-                </span>
-
+              <div className="pt-4 mt-auto flex items-center justify-between gap-2">
                 <span className="text-xs font-sans text-[#5F6368] dark:text-zinc-400">
                   {article.publishDate}
+                </span>
+
+                <span className="inline-flex items-center gap-1 text-sm font-medium text-[#1967D2] dark:text-[#8AB4F8] group-hover:underline">
+                  <span>Read article</span>
+                  <ChevronRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
                 </span>
               </div>
             </div>

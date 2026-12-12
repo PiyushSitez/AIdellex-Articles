@@ -149,16 +149,21 @@ export function Hero({
     return () => mediaQuery.removeEventListener('change', handleChange);
   }, []);
 
-  // Locked 60/120fps Trigonometric-LUT Hardware-Accelerated 3D Blue Silk Mesh Wave + Golden Stardust Canvas
+  // GPU-Safe, VSync-Buffered 3D Blue Silk Mesh Wave + Golden Stardust Motion Graphic
   useEffect(() => {
     const canvas = canvasRef.current;
     const section = sectionRef.current;
     if (!canvas || !section) return;
-    const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
+
+    // IMPORTANT: Never pass `desynchronized: true` or non-standard scanout hints here — on Android
+    // GPUs (Adreno/Mali/PowerVR), front-buffered canvases cause colorful "TV-off / static lights"
+    // artifacts during scroll, URL-bar resize, and tab resume. Standard VSync-buffered 2D context is 100% glitch-free.
+    const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
     let animationFrameId = 0;
     let isVisible = true;
+    let isDocumentVisible = typeof document !== 'undefined' ? !document.hidden : true;
     let width = 0;
     let height = 0;
     let dpr = 1;
@@ -166,11 +171,13 @@ export function Hero({
     let lastTimestamp = performance.now();
     let simTime = 1.4;
     let isDarkTheme = document.documentElement.classList.contains('dark');
+    let resizeTimer: number | null = null;
+    let orientationTimer: number | null = null;
 
-    // Dark-mode pre-baked GPU sprites
+    // Dark-mode pre-baked radial sprites
     const blueVolumeSpriteDark = createGlowSprite(128, [
-      [0, 'rgba(22, 92, 245, 0.30)'],
-      [0.5, 'rgba(12, 52, 168, 0.13)'],
+      [0, 'rgba(22, 92, 245, 0.32)'],
+      [0.48, 'rgba(12, 52, 168, 0.14)'],
       [1, 'rgba(0, 0, 0, 0)'],
     ]);
 
@@ -188,10 +195,10 @@ export function Hero({
       [1, 'rgba(59, 130, 246, 0)'],
     ]);
 
-    // Light-mode pre-baked GPU sprites
+    // Light-mode pre-baked radial sprites
     const blueVolumeSpriteLight = createGlowSprite(128, [
-      [0, 'rgba(37, 99, 235, 0.18)'],
-      [0.5, 'rgba(59, 130, 246, 0.08)'],
+      [0, 'rgba(37, 99, 235, 0.19)'],
+      [0.5, 'rgba(59, 130, 246, 0.085)'],
       [1, 'rgba(255, 255, 255, 0)'],
     ]);
 
@@ -217,17 +224,17 @@ export function Hero({
     };
 
     // Pre-allocated typed lookup tables to avoid per-frame allocations and redundant trig calls
-    const MAX_STEPS = 56;
+    const MAX_STEPS = 60;
     const baseXArr = new Float32Array(MAX_STEPS + 1);
     const baseYArr = new Float32Array(MAX_STEPS + 1);
-    const sinU52 = new Float32Array(MAX_STEPS + 1);
-    const cosU52 = new Float32Array(MAX_STEPS + 1);
-    const sinU86 = new Float32Array(MAX_STEPS + 1);
-    const cosU86 = new Float32Array(MAX_STEPS + 1);
-    const sinU135 = new Float32Array(MAX_STEPS + 1);
-    const cosU135 = new Float32Array(MAX_STEPS + 1);
-    const cosU48 = new Float32Array(MAX_STEPS + 1);
-    const sinU48 = new Float32Array(MAX_STEPS + 1);
+    const sinU1 = new Float32Array(MAX_STEPS + 1);
+    const cosU1 = new Float32Array(MAX_STEPS + 1);
+    const sinU2 = new Float32Array(MAX_STEPS + 1);
+    const cosU2 = new Float32Array(MAX_STEPS + 1);
+    const sinU3 = new Float32Array(MAX_STEPS + 1);
+    const cosU3 = new Float32Array(MAX_STEPS + 1);
+    const cosU4 = new Float32Array(MAX_STEPS + 1);
+    const sinU4 = new Float32Array(MAX_STEPS + 1);
 
     // Pre-baked color strings for dark & light modes (32 levels of ridgePulse)
     const COLOR_STEPS = 32;
@@ -235,43 +242,125 @@ export function Hero({
     const lightFilamentColors: string[] = new Array(COLOR_STEPS);
     for (let i = 0; i < COLOR_STEPS; i++) {
       const p = i / (COLOR_STEPS - 1);
-      const alphaD = 0.13 + p * 0.25;
-      const rD = (16 + p * 54) | 0;
-      const gD = (96 + p * 108) | 0;
-      const bD = (222 + p * 33) | 0;
+      const alphaD = 0.14 + p * 0.27;
+      const rD = (16 + p * 56) | 0;
+      const gD = (98 + p * 110) | 0;
+      const bD = (224 + p * 31) | 0;
       darkFilamentColors[i] = `rgba(${rD},${gD},${bD},${alphaD.toFixed(3)})`;
 
-      const alphaL = 0.16 + p * 0.29;
-      const rL = (18 + p * 24) | 0;
-      const gL = (84 + p * 70) | 0;
-      const bL = (212 + p * 43) | 0;
+      const alphaL = 0.17 + p * 0.30;
+      const rL = (18 + p * 26) | 0;
+      const gL = (86 + p * 72) | 0;
+      const bL = (214 + p * 41) | 0;
       lightFilamentColors[i] = `rgba(${rL},${gL},${bL},${alphaL.toFixed(3)})`;
     }
 
-    const initScene = () => {
-      const rect = section.getBoundingClientRect();
-      width = Math.max(1, rect.width);
-      height = Math.max(1, rect.height);
-      // Cap DPR at 1.25 for silky-smooth fillrate on high-DPI mobile and 4K displays
-      dpr = Math.min(window.devicePixelRatio || 1, 1.25);
+    // Shared aspect-ratio-aware wave layout parameters so portrait mobile screens display a wide,
+    // full-bleed, sweeping silk wave instead of a pinched/shrunk diagonal strip.
+    const getWaveMetrics = (w: number, h: number) => {
+      const isMobile = w < 768;
+      const isPortrait = h > w * 1.05;
 
-      canvas.width = Math.floor(width * dpr);
-      canvas.height = Math.floor(height * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (isPortrait || isMobile) {
+        return {
+          isMobile: true,
+          isPortrait,
+          filamentCount: 28,
+          steps: 42,
+          // Overscan horizontally and sweep gracefully across the full portrait frame
+          baseXStart: -0.26,
+          baseXSpan: 1.52,
+          baseYStart: 0.92,
+          baseYSpan: 0.84,
+          ribbonSpreadBase: Math.max(w * 0.72, h * 0.32),
+          offsetXRatio: 0.48,
+          offsetYRatio: 0.68,
+          // Calmer harmonic frequencies prevent lines from knotting/pinching on narrow screens
+          f1: 3.6,
+          f2: 6.1,
+          f3: 9.2,
+          f4: 3.4,
+          waveAmp1: h * 0.125,
+          waveAmp2: h * 0.058,
+          waveAmp3: h * 0.022,
+          foldXAmp: w * 0.14,
+          glowDia: Math.max(w * 1.05, h * 0.48),
+          sparkScale: 6.2,
+        };
+      }
 
-      const isMobile = width < 768;
-      const sparkCount = isMobile ? 52 : 88;
+      return {
+        isMobile: false,
+        isPortrait: false,
+        filamentCount: 44,
+        steps: 48,
+        baseXStart: -0.08,
+        baseXSpan: 1.16,
+        baseYStart: 0.88,
+        baseYSpan: 0.68,
+        ribbonSpreadBase: Math.max(185, h * 0.27),
+        offsetXRatio: 0.34,
+        offsetYRatio: 0.76,
+        f1: 5.2,
+        f2: 8.6,
+        f3: 13.5,
+        f4: 4.8,
+        waveAmp1: h * 0.11,
+        waveAmp2: h * 0.055,
+        waveAmp3: h * 0.024,
+        foldXAmp: w * 0.038,
+        glowDia: 560,
+        sparkScale: 6.8,
+      };
+    };
 
-      sparks = Array.from({ length: sparkCount }, () => ({
+    const ensureSparks = (targetCount: number) => {
+      if (sparks.length === targetCount) return;
+      sparks = Array.from({ length: targetCount }, () => ({
         u: Math.random(),
-        vOffset: (Math.random() - 0.5) * 1.75,
-        speed: 0.00032 + Math.random() * 0.00048,
-        size: 1.1 + Math.random() * 1.85,
+        vOffset: (Math.random() - 0.5) * 1.8,
+        speed: 0.00030 + Math.random() * 0.00046,
+        size: 1.15 + Math.random() * 1.85,
         isGold: Math.random() > 0.25,
         twinkleSpeed: 1.6 + Math.random() * 2.3,
         twinklePhase: Math.random() * Math.PI * 2,
-        baseAlpha: 0.48 + Math.random() * 0.52,
+        baseAlpha: 0.50 + Math.random() * 0.50,
       }));
+    };
+
+    const initScene = (force = false) => {
+      const rect = section.getBoundingClientRect();
+      const nextWidth = Math.max(1, Math.round(rect.width));
+      const nextHeight = Math.max(1, Math.round(rect.height));
+
+      // On mobile browsers, scrolling collapses/expands the top address bar causing small vertical-only
+      // height deltas (~56-100px). Ignoring those micro-resizes prevents GPU texture reallocation flicker.
+      if (!force && width > 0 && height > 0) {
+        const widthDelta = Math.abs(nextWidth - width);
+        const heightDelta = Math.abs(nextHeight - height);
+        const isSmallMobileHeightShift = nextWidth < 768 && widthDelta <= 2 && heightDelta < 120;
+        if ((widthDelta <= 1 && heightDelta <= 1) || isSmallMobileHeightShift) {
+          return false;
+        }
+      }
+
+      width = nextWidth;
+      height = nextHeight;
+
+      const isMobile = width < 768;
+      // Crisp DPR on high-density mobile screens while staying well within safe mobile GPU memory budgets
+      dpr = Math.min(window.devicePixelRatio || 1, isMobile ? 1.75 : 1.5);
+
+      const pixelW = Math.max(1, Math.floor(width * dpr));
+      const pixelH = Math.max(1, Math.floor(height * dpr));
+      if (canvas.width !== pixelW || canvas.height !== pixelH) {
+        canvas.width = pixelW;
+        canvas.height = pixelH;
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      ensureSparks(isMobile ? 54 : 88);
+      return true;
     };
 
     const getWavePointDirect = (
@@ -280,31 +369,26 @@ export function Hero({
       time: number,
       tiltX: number,
       tiltY: number,
-      ribbonSpreadBase: number,
-      isMobile: boolean
+      m: ReturnType<typeof getWaveMetrics>
     ) => {
-      const baseX = (-0.08 + u * 1.16) * width;
-      const baseY = (isMobile ? 0.86 - u * 0.72 : 0.88 - u * 0.68) * height;
-      const ribbonSpread = ribbonSpreadBase * layerRatio;
+      const baseX = (m.baseXStart + u * m.baseXSpan) * width;
+      const baseY = (m.baseYStart - u * m.baseYSpan) * height;
+      const ribbonSpread = m.ribbonSpreadBase * layerRatio;
 
-      const waveAmp1 = isMobile ? height * 0.13 : height * 0.11;
-      const waveAmp2 = isMobile ? height * 0.065 : height * 0.055;
-      const waveAmp3 = isMobile ? height * 0.028 : height * 0.024;
-
-      const wave1 = Math.sin(u * 5.2 - time * 1.15 + layerRatio * 2.1) * waveAmp1;
-      const wave2 = Math.cos(u * 8.6 + time * 0.78 - layerRatio * 3.0) * waveAmp2;
-      const wave3 = Math.sin(u * 13.5 - time * 1.55 + layerRatio * 4.2) * waveAmp3;
+      const wave1 = Math.sin(u * m.f1 - time * 1.15 + layerRatio * 2.1) * m.waveAmp1;
+      const wave2 = Math.cos(u * m.f2 + time * 0.78 - layerRatio * 3.0) * m.waveAmp2;
+      const wave3 = Math.sin(u * m.f3 - time * 1.55 + layerRatio * 4.2) * m.waveAmp3;
 
       const foldX =
-        Math.cos(u * 4.8 - time * 1.05 + layerRatio * 2.6) * (width * (isMobile ? 0.055 : 0.038)) +
-        ribbonSpread * 0.34 +
+        Math.cos(u * m.f4 - time * 1.05 + layerRatio * 2.6) * m.foldXAmp +
+        ribbonSpread * m.offsetXRatio +
         tiltX * 16 * layerRatio;
 
       const foldY =
         wave1 +
         wave2 +
         wave3 +
-        ribbonSpread * 0.76 +
+        ribbonSpread * m.offsetYRatio +
         tiltY * 16 * layerRatio;
 
       return {
@@ -314,6 +398,7 @@ export function Hero({
     };
 
     const handleMouseMove = (e: MouseEvent) => {
+      if (width < 768) return;
       const rect = section.getBoundingClientRect();
       const nx = (e.clientX - rect.left) / Math.max(1, rect.width) - 0.5;
       const ny = (e.clientY - rect.top) / Math.max(1, rect.height) - 0.5;
@@ -322,13 +407,15 @@ export function Hero({
     };
 
     const renderFrame = (timestamp: number) => {
+      if (width <= 0 || height <= 0) return;
+
       const rawDt = timestamp - lastTimestamp;
       lastTimestamp = timestamp;
       // Smooth delta clamping prevents frame-time spikes from causing visual jumps
       const dt = Math.min(28, Math.max(5, rawDt)) / 16.667;
 
       if (!prefersReducedMotion) {
-        simTime += dt * 0.0135;
+        simTime += dt * 0.013;
       }
 
       const lerpFactor = 1 - Math.pow(0.92, dt);
@@ -336,22 +423,16 @@ export function Hero({
       pointer.smoothY += (pointer.targetY - pointer.smoothY) * lerpFactor;
 
       const isDark = isDarkTheme;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1;
       ctx.fillStyle = isDark ? '#000000' : '#FFFFFF';
       ctx.fillRect(0, 0, width, height);
 
-      const isMobile = width < 768;
-      const filamentCount = isMobile ? 30 : 44;
-      const steps = isMobile ? 32 : 46;
-      const ribbonSpreadBase = isMobile
-        ? Math.max(width * 0.38, height * 0.22)
-        : Math.max(175, height * 0.26);
+      const m = getWaveMetrics(width, height);
+      const { filamentCount, steps, ribbonSpreadBase, waveAmp1, waveAmp2, waveAmp3, foldXAmp } = m;
 
-      const waveAmp1 = isMobile ? height * 0.13 : height * 0.11;
-      const waveAmp2 = isMobile ? height * 0.065 : height * 0.055;
-      const waveAmp3 = isMobile ? height * 0.028 : height * 0.024;
-      const foldXAmp = width * (isMobile ? 0.055 : 0.038);
-
-      // Precompute 1D U-step trig tables once per frame (only ~46 iterations total!)
+      // Precompute 1D U-step trig tables once per frame
       const t115 = simTime * 1.15;
       const t078 = simTime * 0.78;
       const t155 = simTime * 1.55;
@@ -359,24 +440,24 @@ export function Hero({
 
       for (let s = 0; s <= steps; s++) {
         const u = s / steps;
-        baseXArr[s] = (-0.08 + u * 1.16) * width;
-        baseYArr[s] = (isMobile ? 0.86 - u * 0.72 : 0.88 - u * 0.68) * height;
+        baseXArr[s] = (m.baseXStart + u * m.baseXSpan) * width;
+        baseYArr[s] = (m.baseYStart - u * m.baseYSpan) * height;
 
-        const a52 = u * 5.2 - t115;
-        sinU52[s] = Math.sin(a52);
-        cosU52[s] = Math.cos(a52);
+        const a1 = u * m.f1 - t115;
+        sinU1[s] = Math.sin(a1);
+        cosU1[s] = Math.cos(a1);
 
-        const a86 = u * 8.6 + t078;
-        sinU86[s] = Math.sin(a86);
-        cosU86[s] = Math.cos(a86);
+        const a2 = u * m.f2 + t078;
+        sinU2[s] = Math.sin(a2);
+        cosU2[s] = Math.cos(a2);
 
-        const a135 = u * 13.5 - t155;
-        sinU135[s] = Math.sin(a135);
-        cosU135[s] = Math.cos(a135);
+        const a3 = u * m.f3 - t155;
+        sinU3[s] = Math.sin(a3);
+        cosU3[s] = Math.cos(a3);
 
-        const a48 = u * 4.8 - t105;
-        cosU48[s] = Math.cos(a48);
-        sinU48[s] = Math.sin(a48);
+        const a4 = u * m.f4 - t105;
+        cosU4[s] = Math.cos(a4);
+        sinU4[s] = Math.sin(a4);
       }
 
       ctx.save();
@@ -386,23 +467,22 @@ export function Hero({
 
       // 1. Volumetric Cobalt-Sapphire Under-Glow
       const volumeSprite = isDark ? blueVolumeSpriteDark : blueVolumeSpriteLight;
-      const glowDia = isMobile ? Math.max(340, height * 0.45) : 560;
+      const glowDia = m.glowDia;
       const glowHalf = glowDia * 0.5;
       for (let g = 0; g < 5; g++) {
-        const gu = 0.12 + g * 0.2;
+        const gu = 0.08 + g * 0.21;
         const gp = getWavePointDirect(
           gu,
-          g % 2 === 0 ? 0.14 : -0.14,
+          g % 2 === 0 ? 0.16 : -0.16,
           simTime,
           pointer.smoothX,
           pointer.smoothY,
-          ribbonSpreadBase,
-          isMobile
+          m
         );
         ctx.drawImage(volumeSprite, gp.x - glowHalf, gp.y - glowHalf, glowDia, glowDia);
       }
 
-      // 2. 3D Silk Mesh Filaments using fast angle-addition identities from precomputed tables
+      // 2. 3D Silk Mesh Filaments using fast angle-addition identities
       const colorPalette = isDark ? darkFilamentColors : lightFilamentColors;
 
       for (let f = 0; f < filamentCount; f++) {
@@ -414,9 +494,8 @@ export function Hero({
         const colorIdx = Math.min(COLOR_STEPS - 1, Math.max(0, (ridgePulse * (COLOR_STEPS - 1)) | 0));
 
         ctx.strokeStyle = colorPalette[colorIdx];
-        ctx.lineWidth = ridgePulse > 0.72 ? 1.65 : 1.15;
+        ctx.lineWidth = ridgePulse > 0.72 ? (m.isMobile ? 1.55 : 1.65) : (m.isMobile ? 1.05 : 1.15);
 
-        // Precompute layer angle sines/cosines once per filament
         const l21 = layerRatio * 2.1;
         const sinL21 = Math.sin(l21);
         const cosL21 = Math.cos(l21);
@@ -433,21 +512,20 @@ export function Hero({
         const sinL26 = Math.sin(l26);
         const cosL26 = Math.cos(l26);
 
-        const offsetXConst = ribbonSpread * 0.34 + pointer.smoothX * 16 * layerRatio;
-        const offsetYConst = ribbonSpread * 0.76 + pointer.smoothY * 16 * layerRatio;
+        const offsetXConst = ribbonSpread * m.offsetXRatio + pointer.smoothX * 16 * layerRatio;
+        const offsetYConst = ribbonSpread * m.offsetYRatio + pointer.smoothY * 16 * layerRatio;
 
         ctx.beginPath();
 
-        // s = 0
         let prevX =
           baseXArr[0] +
-          (cosU48[0] * cosL26 - sinU48[0] * sinL26) * foldXAmp +
+          (cosU4[0] * cosL26 - sinU4[0] * sinL26) * foldXAmp +
           offsetXConst;
         let prevY =
           baseYArr[0] +
-          (sinU52[0] * cosL21 + cosU52[0] * sinL21) * waveAmp1 +
-          (cosU86[0] * cosL30 + sinU86[0] * sinL30) * waveAmp2 +
-          (sinU135[0] * cosL42 + cosU135[0] * sinL42) * waveAmp3 +
+          (sinU1[0] * cosL21 + cosU1[0] * sinL21) * waveAmp1 +
+          (cosU2[0] * cosL30 + sinU2[0] * sinL30) * waveAmp2 +
+          (sinU3[0] * cosL42 + cosU3[0] * sinL42) * waveAmp3 +
           offsetYConst;
 
         ctx.moveTo(prevX, prevY);
@@ -455,13 +533,13 @@ export function Hero({
         for (let s = 1; s <= steps; s++) {
           const ptX =
             baseXArr[s] +
-            (cosU48[s] * cosL26 - sinU48[s] * sinL26) * foldXAmp +
+            (cosU4[s] * cosL26 - sinU4[s] * sinL26) * foldXAmp +
             offsetXConst;
           const ptY =
             baseYArr[s] +
-            (sinU52[s] * cosL21 + cosU52[s] * sinL21) * waveAmp1 +
-            (cosU86[s] * cosL30 + sinU86[s] * sinL30) * waveAmp2 +
-            (sinU135[s] * cosL42 + cosU135[s] * sinL42) * waveAmp3 +
+            (sinU1[s] * cosL21 + cosU1[s] * sinL21) * waveAmp1 +
+            (cosU2[s] * cosL30 + sinU2[s] * sinL30) * waveAmp2 +
+            (sinU3[s] * cosL42 + cosU3[s] * sinL42) * waveAmp3 +
             offsetYConst;
 
           ctx.quadraticCurveTo(prevX, prevY, (prevX + ptX) * 0.5, (prevY + ptY) * 0.5);
@@ -472,11 +550,11 @@ export function Hero({
         ctx.stroke();
       }
 
-      // 3. Batched Fine Cross-Mesh Weave Lines (single batched stroke call for ultra-low GPU overhead)
-      const crossStride = 2;
+      // 3. Batched Fine Cross-Mesh Weave Lines
+      const crossStride = m.isMobile ? 3 : 2;
       const crossSteps = 7;
       ctx.lineWidth = 0.85;
-      ctx.strokeStyle = isDark ? 'rgba(38, 125, 250, 0.085)' : 'rgba(29, 98, 232, 0.12)';
+      ctx.strokeStyle = isDark ? 'rgba(38, 125, 250, 0.085)' : 'rgba(29, 98, 232, 0.11)';
       ctx.beginPath();
       for (let s = 0; s <= steps; s += crossStride) {
         const u = s / steps;
@@ -488,8 +566,7 @@ export function Hero({
             simTime,
             pointer.smoothX,
             pointer.smoothY,
-            ribbonSpreadBase,
-            isMobile
+            m
           );
           if (k === 0) {
             ctx.moveTo(pt.x, pt.y);
@@ -515,12 +592,11 @@ export function Hero({
 
         const pt = getWavePointDirect(
           sp.u,
-          sp.vOffset * 0.78,
+          sp.vOffset * 0.82,
           simTime,
           pointer.smoothX,
           pointer.smoothY,
-          ribbonSpreadBase,
-          isMobile
+          m
         );
         const twinkle = 0.45 + 0.55 * Math.sin(simTime * sp.twinkleSpeed + sp.twinklePhase);
         const clampedU = Math.max(0, Math.min(1, sp.u));
@@ -530,7 +606,7 @@ export function Hero({
         if (alpha <= 0.03) continue;
 
         const sprite = sp.isGold ? goldSprite : iceSprite;
-        const drawDia = sp.size * 6.8;
+        const drawDia = sp.size * m.sparkScale;
         const drawHalf = drawDia * 0.5;
 
         ctx.globalAlpha = Math.min(1, alpha);
@@ -539,20 +615,72 @@ export function Hero({
 
       ctx.globalAlpha = 1;
       ctx.restore();
+    };
 
-      if (!prefersReducedMotion && isVisible) {
-        animationFrameId = window.requestAnimationFrame(renderFrame);
+    const tick = (timestamp: number) => {
+      animationFrameId = 0;
+      renderFrame(timestamp);
+      if (!prefersReducedMotion && isVisible && isDocumentVisible) {
+        animationFrameId = window.requestAnimationFrame(tick);
       }
     };
 
-    initScene();
+    const scheduleLoop = () => {
+      if (animationFrameId) {
+        window.cancelAnimationFrame(animationFrameId);
+        animationFrameId = 0;
+      }
+      if (!prefersReducedMotion && isVisible && isDocumentVisible) {
+        lastTimestamp = performance.now();
+        animationFrameId = window.requestAnimationFrame(tick);
+      }
+    };
+
+    initScene(true);
     lastTimestamp = performance.now();
     renderFrame(lastTimestamp);
+    scheduleLoop();
 
     const handleResize = () => {
-      initScene();
-      if (prefersReducedMotion) {
-        renderFrame(performance.now());
+      if (resizeTimer !== null) {
+        window.clearTimeout(resizeTimer);
+      }
+      resizeTimer = window.setTimeout(() => {
+        resizeTimer = null;
+        const changed = initScene(false);
+        if (changed) {
+          // Draw synchronously immediately after buffer resize so no blank/corrupt frame ever shows
+          lastTimestamp = performance.now();
+          renderFrame(lastTimestamp);
+          scheduleLoop();
+        }
+      }, 90);
+    };
+
+    const handleOrientationChange = () => {
+      if (orientationTimer !== null) {
+        window.clearTimeout(orientationTimer);
+      }
+      orientationTimer = window.setTimeout(() => {
+        orientationTimer = null;
+        initScene(true);
+        lastTimestamp = performance.now();
+        renderFrame(lastTimestamp);
+        scheduleLoop();
+      }, 140);
+    };
+
+    const handleVisibilityChange = () => {
+      isDocumentVisible = !document.hidden;
+      if (isDocumentVisible) {
+        // Force an immediate synchronous repaint on Android/iOS resume to clear any stale GPU surface
+        initScene(false);
+        lastTimestamp = performance.now();
+        renderFrame(lastTimestamp);
+        scheduleLoop();
+      } else if (animationFrameId) {
+        window.cancelAnimationFrame(animationFrameId);
+        animationFrameId = 0;
       }
     };
 
@@ -561,12 +689,17 @@ export function Hero({
         const entry = entries[0];
         if (!entry) return;
         const nowVisible = entry.isIntersecting;
-        if (nowVisible && !isVisible && !prefersReducedMotion) {
+        if (nowVisible && !isVisible) {
           isVisible = true;
           lastTimestamp = performance.now();
-          animationFrameId = window.requestAnimationFrame(renderFrame);
-        } else {
-          isVisible = nowVisible;
+          renderFrame(lastTimestamp);
+          scheduleLoop();
+        } else if (!nowVisible && isVisible) {
+          isVisible = false;
+          if (animationFrameId) {
+            window.cancelAnimationFrame(animationFrameId);
+            animationFrameId = 0;
+          }
         }
       },
       { threshold: 0.02 }
@@ -576,9 +709,8 @@ export function Hero({
     // Cache theme changes outside the render loop for zero DOM reads inside requestAnimationFrame
     const themeObserver = new MutationObserver(() => {
       isDarkTheme = document.documentElement.classList.contains('dark');
-      if (prefersReducedMotion) {
-        renderFrame(performance.now());
-      }
+      lastTimestamp = performance.now();
+      renderFrame(lastTimestamp);
     });
     themeObserver.observe(document.documentElement, {
       attributes: true,
@@ -586,13 +718,23 @@ export function Hero({
     });
 
     window.addEventListener('resize', handleResize, { passive: true });
+    window.addEventListener('orientationchange', handleOrientationChange, { passive: true });
     window.addEventListener('mousemove', handleMouseMove, { passive: true });
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
+      if (resizeTimer !== null) {
+        window.clearTimeout(resizeTimer);
+      }
+      if (orientationTimer !== null) {
+        window.clearTimeout(orientationTimer);
+      }
       observer.disconnect();
       themeObserver.disconnect();
       window.removeEventListener('resize', handleResize);
+      window.removeEventListener('orientationchange', handleOrientationChange);
       window.removeEventListener('mousemove', handleMouseMove);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       if (animationFrameId) {
         window.cancelAnimationFrame(animationFrameId);
       }
@@ -605,7 +747,7 @@ export function Hero({
     <section
       ref={sectionRef}
       aria-label="Aidellex Technology Products and News Hero"
-      className="relative overflow-hidden bg-[#FFFFFF] dark:bg-[#000000] border-b border-gray-200 dark:border-white/[0.08] min-h-[calc(100svh-4rem)] sm:min-h-[82vh] flex flex-col justify-center items-center py-12 sm:py-20 md:py-24 z-10 w-full transition-colors duration-300"
+      className="relative overflow-hidden bg-[#FFFFFF] dark:bg-[#000000] border-b border-gray-200 dark:border-white/[0.08] min-h-[max(560px,78svh)] sm:min-h-[82vh] flex flex-col justify-center items-center py-14 sm:py-20 md:py-24 z-10 w-full transition-colors duration-300"
     >
       <style>{`
         @keyframes aidellex-cursor-blink {
@@ -623,7 +765,7 @@ export function Hero({
       <div className="absolute inset-0 z-0 pointer-events-none overflow-hidden bg-[#FFFFFF] dark:bg-[#000000] transition-colors duration-300" aria-hidden="true">
         <canvas
           ref={canvasRef}
-          className="absolute inset-0 w-full h-full block will-change-transform"
+          className="absolute inset-0 w-full h-full block"
         />
 
         {/* Dark-mode Center & Edge Contrast Vignette */}
@@ -631,7 +773,7 @@ export function Hero({
           className="hidden dark:block absolute inset-0"
           style={{
             background:
-              'radial-gradient(ellipse 56% 44% at 50% 48%, rgba(0,0,0,0.34) 0%, rgba(0,0,0,0.05) 65%, rgba(0,0,0,0.6) 100%)',
+              'radial-gradient(ellipse 62% 46% at 50% 48%, rgba(0,0,0,0.34) 0%, rgba(0,0,0,0.06) 65%, rgba(0,0,0,0.58) 100%)',
           }}
         />
         {/* Light-mode Center Soft Readability Halo */}
@@ -639,7 +781,7 @@ export function Hero({
           className="block dark:hidden absolute inset-0"
           style={{
             background:
-              'radial-gradient(ellipse 54% 42% at 50% 48%, rgba(255,255,255,0.52) 0%, rgba(255,255,255,0.08) 68%, rgba(255,255,255,0.35) 100%)',
+              'radial-gradient(ellipse 64% 44% at 50% 48%, rgba(255,255,255,0.46) 0%, rgba(255,255,255,0.06) 68%, rgba(255,255,255,0.28) 100%)',
           }}
         />
         <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#FFFFFF] dark:from-[#000000] to-transparent" />

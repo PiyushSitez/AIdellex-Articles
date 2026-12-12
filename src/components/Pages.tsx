@@ -3088,22 +3088,22 @@ export function SmartPhonesPage({
                       window.history.pushState(null, '', `/category/Mobile_Tech/${brandUrlSegment}/article/${art.slug}`);
                       window.dispatchEvent(new Event('popstate'));
                     }}
-                    className="group relative cursor-pointer overflow-hidden bg-[#F4F6F9] hover:bg-[#E9EEF6] dark:bg-[#111217] dark:hover:bg-[#161822] rounded-[26px] p-2 transition-colors duration-300 flex flex-col h-full justify-between"
+                    className="group relative cursor-pointer overflow-hidden bg-[#F4F6F9] hover:bg-[#E9EEF6] dark:bg-[#111217] dark:hover:bg-[#161822] rounded-[26px] p-2 transition-colors duration-300 flex flex-col h-full"
                   >
-                    <div>
-                      <div className="relative aspect-video overflow-hidden w-full rounded-[20px] bg-black/5 dark:bg-zinc-900">
-                        <img
-                          src={thumbnailSrc}
-                          alt={art.title}
-                          loading="lazy"
-                          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-                          referrerPolicy="no-referrer"
-                        />
-                      </div>
+                    <div className="relative aspect-video overflow-hidden w-full rounded-[20px] bg-black/5 dark:bg-zinc-900">
+                      <img
+                        src={thumbnailSrc}
+                        alt={art.title}
+                        loading="lazy"
+                        className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                        referrerPolicy="no-referrer"
+                      />
+                    </div>
 
-                      <div className="pt-4 px-3 space-y-2 text-left">
+                    <div className="flex flex-col flex-grow px-3 pt-4 pb-2.5 justify-between text-left">
+                      <div className="space-y-2">
                         <h3
-                          className="font-display font-bold text-lg sm:text-xl text-[#1F1F1F] dark:text-white group-hover:text-[#1967D2] dark:group-hover:text-[#8AB4F8] transition-colors line-clamp-2 leading-snug"
+                          className="font-display font-bold text-lg md:text-xl text-[#1F1F1F] dark:text-white group-hover:text-[#1967D2] dark:group-hover:text-[#8AB4F8] transition-colors line-clamp-2 leading-snug"
                           style={getArticleHeadingFontCss(art) ? { fontFamily: getArticleHeadingFontCss(art) } : undefined}
                         >
                           {art.title}
@@ -3112,16 +3112,16 @@ export function SmartPhonesPage({
                           {displayDesc}
                         </p>
                       </div>
-                    </div>
 
-                    <div className="pt-4 px-3 pb-2.5 mt-auto flex items-center justify-between gap-2">
-                      <span className="text-xs font-sans text-[#5F6368] dark:text-zinc-400">
-                        {art.publishDate || 'Recent'}
-                      </span>
-                      <span className="inline-flex items-center gap-1 text-sm font-sans font-medium text-[#1967D2] dark:text-[#8AB4F8] group-hover:underline">
-                        <span>Read article</span>
-                        <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
-                      </span>
+                      <div className="pt-4 mt-auto flex items-center justify-between gap-2">
+                        <span className="text-xs font-sans text-[#5F6368] dark:text-zinc-400">
+                          {art.publishDate || 'Recent'}
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-sm font-medium text-[#1967D2] dark:text-[#8AB4F8] group-hover:underline">
+                          <span>Read article</span>
+                          <ChevronRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+                        </span>
+                      </div>
                     </div>
                   </div>
                 );

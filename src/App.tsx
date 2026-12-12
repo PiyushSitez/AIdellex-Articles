@@ -1127,9 +1127,8 @@ export default function App() {
     if (logicalPath === '/trending') {
       return (
         <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8 space-y-8">
-          <div className="pb-4 text-left space-y-1.5">
-            <h2 className="font-display font-bold text-3xl text-[#1F1F1F] dark:text-white">Trending Briefings</h2>
-            <p className="text-[#5F6368] dark:text-zinc-400 text-sm font-sans">Most read stories across AI, technology, and finance.</p>
+          <div className="pb-2 text-left">
+            <h1 className="font-display font-bold text-3xl text-[#1F1F1F] dark:text-white">Trending</h1>
           </div>
           {isLoadingArticles && trendingArticles.length === 0 ? (
             <ArticleGridSkeleton count={6} />
