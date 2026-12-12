@@ -19,56 +19,56 @@ const DEFAULT_FAQS: FAQItem[] = [
   {
     id: '8a3e75e9-4e4b-4c40-baa4-d19e917d057a',
     question: 'What is Aidellex?',
-    answer: 'Aidellex is a platform that publishes AI, technology, business, investment, and educational content in simple language.',
+    answer: 'Aidellex is a tech platform publishing clear reviews, launches, and buying guides on smartphones, wearables, and modern gadgets.',
     display_order: 1,
     is_active: true
   },
   {
     id: '3c1bf3f2-1ff2-441d-b82b-6fb94bca02fe',
     question: 'Is Aidellex free?',
-    answer: 'Yes. Most content on Aidellex is available free for readers.',
+    answer: 'Yes. All articles, reviews, and guides on Aidellex are completely free to read.',
     display_order: 2,
     is_active: true
   },
   {
     id: '1cb8eae1-5ed2-40f4-90ef-87a2bdc1ef4a',
     question: 'How often is content updated?',
-    answer: 'New articles and updates are published regularly.',
+    answer: 'New product reviews, launches, and tech updates are published regularly.',
     display_order: 3,
     is_active: true
   },
   {
     id: '9b2f6ef1-0ad2-43bb-bb83-de04dcc0b3ea',
     question: 'Can students use Aidellex?',
-    answer: 'Yes. Many articles are designed for students and beginners.',
+    answer: 'Yes. We publish budget smartphone guides, laptop picks, and simple tech explanations made for students and everyday buyers.',
     display_order: 4,
     is_active: true
   },
   {
     id: 'bc9f2e30-6db2-48a0-ba02-df9ea67e6b72',
-    question: 'Does Aidellex provide investment advice?',
-    answer: 'No. Content is for educational purposes only.',
+    question: 'Are Aidellex reviews unbiased?',
+    answer: 'Yes. Every review and buying guide is written independently based on real specifications, value, and everyday use.',
     display_order: 5,
     is_active: true
   },
   {
     id: '6dfc3ef4-8cc2-4df2-a392-ae3ca6081be2',
-    question: 'What topics does Aidellex cover?',
-    answer: 'AI, Technology, Mobile Devices, Business, Finance, Careers, Education, and Future Trends.',
+    question: 'Which tech brands can I explore on Aidellex?',
+    answer: 'You can explore Apple, Samsung, Google Pixel, Xiaomi, OnePlus, Vivo, OPPO, Realme, and other leading tech companies.',
     display_order: 6,
     is_active: true
   },
   {
     id: '0cfd3fe1-3cb2-4bc2-8f12-ef4caf89ab40',
     question: 'How can I contact Aidellex?',
-    answer: 'You can contact us through the Contact page.',
+    answer: 'You can reach our team directly anytime through the Contact page.',
     display_order: 7,
     is_active: true
   },
   {
     id: '3ef2a6d1-4db3-43ef-ba02-ae3c40fd3fa1',
     question: 'Are articles researched?',
-    answer: 'Yes. Articles are reviewed and structured before publication.',
+    answer: 'Yes. Every article is verified and cleanly structured before publication.',
     display_order: 8,
     is_active: true
   },
@@ -130,7 +130,7 @@ export function AdminFAQPage({ onNavigate }: AdminFAQPageProps) {
 
       if (data && data.length > 0) {
         setFaqs(data as FAQItem[]);
-        localStorage.setItem('aidellex_faqs_fallback', JSON.stringify(data));
+        localStorage.setItem('aidellex_faqs_fallback_v2', JSON.stringify(data));
       } else {
         // Seeding database via client-side upsert on fresh run if tables are ready but empty
         const initialWithIds = DEFAULT_FAQS.map((itm, i) => ({
@@ -145,21 +145,21 @@ export function AdminFAQPage({ onNavigate }: AdminFAQPageProps) {
 
         if (!seedError) {
           setFaqs(initialWithIds);
-          localStorage.setItem('aidellex_faqs_fallback', JSON.stringify(initialWithIds));
+          localStorage.setItem('aidellex_faqs_fallback_v2', JSON.stringify(initialWithIds));
         } else {
           console.warn('[FAQ Manager] Could not seed online database directly. Storing inside offline local storage fallback:', seedError.message);
           setFaqs(initialWithIds);
-          localStorage.setItem('aidellex_faqs_fallback', JSON.stringify(initialWithIds));
+          localStorage.setItem('aidellex_faqs_fallback_v2', JSON.stringify(initialWithIds));
         }
       }
     } catch (err: any) {
       console.error('[FAQ Manager] Network query failed. Triggering offline storage cache module:', err);
-      const offline = localStorage.getItem('aidellex_faqs_fallback');
+      const offline = localStorage.getItem('aidellex_faqs_fallback_v2');
       if (offline) {
         setFaqs(JSON.parse(offline));
       } else {
         setFaqs(DEFAULT_FAQS);
-        localStorage.setItem('aidellex_faqs_fallback', JSON.stringify(DEFAULT_FAQS));
+        localStorage.setItem('aidellex_faqs_fallback_v2', JSON.stringify(DEFAULT_FAQS));
       }
       triggerNotification('Offline mode: Saved locally in browser system cache.', 'info');
     } finally {
@@ -208,7 +208,7 @@ export function AdminFAQPage({ onNavigate }: AdminFAQPageProps) {
         if (error) throw error;
 
         setFaqs(updatedList);
-        localStorage.setItem('aidellex_faqs_fallback', JSON.stringify(updatedList));
+        localStorage.setItem('aidellex_faqs_fallback_v2', JSON.stringify(updatedList));
         triggerNotification('FAQ Question updated successfully!');
         setEditingId(null);
       } else {
@@ -233,7 +233,7 @@ export function AdminFAQPage({ onNavigate }: AdminFAQPageProps) {
         const insertedRecord = (data && data[0]) ? data[0] : newRecord;
         const updatedList = [...faqs, insertedRecord];
         setFaqs(updatedList);
-        localStorage.setItem('aidellex_faqs_fallback', JSON.stringify(updatedList));
+        localStorage.setItem('aidellex_faqs_fallback_v2', JSON.stringify(updatedList));
         triggerNotification('New FAQ added successfully!');
       }
 
@@ -246,7 +246,7 @@ export function AdminFAQPage({ onNavigate }: AdminFAQPageProps) {
       if (editingId) {
         const fallbackList = faqs.map(item => item.id === editingId ? { ...item, question: cleanQuestion, answer: cleanAnswer } : item);
         setFaqs(fallbackList);
-        localStorage.setItem('aidellex_faqs_fallback', JSON.stringify(fallbackList));
+        localStorage.setItem('aidellex_faqs_fallback_v2', JSON.stringify(fallbackList));
         triggerNotification('Saved to client-side offline cache only.', 'info');
         setEditingId(null);
       } else {
@@ -260,7 +260,7 @@ export function AdminFAQPage({ onNavigate }: AdminFAQPageProps) {
         };
         const fallbackList = [...faqs, newRecord];
         setFaqs(fallbackList);
-        localStorage.setItem('aidellex_faqs_fallback', JSON.stringify(fallbackList));
+        localStorage.setItem('aidellex_faqs_fallback_v2', JSON.stringify(fallbackList));
         triggerNotification('Saved to client-side offline cache only.', 'info');
       }
       setInputQuestion('');
@@ -287,7 +287,7 @@ export function AdminFAQPage({ onNavigate }: AdminFAQPageProps) {
 
       const remaining = faqs.filter(f => f.id !== id);
       setFaqs(remaining);
-      localStorage.setItem('aidellex_faqs_fallback', JSON.stringify(remaining));
+      localStorage.setItem('aidellex_faqs_fallback_v2', JSON.stringify(remaining));
       triggerNotification('FAQ removed permanently from database!');
       
       if (editingId === id) {
@@ -299,7 +299,7 @@ export function AdminFAQPage({ onNavigate }: AdminFAQPageProps) {
       console.error('[FAQ Manager] Delete call failed:', err);
       const remaining = faqs.filter(f => f.id !== id);
       setFaqs(remaining);
-      localStorage.setItem('aidellex_faqs_fallback', JSON.stringify(remaining));
+      localStorage.setItem('aidellex_faqs_fallback_v2', JSON.stringify(remaining));
       triggerNotification('Removed from local cache (offline).', 'info');
     } finally {
       setIsSaving(false);
@@ -319,13 +319,13 @@ export function AdminFAQPage({ onNavigate }: AdminFAQPageProps) {
 
       const updated = faqs.map(item => item.id === id ? { ...item, is_active: nextVal } : item);
       setFaqs(updated);
-      localStorage.setItem('aidellex_faqs_fallback', JSON.stringify(updated));
+      localStorage.setItem('aidellex_faqs_fallback_v2', JSON.stringify(updated));
       triggerNotification(`FAQ state updated to: ${nextVal ? 'VISIBLE (ON)' : 'HIDDEN (OFF)'}`);
     } catch (err: any) {
       console.error('[FAQ Manager] Toggle state failed:', err);
       const updated = faqs.map(item => item.id === id ? { ...item, is_active: nextVal } : item);
       setFaqs(updated);
-      localStorage.setItem('aidellex_faqs_fallback', JSON.stringify(updated));
+      localStorage.setItem('aidellex_faqs_fallback_v2', JSON.stringify(updated));
       triggerNotification('Saved toggled status to local cache.', 'info');
     }
   };
@@ -359,12 +359,12 @@ export function AdminFAQPage({ onNavigate }: AdminFAQPageProps) {
       if (error) throw error;
 
       setFaqs(updatedOrderList);
-      localStorage.setItem('aidellex_faqs_fallback', JSON.stringify(updatedOrderList));
+      localStorage.setItem('aidellex_faqs_fallback_v2', JSON.stringify(updatedOrderList));
       triggerNotification('FAQ ordering configuration saved permanently to database!', 'success');
     } catch (err: any) {
       console.error('[FAQ Manager] Bulk reordering upload failed:', err);
       setFaqs(updatedOrderList);
-      localStorage.setItem('aidellex_faqs_fallback', JSON.stringify(updatedOrderList));
+      localStorage.setItem('aidellex_faqs_fallback_v2', JSON.stringify(updatedOrderList));
       triggerNotification('Reorder indices saved locally in browser memory.', 'info');
     } finally {
       setIsSaving(false);

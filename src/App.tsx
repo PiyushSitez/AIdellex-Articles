@@ -26,8 +26,9 @@ import { ArticleDetail } from './components/ArticleDetail';
 import { ArticleCardSkeleton, ArticleDetailSkeleton, ArticleGridSkeleton } from './components/Skeletons';
 import { SearchOverlay } from './components/SearchOverlay';
 import AdminPanel from './components/AdminPanel';
-import { AboutPage, ContactPage, AIPage, EarningPage, TechPage, SmartPhonesPage, StudentArenaPage } from './components/Pages';
+import { AboutPage, AIPage, EarningPage, TechPage, SmartPhonesPage, StudentArenaPage } from './components/Pages';
 import { PrivacyPage, TermsPage } from './components/LegalPages';
+import { ContactPage } from './components/ContactWizardPage';
 import { Footer } from './components/Footer';
 import { Link } from './components/Link';
 import { Flame, ShieldCheck, Sparkles, AlertTriangle, ArrowRight, ArrowLeft, Coins, Newspaper, BookOpen, CheckCircle, Database, GraduationCap, Search, Bell, X, HelpCircle, ChevronDown, ChevronUp, ChevronRight } from 'lucide-react';
@@ -40,7 +41,6 @@ import { AdminAIPage } from './components/AdminAIPage';
 import { AdminFAQPage } from './components/AdminFAQPage';
 import { trackGAPageView } from './lib/analytics';
 import { syncRouteSEO } from './lib/seoManager';
-import { HilltopDirectAd } from './components/HilltopDirectAd';
 
 const getCategoryId = (catStr: string): string => {
   const clean = (catStr || '').toLowerCase().trim();
@@ -54,16 +54,16 @@ const getCategoryId = (catStr: string): string => {
 };
 
 const DEFAULT_FAQS_STATIC = [
-  { id: '8a3e75e9-4e4b-4c40-baa4-d19e917d057a', question: 'What is Aidellex?', answer: 'Aidellex is a platform that publishes AI, technology, business, investment, and educational content in simple language.', display_order: 1, is_active: true },
-  { id: '3c1bf3f2-1ff2-441d-b82b-6fb94bca02fe', question: 'Is Aidellex free?', answer: 'Yes. Most content on Aidellex is available free for readers.', display_order: 2, is_active: true },
-  { id: '1cb8eae1-5ed2-40f4-90ef-87a2bdc1ef4a', question: 'How often is content updated?', answer: 'New articles and updates are published regularly.', display_order: 3, is_active: true },
-  { id: '9b2f6ef1-0ad2-43bb-bb83-de04dcc0b3ea', question: 'Can students use Aidellex?', answer: 'Yes. Many articles are designed for students and beginners.', display_order: 4, is_active: true },
-  { id: 'bc9f2e30-6db2-48a0-ba02-df9ea67e6b72', question: 'Does Aidellex provide investment advice?', answer: 'No. Content is for educational purposes only.', display_order: 5, is_active: true },
-  { id: '6dfc3ef4-8cc2-4df2-a392-ae3ca6081be2', question: 'What topics does Aidellex cover?', answer: 'AI, Technology, Mobile Devices, Business, Finance, Careers, Education, and Future Trends.', display_order: 6, is_active: true },
-  { id: '0cfd3fe1-3cb2-4bc2-8f12-ef4caf89ab40', question: 'How can I contact Aidellex?', answer: 'You can contact us through the Contact page.', display_order: 7, is_active: true },
-  { id: '3ef2a6d1-4db3-43ef-ba02-ae3c40fd3fa1', question: 'Are articles researched?', answer: 'Yes. Articles are reviewed and structured before publication.', display_order: 8, is_active: true },
-  { id: '9efcbd32-8dc0-45db-b9cd-ae3bf0eaefbd', question: 'Can I access Aidellex on mobile?', answer: 'Yes. The platform works across phones, tablets, and desktops.', display_order: 9, is_active: true },
-  { id: '5fe2bfd3-cd30-4be1-9ae0-cb9e8fca9bfa', question: 'Why should I trust Aidellex?', answer: 'Aidellex focuses on clear, structured, and easy-to-understand content.', display_order: 10, is_active: true }
+  { id: '8a3e75e9-4e4b-4c40-baa4-d19e917d057a', question: 'What is Aidellex?', answer: 'Aidellex is a tech platform publishing clear reviews, launches, and buying guides on smartphones, wearables, and modern gadgets.', display_order: 1, is_active: true },
+  { id: '3c1bf3f2-1ff2-441d-b82b-6fb94bca02fe', question: 'Is Aidellex free?', answer: 'Yes. All articles, reviews, and guides on Aidellex are completely free to read.', display_order: 2, is_active: true },
+  { id: '1cb8eae1-5ed2-40f4-90ef-87a2bdc1ef4a', question: 'How often is content updated?', answer: 'New product reviews, launches, and tech updates are published regularly.', display_order: 3, is_active: true },
+  { id: '9b2f6ef1-0ad2-43bb-bb83-de04dcc0b3ea', question: 'Can students use Aidellex?', answer: 'Yes. We publish budget smartphone guides, laptop picks, and simple tech explanations made for students and everyday buyers.', display_order: 4, is_active: true },
+  { id: 'bc9f2e30-6db2-48a0-ba02-df9ea67e6b72', question: 'Are Aidellex reviews unbiased?', answer: 'Yes. Every review and buying guide is written independently based on real specifications, value, and everyday use.', display_order: 5, is_active: true },
+  { id: '6dfc3ef4-8cc2-4df2-a392-ae3ca6081be2', question: 'Which tech brands can I explore on Aidellex?', answer: 'You can explore Apple, Samsung, Google Pixel, Xiaomi, OnePlus, Vivo, OPPO, Realme, and other leading tech companies.', display_order: 6, is_active: true },
+  { id: '0cfd3fe1-3cb2-4bc2-8f12-ef4caf89ab40', question: 'How can I contact Aidellex?', answer: 'You can reach our team directly anytime through the Contact page.', display_order: 7, is_active: true },
+  { id: '3ef2a6d1-4db3-43ef-ba02-ae3c40fd3fa1', question: 'Are articles researched?', answer: 'Yes. Every article is verified and cleanly structured before publication.', display_order: 8, is_active: true },
+  { id: '9efcbd32-8dc0-45db-b9cd-ae3bf0eaefbd', question: 'Can I access Aidellex on mobile?', answer: 'Yes. Aidellex works smoothly on phones, tablets, and desktops, and can even be installed as an app.', display_order: 9, is_active: true },
+  { id: '5fe2bfd3-cd30-4be1-9ae0-cb9e8fca9bfa', question: 'Why should I trust Aidellex?', answer: 'Aidellex focuses on clear, honest, and easy-to-read tech coverage without unnecessary clutter.', display_order: 10, is_active: true }
 ];
 
 // OWNER PATH LOGICAL ROUTE EXTRACTOR
@@ -361,10 +361,11 @@ export default function App() {
         if (!faqError && faqData && faqData.length > 0) {
           setPublicFaqs(faqData);
         } else {
-          const cached = localStorage.getItem('aidellex_faqs_fallback');
+          const cached = localStorage.getItem('aidellex_faqs_fallback_v2');
           if (cached) {
             setPublicFaqs(JSON.parse(cached).filter((f: any) => f.is_active));
           } else {
+            localStorage.removeItem('aidellex_faqs_fallback');
             setPublicFaqs(DEFAULT_FAQS_STATIC.filter(f => f.is_active));
           }
         }
@@ -1287,18 +1288,12 @@ export default function App() {
             );
           })()}
 
-          {/* HILLTOPADS DIRECT LINK SPONSORED BANNER */}
-          <HilltopDirectAd variant="banner" />
-
-          {/* FREQUENTLY ASKED QUESTIONS (Borderless soft cards) */}
-          <section className="pt-6 space-y-6 text-left">
-            <div className="space-y-2">
+          {/* FAQS (Centered borderless soft cards) */}
+          <section className="pt-6 space-y-6 mx-auto max-w-4xl w-full">
+            <div className="text-center">
               <h2 className="font-display font-bold text-2xl sm:text-3xl text-[#1F1F1F] dark:text-white tracking-tight transition-colors duration-500">
-                Frequently asked questions.
+                FAQs
               </h2>
-              <p className="font-sans text-sm sm:text-base text-[#5F6368] dark:text-zinc-400 leading-relaxed max-w-3xl transition-colors duration-500">
-                Quick answers about Aidellex, our topics, and learning resources.
-              </p>
             </div>
 
             {publicFaqs.length === 0 ? (
@@ -1306,7 +1301,7 @@ export default function App() {
                 Loading FAQs...
               </div>
             ) : (
-              <div className="max-w-4xl space-y-3" role="presentation">
+              <div className="w-full space-y-3 text-left" role="presentation">
                 {publicFaqs.map((faq) => {
                   const isOpen = openFaqId === faq.id;
                   return (

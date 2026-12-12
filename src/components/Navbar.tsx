@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Search, Menu, X, ShieldCheck, LogOut } from 'lucide-react';
 import { Link } from './Link';
@@ -62,7 +62,15 @@ export function Navbar({
   };
 
   const logicalPath = getLogicalPath(currentPath);
-  const isActive = (path: string) => logicalPath === path;
+  const cleanLogicalPath = logicalPath.replace(/\/+$/, '') || '/';
+  const isActive = (path: string) => cleanLogicalPath === path;
+
+  const prevPathRef = useRef(cleanLogicalPath);
+  const hasSwitchedRoute = prevPathRef.current !== cleanLogicalPath;
+
+  useEffect(() => {
+    prevPathRef.current = cleanLogicalPath;
+  }, [cleanLogicalPath]);
 
   const menuItems = [
     { label: 'Home', path: '/' },
@@ -95,22 +103,57 @@ export function Navbar({
 
           {/* DESKTOP NAV + LIGHT/DARK OPTION NEXT TO CONTACT */}
           <nav className="hidden md:flex items-center gap-6">
-            {menuItems.map((item) => (
-              <Link
-                key={item.path}
-                href={item.path}
-                onClick={() => {
-                  if (item.path === '/') onSelectCategory(null);
-                }}
-                className={`flex items-center font-sans text-sm font-medium transition-colors whitespace-nowrap shrink-0 ${
-                  isActive(item.path)
-                    ? 'text-[#1967D2] dark:text-white'
-                    : 'text-[#5F6368] hover:text-[#1F1F1F] dark:text-zinc-400 dark:hover:text-white'
-                }`}
-              >
-                <span>{item.label}</span>
-              </Link>
-            ))}
+            {menuItems.map((item) => {
+              const active = isActive(item.path);
+              return (
+                <Link
+                  key={item.path}
+                  href={item.path}
+                  onClick={() => {
+                    if (item.path === '/') onSelectCategory(null);
+                  }}
+                  className={`relative flex items-center py-1.5 font-sans text-sm font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    active
+                      ? 'text-[#1967D2] dark:text-white'
+                      : 'text-[#5F6368] hover:text-[#1F1F1F] dark:text-zinc-400 dark:hover:text-white'
+                  }`}
+                >
+                  <span>{item.label}</span>
+                  {/* Center-origin collapse (left & right inward) -> Center-out expand (center to left & right) */}
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-0 right-0 -bottom-0.5 h-[2px] flex items-center justify-center"
+                  >
+                    <AnimatePresence initial={false}>
+                      {active && (
+                        <motion.span
+                          key={`nav-line-${item.path}`}
+                          initial={{ scaleX: 0, opacity: 0.6 }}
+                          animate={{
+                            scaleX: 1,
+                            opacity: 1,
+                            transition: {
+                              duration: 0.26,
+                              delay: hasSwitchedRoute ? 0.13 : 0,
+                              ease: [0.22, 1, 0.36, 1],
+                            },
+                          }}
+                          exit={{
+                            scaleX: 0,
+                            opacity: 0.4,
+                            transition: {
+                              duration: 0.18,
+                              ease: [0.4, 0, 1, 1],
+                            },
+                          }}
+                          className="block w-full h-[2px] rounded-full origin-center bg-[#1967D2] dark:bg-white will-change-transform"
+                        />
+                      )}
+                    </AnimatePresence>
+                  </span>
+                </Link>
+              );
+            })}
 
             {/* Light / Dark Toggle right next to Contact (clean text only, no icon) */}
             <button
@@ -228,11 +271,44 @@ export function Navbar({
                     }}
                     className={`flex items-center rounded-xl px-4 py-2.5 text-sm font-medium transition-all duration-200 ${
                       active
-                        ? 'bg-[#1967D2] text-white shadow-sm'
-                        : 'text-zinc-200 hover:bg-white/10 hover:text-white active:scale-[0.99]'
+                        ? 'bg-white/10 text-white'
+                        : 'text-zinc-300 hover:bg-white/10 hover:text-white active:scale-[0.99]'
                     }`}
                   >
-                    <span>{item.label}</span>
+                    <span className="relative inline-block pb-1">
+                      {item.label}
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute left-0 right-0 bottom-0 h-[2px] flex items-center justify-center"
+                      >
+                        <AnimatePresence initial={false}>
+                          {active && (
+                            <motion.span
+                              key={`mobile-nav-line-${item.path}`}
+                              initial={{ scaleX: 0, opacity: 0.6 }}
+                              animate={{
+                                scaleX: 1,
+                                opacity: 1,
+                                transition: {
+                                  duration: 0.26,
+                                  delay: hasSwitchedRoute ? 0.13 : 0,
+                                  ease: [0.22, 1, 0.36, 1],
+                                },
+                              }}
+                              exit={{
+                                scaleX: 0,
+                                opacity: 0.4,
+                                transition: {
+                                  duration: 0.18,
+                                  ease: [0.4, 0, 1, 1],
+                                },
+                              }}
+                              className="block w-full h-[2px] rounded-full origin-center bg-white will-change-transform"
+                            />
+                          )}
+                        </AnimatePresence>
+                      </span>
+                    </span>
                   </Link>
                 );
               })}
