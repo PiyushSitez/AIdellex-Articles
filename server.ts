@@ -7,6 +7,7 @@ import { GoogleGenAI } from '@google/genai';
 import dotenv from 'dotenv';
 import {
   generateLiveSitemapXml,
+  invalidateSeoAndSitemapCache,
   renderSeoHtmlForPath,
 } from './src/lib/serverSeoRenderer';
 
@@ -89,7 +90,7 @@ async function startServer() {
     try {
       const xml = await generateLiveSitemapXml();
       res.setHeader('Content-Type', 'application/xml; charset=utf-8');
-      res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=300');
+      res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=60, stale-while-revalidate=300');
       res.status(200).send(xml);
     } catch (err) {
       const fallbackPath = path.join(process.cwd(), 'public', 'sitemap.xml');
@@ -100,6 +101,40 @@ async function startServer() {
         res.status(500).send('Unable to generate sitemap');
       }
     }
+  });
+
+  // Instant cache clear when an article is posted, edited, or deleted from Admin Panel
+  app.post('/api/sitemap/refresh', async (_req, res) => {
+    try {
+      invalidateSeoAndSitemapCache();
+      await generateLiveSitemapXml(true);
+      res.status(200).json({ ok: true, refreshedAt: new Date().toISOString() });
+    } catch {
+      res.status(200).json({ ok: true, refreshedAt: new Date().toISOString() });
+    }
+  });
+
+  // Clean 301 SEO redirects from old /category/Mobile_Tech/* URLs to new /company/* URLs
+  const cleanLegacyBrand = (raw: string): string => {
+    const clean = decodeURIComponent(raw || '').toLowerCase().trim().replace(/_company$/i, '');
+    if (clean === 'iphone' || clean === 'apple') return 'apple';
+    if (clean === 'xiaomic' || clean === 'xiaomy' || clean === 'xiaomi') return 'xiaomi';
+    if (clean === 'google' || clean === 'pixel' || clean === 'google_pixel' || clean === 'google-pixel') return 'google-pixel';
+    return clean.replace(/\s+/g, '-') || 'apple';
+  };
+  app.get('/category/Mobile_Tech', (_req, res) => res.redirect(301, '/company'));
+  app.get('/category/mobile_tech', (_req, res) => res.redirect(301, '/company'));
+  app.get('/category/Mobile_Tech/:brand/article/:slug', (req, res) => {
+    res.redirect(301, `/company/${cleanLegacyBrand(req.params.brand)}/${encodeURIComponent(req.params.slug)}`);
+  });
+  app.get('/category/mobile_tech/:brand/article/:slug', (req, res) => {
+    res.redirect(301, `/company/${cleanLegacyBrand(req.params.brand)}/${encodeURIComponent(req.params.slug)}`);
+  });
+  app.get('/category/Mobile_Tech/:brand', (req, res) => {
+    res.redirect(301, `/company/${cleanLegacyBrand(req.params.brand)}`);
+  });
+  app.get('/category/mobile_tech/:brand', (req, res) => {
+    res.redirect(301, `/company/${cleanLegacyBrand(req.params.brand)}`);
   });
 
   // Intel core AI Assistant Gemini proxy endpoint
@@ -147,15 +182,7 @@ ${articlesContext}
 
 Instructions:
 1. Prioritize recommending and summarizing relevant Aidellex articles when answering any related question.
-2. If citing an Aidellex article, always construct its live web link using this exact format:
-   \`[Article Title](/category/{categorySlug}/article/{articleSlug})\`
-   Where categorySlug MUST be one of:
-   - 'ai-intelligence' (for Category: ai or ai-intelligence)
-   - 'digital-earning' (for Category: earning)
-   - 'future-tech' (for Category: tech)
-   - 'Mobile_Tech' (for Category: smart-phones or Mobile_Tech)
-   - 'crypto-currency' (for Category: crypto)
-   Verify the article title and slug match the archive list above.
+2. If citing an Aidellex article, construct its live web link using \`[Article Title](/company/{brandSlug}/{articleSlug})\` (for example \`/company/apple/iphone-18-pro-review\`). Verify the article title and slug match the archive list above.
 3. Keep answers concise, premium, informative, and engaging, structured with clean Markdown spacing, lists, and headings instead of dry bulk blocks.
 4. If no specific article matches inside our registry, answer the user's question completely and professionally using your expert AI knowledge.
 

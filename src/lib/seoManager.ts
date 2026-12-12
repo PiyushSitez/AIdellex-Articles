@@ -266,14 +266,14 @@ export function syncRouteSEO(params: {
         '@type': 'ListItem',
         position: 2,
         name: 'Company',
-        item: `${SITE_URL}/category/Mobile_Tech`,
+        item: `${SITE_URL}/company`,
       });
       if (brand) {
         breadcrumbItems.push({
           '@type': 'ListItem',
           position: 3,
           name: brand.toUpperCase(),
-          item: `${SITE_URL}/category/Mobile_Tech/${formatBrandUrl(brand)}`,
+          item: `${SITE_URL}/company/${formatBrandUrl(brand)}`,
         });
       }
       breadcrumbItems.push({
@@ -367,11 +367,17 @@ export function syncRouteSEO(params: {
         'Stay updated with the latest published tech product reviews, launches, smartphones, and digital guides on Aidellex.',
       canonicalPath: '/latest',
     },
+    '/company': {
+      title: 'Tech Companies & Brands – Apple, Samsung, Xiaomi & More | Aidellex',
+      description:
+        'Browse articles by top technology companies including Apple, Samsung, Google Pixel, Xiaomi, OnePlus, Vivo, OPPO, and Realme on Aidellex.',
+      canonicalPath: '/company',
+    },
     '/category/mobile_tech': {
       title: 'Tech Companies & Brands – Apple, Samsung, Xiaomi & More | Aidellex',
       description:
         'Browse articles by top technology companies including Apple, Samsung, Google Pixel, Xiaomi, OnePlus, Vivo, OPPO, and Realme on Aidellex.',
-      canonicalPath: '/category/Mobile_Tech',
+      canonicalPath: '/company',
     },
   };
 
@@ -381,7 +387,7 @@ export function syncRouteSEO(params: {
       ORGANIZATION_SCHEMA,
       {
         '@context': 'https://schema.org',
-        '@type': lowPath === '/trending' || lowPath === '/latest' ? 'CollectionPage' : 'WebPage',
+        '@type': lowPath === '/trending' || lowPath === '/latest' || lowPath === '/company' ? 'CollectionPage' : 'WebPage',
         name: matchedStatic.title,
         description: matchedStatic.description,
         url: `${SITE_URL}${matchedStatic.canonicalPath}`,
@@ -397,9 +403,14 @@ export function syncRouteSEO(params: {
   }
 
   // 4. Company / Category pages
-  if (lowPath.startsWith('/category/')) {
+  if (lowPath.startsWith('/company/') || lowPath.startsWith('/category/')) {
     const parts = logicalPath.split('/').filter(Boolean);
-    const label = (parts[parts.length - 1] || 'Tech')
+    const rawSegment = parts[parts.length - 1] || 'Tech';
+    const isCompanyRoute = lowPath.startsWith('/company/') || lowPath.startsWith('/category/mobile_tech/');
+    const canonicalPath = isCompanyRoute
+      ? `/company/${formatBrandUrl(rawSegment)}`
+      : logicalPath;
+    const label = rawSegment
       .replace(/_Company$/i, '')
       .replace(/[-_]+/g, ' ')
       .replace(/\b\w/g, (c) => c.toUpperCase());
@@ -412,13 +423,13 @@ export function syncRouteSEO(params: {
       '@type': 'CollectionPage',
       name: title,
       description,
-      url: `${SITE_URL}${logicalPath}`,
+      url: `${SITE_URL}${canonicalPath}`,
     };
 
     applySeoConfig({
       title,
       description,
-      canonicalPath: logicalPath,
+      canonicalPath,
       jsonLd: [ORGANIZATION_SCHEMA, itemList],
     });
     return;

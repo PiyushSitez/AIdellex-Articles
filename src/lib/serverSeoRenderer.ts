@@ -56,12 +56,18 @@ interface CacheEntry<T> {
 
 const ARTICLE_TTL_MS = 2 * 60 * 1000; // 2 minutes
 const LIST_TTL_MS = 3 * 60 * 1000;    // 3 minutes
-const SITEMAP_TTL_MS = 5 * 60 * 1000; // 5 minutes
-const QUERY_TIMEOUT_MS = 2500;
+const SITEMAP_TTL_MS = 60 * 1000;     // 1 minute (instant refresh also supported via /api/sitemap/refresh)
+const QUERY_TIMEOUT_MS = 3500;
 
 const articleBySlugCache = new Map<string, CacheEntry<RawSupabaseArticleRow | null>>();
 let recentArticlesCache: CacheEntry<RawSupabaseArticleRow[]> | null = null;
 let sitemapCache: CacheEntry<string> | null = null;
+
+export function invalidateSeoAndSitemapCache(): void {
+  sitemapCache = null;
+  recentArticlesCache = null;
+  articleBySlugCache.clear();
+}
 
 let supabaseServerClient: SupabaseClient | null = null;
 
@@ -161,12 +167,17 @@ function extractSlugFromRequestPath(reqPath: string): string | null {
     low === '/tech' ||
     low === '/student-arena' ||
     low === '/ai-assistant' ||
+    low === '/company' ||
+    /^\/company\/[^/]+$/i.test(cleanPath) ||
     low === '/smart-phones' ||
     low.startsWith('/smart-phones/') ||
     (low.startsWith('/category/') && !low.includes('/article/'))
   ) {
     return null;
   }
+
+  const companyArticleMatch = cleanPath.match(/^\/company\/([^/]+)\/([^/]+)/i);
+  if (companyArticleMatch) return decodeURIComponent(companyArticleMatch[2]);
 
   const mtMatch = cleanPath.match(/^\/category\/Mobile_Tech\/([^/]+)\/article\/([^/]+)/i);
   if (mtMatch) return decodeURIComponent(mtMatch[2]);
@@ -343,7 +354,7 @@ function buildListingSemanticHtml(params: {
     <p>${escapeHtml(description)}</p>
     <nav aria-label="Primary Navigation">
       <a href="/">Home</a> |
-      <a href="/category/Mobile_Tech">Company</a> |
+      <a href="/company">Company</a> |
       <a href="/trending">Trending</a> |
       <a href="/latest">Latest</a> |
       <a href="/about">About</a> |
@@ -481,14 +492,14 @@ export async function renderSeoHtmlForPath(
           '@type': 'ListItem',
           position: 2,
           name: 'Company',
-          item: `${SITE_URL}/category/Mobile_Tech`,
+          item: `${SITE_URL}/company`,
         });
         if (brand) {
           breadcrumbItems.push({
             '@type': 'ListItem',
             position: 3,
             name: brand.toUpperCase(),
-            item: `${SITE_URL}/category/Mobile_Tech/${formatBrandUrl(brand)}`,
+            item: `${SITE_URL}/company/${formatBrandUrl(brand)}`,
           });
         }
       } else {
@@ -638,19 +649,24 @@ export async function renderSeoHtmlForPath(
     pageDescription =
       'Stay updated with the latest published tech product reviews, launches, smartphones, and digital guides on Aidellex.';
     canonicalPath = '/latest';
-  } else if (lowPath.startsWith('/category/')) {
+  } else if (lowPath === '/company' || lowPath === '/category/mobile_tech') {
+    pageTitle = 'Tech Companies & Brands – Apple, Samsung, Xiaomi & More | Aidellex';
+    pageHeading = 'Top Tech Companies';
+    pageDescription =
+      'Browse articles by top technology companies including Apple, Samsung, Google Pixel, Xiaomi, OnePlus, Vivo, OPPO, and Realme on Aidellex.';
+    canonicalPath = '/company';
+  } else if (lowPath.startsWith('/company/') || lowPath.startsWith('/category/')) {
     const parts = cleanPath.split('/').filter(Boolean);
-    const label = (parts[parts.length - 1] || 'Tech')
+    const rawSegment = parts[parts.length - 1] || 'Tech';
+    const isCompanyRoute = lowPath.startsWith('/company/') || lowPath.startsWith('/category/mobile_tech/');
+    const label = rawSegment
       .replace(/_Company$/i, '')
       .replace(/[-_]+/g, ' ')
       .replace(/\b\w/g, (c) => c.toUpperCase());
-    pageTitle =
-      lowPath === '/category/mobile_tech'
-        ? 'Tech Companies & Brands – Apple, Samsung, Xiaomi & More | Aidellex'
-        : `${label} Articles, Reviews & Latest News | Aidellex`;
-    pageHeading = lowPath === '/category/mobile_tech' ? 'Top Tech Companies' : label;
+    pageTitle = `${label} Articles, Reviews & Latest News | Aidellex`;
+    pageHeading = label;
     pageDescription = `Explore in-depth ${label} reviews, product launches, buying guides, and technology updates on Aidellex.`;
-    canonicalPath = cleanPath;
+    canonicalPath = isCompanyRoute ? `/company/${formatBrandUrl(rawSegment)}` : cleanPath;
   }
 
   const canonicalUrl = `${SITE_URL}${canonicalPath === '/' ? '' : canonicalPath}`;
@@ -732,61 +748,101 @@ function escapeXml(unsafe: string): string {
   });
 }
 
+function normalizeBrandSlug(raw: string): string {
+  const clean = (raw || '').toLowerCase().trim().replace(/_company$/i, '');
+  if (!clean) return '';
+  if (clean === 'iphone' || clean === 'apple') return 'apple';
+  if (clean === 'xiaomic' || clean === 'xiaomy' || clean === 'xiaomi' || clean === 'redmi' || clean === 'poco') return 'xiaomi';
+  if (clean === 'google' || clean === 'pixel' || clean === 'google-pixel' || clean === 'google_pixel') return 'google-pixel';
+  return clean.replace(/\s+/g, '-');
+}
+
 /**
- * Generates an always-fresh dynamic XML sitemap directly from Supabase articles & brands.
+ * Generates an always-fresh dynamic XML sitemap directly from Supabase articles & active brands.
  */
-export async function generateLiveSitemapXml(): Promise<string> {
-  if (sitemapCache && sitemapCache.expiresAt > Date.now()) {
+export async function generateLiveSitemapXml(forceRefresh = false): Promise<string> {
+  if (!forceRefresh && sitemapCache && sitemapCache.expiresAt > Date.now()) {
     return sitemapCache.value;
   }
 
   const urls: Array<{ loc: string; lastmod?: string; changefreq: string; priority: string }> = [];
   const seen = new Set<string>();
   const addUrl = (loc: string, changefreq: string, priority: string, lastmod?: string) => {
-    if (seen.has(loc)) return;
-    seen.add(loc);
-    urls.push({ loc, changefreq, priority, lastmod });
+    const normalizedLoc = loc.replace(/\/+$/, '') || SITE_URL;
+    if (seen.has(normalizedLoc)) return;
+    seen.add(normalizedLoc);
+    urls.push({ loc: normalizedLoc, changefreq, priority, lastmod });
   };
 
-  // Canonical static routes (avoid duplicate alias URLs in sitemap)
-  const staticRoutes = [
-    { path: '', priority: '1.0', freq: 'daily' },
-    { path: '/trending', priority: '0.9', freq: 'daily' },
-    { path: '/latest', priority: '0.9', freq: 'daily' },
-    { path: '/category/Mobile_Tech', priority: '0.85', freq: 'daily' },
-    { path: '/about', priority: '0.7', freq: 'monthly' },
-    { path: '/contact', priority: '0.7', freq: 'monthly' },
-    { path: '/privacy', priority: '0.6', freq: 'monthly' },
-    { path: '/terms', priority: '0.6', freq: 'monthly' },
-  ];
-  staticRoutes.forEach((r) => addUrl(`${SITE_URL}${r.path}`, r.freq, r.priority));
-
-  // Core tech brand company directories
-  const brands = ['APPLE', 'SAMSUNG', 'GOOGLE-PIXEL', 'XIAOMI', 'ONEPLUS', 'VIVO', 'OPPO', 'REALME'];
-  brands.forEach((b) =>
-    addUrl(`${SITE_URL}/category/Mobile_Tech/${b}_Company`, 'weekly', '0.8')
-  );
-
-  // Live published articles from Supabase
   const sb = getServerSupabase();
-  const res = await withTimeout(
-    sb
-      .from('articles')
-      .select('slug, title, category, seo_keywords, created_at')
-      .order('created_at', { ascending: false })
-      .limit(500),
-    QUERY_TIMEOUT_MS,
-    { data: [], error: null } as any
-  );
 
-  const rows: RawSupabaseArticleRow[] = Array.isArray(res?.data)
-    ? res.data.filter(isRealRow)
+  // Fetch live published articles & active smartphone brands in parallel
+  const [articlesRes, brandsRes] = await Promise.all([
+    withTimeout(
+      sb
+        .from('articles')
+        .select('id, slug, title, category, seo_keywords, created_at')
+        .order('created_at', { ascending: false })
+        .limit(5000),
+      QUERY_TIMEOUT_MS,
+      { data: [], error: null } as any
+    ),
+    withTimeout(
+      sb
+        .from('smartphones')
+        .select('id, name, brand')
+        .limit(100),
+      QUERY_TIMEOUT_MS,
+      { data: [], error: null } as any
+    ),
+  ]);
+
+  const rows: RawSupabaseArticleRow[] = Array.isArray(articlesRes?.data)
+    ? articlesRes.data.filter(isRealRow)
     : [];
 
+  const newestArticleDate = rows[0]?.created_at
+    ? new Date(rows[0].created_at).toISOString().split('T')[0]
+    : new Date().toISOString().split('T')[0];
+
+  // 1. Clean canonical static routes
+  const staticRoutes = [
+    { path: '', priority: '1.0', freq: 'daily', lastmod: newestArticleDate },
+    { path: '/latest', priority: '0.9', freq: 'daily', lastmod: newestArticleDate },
+    { path: '/company', priority: '0.85', freq: 'daily', lastmod: newestArticleDate },
+    { path: '/about', priority: '0.7', freq: 'monthly' },
+    { path: '/contact', priority: '0.7', freq: 'monthly' },
+    { path: '/privacy', priority: '0.5', freq: 'monthly' },
+    { path: '/terms', priority: '0.5', freq: 'monthly' },
+  ];
+  staticRoutes.forEach((r) => addUrl(`${SITE_URL}${r.path}`, r.freq, r.priority, r.lastmod));
+
+  // 2. Active tech brand company directories (/company/apple, /company/samsung, etc.)
+  const activeBrands = new Set<string>([
+    'apple',
+    'samsung',
+    'vivo',
+    'xiaomi',
+    'oneplus',
+    'realme',
+    'oppo',
+    'google-pixel',
+  ]);
+  if (Array.isArray(brandsRes?.data)) {
+    for (const item of brandsRes.data) {
+      const normalized = normalizeBrandSlug(item?.brand || item?.name || '');
+      if (normalized) activeBrands.add(normalized);
+    }
+  }
+  activeBrands.forEach((b) =>
+    addUrl(`${SITE_URL}/company/${formatBrandUrl(b)}`, 'weekly', '0.8', newestArticleDate)
+  );
+
+  // 3. Every live published article from Supabase (automatically updates on every post/edit/delete)
   for (const art of rows) {
     const href = getArticleLink(toArticleLike(art));
     const dateVal = art.created_at;
-    const lastmod = dateVal ? new Date(dateVal).toISOString().split('T')[0] : undefined;
+    const lastmod = dateVal ? new Date(dateVal).toISOString().split('T')[0] : newestArticleDate;
     addUrl(`${SITE_URL}${href}`, 'weekly', '0.9', lastmod);
   }
 

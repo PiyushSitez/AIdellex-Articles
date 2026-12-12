@@ -146,7 +146,7 @@ export function Categories({ onSelectBrand }: CategoriesProps) {
       onSelectBrand(brandId);
       return;
     }
-    const targetUrl = `/category/Mobile_Tech/${formatBrandUrl(brandId)}`;
+    const targetUrl = `/company/${formatBrandUrl(brandId)}`;
     window.history.pushState(null, '', targetUrl);
     window.dispatchEvent(new Event('popstate'));
   };

@@ -2792,7 +2792,7 @@ export function SmartPhonesPage({
       }
     } catch(e) {}
 
-    const targetPath = prefix ? `${prefix}/category/Mobile_Tech` : '/category/Mobile_Tech';
+    const targetPath = prefix ? `${prefix}/company` : '/company';
     const url = `${targetPath}#top-categories`;
     window.history.pushState(null, '', url);
     window.dispatchEvent(new Event('popstate'));
@@ -3085,7 +3085,7 @@ export function SmartPhonesPage({
                   <div
                     key={art.id}
                     onClick={() => {
-                      window.history.pushState(null, '', `/category/Mobile_Tech/${brandUrlSegment}/article/${art.slug}`);
+                      window.history.pushState(null, '', `/company/${brandUrlSegment}/${art.slug}`);
                       window.dispatchEvent(new Event('popstate'));
                     }}
                     className="group relative cursor-pointer overflow-hidden bg-[#F4F6F9] hover:bg-[#E9EEF6] dark:bg-[#111217] dark:hover:bg-[#161822] rounded-[26px] p-2 transition-colors duration-300 flex flex-col h-full"

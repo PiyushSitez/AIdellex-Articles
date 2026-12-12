@@ -89,51 +89,60 @@ export const getLogicalPath = (path: string): string => {
 
 // DETECT ACTIVE ARTICLE SLUG FROM LOGICAL PATH
 export const getArticleSlugFromLogicalPath = (path: string): string | null => {
-  const lowLogical = path.toLowerCase();
+  const cleanPath = path.replace(/\/+$/, '') || '/';
+  const lowLogical = cleanPath.toLowerCase();
 
-  // 1. Support format: /category/Mobile_Tech/:brandCompany/article/:articleSlug
+  // 1. New clean format: /company/:brand/:articleSlug
+  const companyArticleRegex = /^\/company\/([^/]+)\/([^/]+)/i;
+  const companyMatch = cleanPath.match(companyArticleRegex);
+  if (companyMatch) {
+    return decodeURIComponent(companyMatch[2]);
+  }
+
+  // 2. Legacy format: /category/Mobile_Tech/:brandCompany/article/:articleSlug
   const mobileTechArticleRegex = /^\/category\/Mobile_Tech\/([^/]+)\/article\/([^/]+)/i;
-  const mtMatch = path.match(mobileTechArticleRegex);
+  const mtMatch = cleanPath.match(mobileTechArticleRegex);
   if (mtMatch) {
-    return mtMatch[2];
+    return decodeURIComponent(mtMatch[2]);
   }
 
-  // 2. Support format: /category/:categorySlug/article/:articleSlug
+  // 3. Legacy format: /category/:categorySlug/article/:articleSlug
   const categoryArticleRegex = /^\/category\/([^/]+)\/article\/([^/]+)/i;
-  const match = path.match(categoryArticleRegex);
+  const match = cleanPath.match(categoryArticleRegex);
   if (match) {
-    return match[2];
+    return decodeURIComponent(match[2]);
   }
 
-  // 3. Known static non-article routes
+  // 4. Known static & company directory non-article routes
   if (
-    path === '/' || 
-    path === '/privacy' || 
-    path === '/privacy-policy' ||
-    path === '/terms' || 
-    path === '/terms-and-conditions' ||
-    path === '/terms-of-service' ||
-    path === '/about' || 
-    path === '/contact' || 
-    path === '/ai' || 
-    path === '/earning' || 
-    path === '/tech' ||
-    path === '/student-arena' ||
-    path === '/ai-assistant' ||
-    path === '/admin-ai' ||
-    path === '/admin/faqs' ||
-    path === '/smart-phones' ||
-    path === '/category/smart-phones' ||
-    path === '/category/Mobile_Tech' ||
-    path === '/category/mobile_tech' ||
+    cleanPath === '/' || 
+    lowLogical === '/company' ||
+    /^\/company\/[^/]+$/i.test(cleanPath) ||
+    lowLogical === '/privacy' || 
+    lowLogical === '/privacy-policy' ||
+    lowLogical === '/terms' || 
+    lowLogical === '/terms-and-conditions' ||
+    lowLogical === '/terms-of-service' ||
+    lowLogical === '/about' || 
+    lowLogical === '/contact' || 
+    lowLogical === '/ai' || 
+    lowLogical === '/earning' || 
+    lowLogical === '/tech' ||
+    lowLogical === '/student-arena' ||
+    lowLogical === '/ai-assistant' ||
+    lowLogical === '/admin-ai' ||
+    lowLogical === '/admin/faqs' ||
+    lowLogical === '/smart-phones' ||
+    lowLogical === '/category/smart-phones' ||
+    lowLogical === '/category/mobile_tech' ||
     lowLogical.startsWith('/smart-phones/') ||
     (lowLogical.startsWith('/category/smart-phones/') && !lowLogical.includes('/article/')) ||
     (lowLogical.startsWith('/category/mobile_tech/') && !lowLogical.includes('/article/')) ||
-    path === '/navbar-ai' ||
-    path === '/navbar-earning' ||
-    path === '/navbar-tech' ||
-    path === '/latest' ||
-    path === '/trending' ||
+    lowLogical === '/navbar-ai' ||
+    lowLogical === '/navbar-earning' ||
+    lowLogical === '/navbar-tech' ||
+    lowLogical === '/latest' ||
+    lowLogical === '/trending' ||
     lowLogical.startsWith('/admin') ||
     (lowLogical.startsWith('/category/') && !lowLogical.includes('/article/'))
   ) {
@@ -141,7 +150,7 @@ export const getArticleSlugFromLogicalPath = (path: string): string | null => {
   }
   
   // Clean leading slash e.g. "/top-10-ai-tools" -> "top-10-ai-tools"
-  const cleaned = path.replace(/^\//, '');
+  const cleaned = cleanPath.replace(/^\//, '');
   const slug = cleaned.startsWith('article/') ? cleaned.substring(8) : cleaned;
   return slug || null;
 };
@@ -582,6 +591,8 @@ export default function App() {
         catPath = lPath.substring(0, lPath.indexOf('/article/'));
       }
       if (
+        catPath === '/company' ||
+        catPath.startsWith('/company/') ||
         catPath === '/smart-phones' || 
         catPath === '/category/smart-phones' || 
         catPath === '/category/mobile_tech' || 
@@ -622,7 +633,7 @@ export default function App() {
       window.history.pushState(null, '', `/category/future-tech`);
       window.dispatchEvent(new Event('popstate'));
     } else if (cat === 'smart-phones') {
-      window.history.pushState(null, '', `/category/Mobile_Tech`);
+      window.history.pushState(null, '', `/company`);
       window.dispatchEvent(new Event('popstate'));
     } else if (cat) {
       window.history.pushState(null, '', `/category/${cat}`);
@@ -837,7 +848,7 @@ export default function App() {
               const catSlug = getCategorySlug(selectedArticle.category);
               if (catSlug === 'Mobile_Tech' || selectedArticle.category === 'smart-phones') {
                 const brand = getArticleBrand(selectedArticle);
-                handleNavigate(`/category/Mobile_Tech/${formatBrandUrl(brand)}`);
+                handleNavigate(`/company/${formatBrandUrl(brand)}`);
               } else {
                 handleNavigate(`/category/${catSlug}`);
               }
@@ -863,24 +874,28 @@ export default function App() {
     if (logicalPath === '/ai-assistant') return <AIAssistantPage onNavigate={handleNavigate} allArticles={articles} />;
     if (logicalPath === '/admin-ai') return <AdminAIPage onNavigate={handleNavigate} />;
     if (logicalPath === '/admin/faqs') return <AdminFAQPage onNavigate={handleNavigate} />;
-    const lowLogical = logicalPath.toLowerCase();
+    const cleanLogical = logicalPath.replace(/\/+$/, '') || '/';
+    const lowLogical = cleanLogical.toLowerCase();
     const isMobileTechRoute = 
+      lowLogical === '/company' ||
+      /^\/company\/[^/]+$/i.test(cleanLogical) ||
       lowLogical === '/smart-phones' || 
       lowLogical === '/category/smart-phones' ||
       lowLogical.startsWith('/smart-phones/') ||
       lowLogical.startsWith('/category/smart-phones/') ||
       lowLogical === '/category/mobile_tech' ||
-      lowLogical === '/category/mobile_tech/' ||
       lowLogical.startsWith('/category/mobile_tech/');
 
     if (isMobileTechRoute) {
       let selectedBrand: string | null = null;
-      if (lowLogical.startsWith('/smart-phones/')) {
-        selectedBrand = lowLogical.substring('/smart-phones/'.length);
+      if (lowLogical.startsWith('/company/')) {
+        selectedBrand = parseBrandFromUrl(cleanLogical.substring('/company/'.length));
+      } else if (lowLogical.startsWith('/smart-phones/')) {
+        selectedBrand = parseBrandFromUrl(cleanLogical.substring('/smart-phones/'.length));
       } else if (lowLogical.startsWith('/category/smart-phones/')) {
-        selectedBrand = lowLogical.substring('/category/smart-phones/'.length);
+        selectedBrand = parseBrandFromUrl(cleanLogical.substring('/category/smart-phones/'.length));
       } else if (lowLogical.startsWith('/category/mobile_tech/')) {
-        const remaining = logicalPath.substring('/category/mobile_tech/'.length);
+        const remaining = cleanLogical.substring('/category/mobile_tech/'.length);
         selectedBrand = parseBrandFromUrl(remaining);
       }
       return (
@@ -892,9 +907,9 @@ export default function App() {
           selectedBrand={selectedBrand}
           onSelectBrand={(brandSlug) => {
             if (brandSlug) {
-              handleNavigate(`/category/Mobile_Tech/${formatBrandUrl(brandSlug)}`);
+              handleNavigate(`/company/${formatBrandUrl(brandSlug)}`);
             } else {
-              handleNavigate(`/category/Mobile_Tech`);
+              handleNavigate(`/company`);
             }
           }}
           articles={articles}
@@ -1197,7 +1212,7 @@ export default function App() {
           <Categories 
             onSelectCategory={handleSelectCategory}
             onSelectBrand={(brandId) => {
-              handleNavigate(`/category/Mobile_Tech/${formatBrandUrl(brandId)}`);
+              handleNavigate(`/company/${formatBrandUrl(brandId)}`);
             }}
             onSearch={handleCategorySearch}
           />

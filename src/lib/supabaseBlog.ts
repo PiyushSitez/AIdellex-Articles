@@ -11,6 +11,13 @@ const ARTICLES_CACHE_KEY = 'aidellex_articles_light_cache_v4';
 // In-memory cache for full article details (including heavy content)
 const articleDetailsCache = new Map<string, Article>();
 
+function notifySitemapRefresh(): void {
+  if (typeof window === 'undefined' || typeof fetch === 'undefined') return;
+  fetch('/api/sitemap/refresh', { method: 'POST', keepalive: true }).catch(() => {
+    // Silent fallback on static-only hosts
+  });
+}
+
 // Known mock slugs from legacy test fixtures
 const MOCK_SLUG_PREFIXES = [
   'dawn-of-superintelligence',
@@ -401,6 +408,7 @@ export async function insertSupabaseArticle(article: Article): Promise<Article> 
     if (!locals.some(a => a.id === saved.id)) {
       saveLocalArticles([saved, ...locals]);
     }
+    notifySitemapRefresh();
     return saved;
   } catch (err: any) {
     console.warn('[Supabase Insert Error] Saving directly to LocalStorage fallback:', err.message || err);
@@ -498,6 +506,7 @@ export async function updateSupabaseArticle(article: Article): Promise<Article> 
     } else {
       saveLocalArticles([saved, ...locals]);
     }
+    notifySitemapRefresh();
     return saved;
   } catch (err: any) {
     console.warn('[Supabase Update Error] Updating in LocalStorage fallback:', err.message || err);
@@ -530,6 +539,7 @@ export async function deleteSupabaseArticle(id: string): Promise<void> {
     const locals = getLocalArticles();
     const filtered = locals.filter(a => a.id !== id);
     saveLocalArticles(filtered);
+    notifySitemapRefresh();
   } catch (err: any) {
     console.warn('[Supabase Delete Error] Deleting from LocalStorage fallback:', err.message || err);
     evictArticleDetailCachesById(id);

@@ -246,12 +246,16 @@ export function getCategorySlug(catStr: string): string {
 }
 
 export function formatBrandUrl(brandId: string): string {
-  return `${brandId.toUpperCase()}_Company`;
+  const clean = (brandId || '').toLowerCase().trim().replace(/_company$/i, '');
+  if (!clean || clean === 'none') return 'apple';
+  if (clean === 'iphone' || clean === 'apple') return 'apple';
+  if (clean === 'xiaomic' || clean === 'xiaomy' || clean === 'xiaomi') return 'xiaomi';
+  if (clean === 'google' || clean === 'pixel' || clean === 'google_pixel' || clean === 'google-pixel') return 'google-pixel';
+  return clean.replace(/\s+/g, '-');
 }
 
 export function parseBrandFromUrl(segment: string): string {
-  const clean = segment.replace(/_Company$/i, '');
-  return clean.toLowerCase();
+  return formatBrandUrl(decodeURIComponent(segment || ''));
 }
 
 export function getArticleBrand(art: { title?: string; content?: string; slug?: string; seoKeywords?: string; tags?: string[]; category?: string }): string {
@@ -359,10 +363,11 @@ export function getArticleBrand(art: { title?: string; content?: string; slug?: 
 
 export function getArticleLink(art: { category: string; slug: string; title?: string; content?: string; seoKeywords?: string; tags?: string[] }): string {
   const catSlug = getCategorySlug(art.category);
-  if (catSlug === 'Mobile_Tech' || art.category === 'smart-phones') {
-    const brand = getArticleBrand(art).toUpperCase();
-    return `/category/Mobile_Tech/${brand}_Company/article/${art.slug}`;
+  const cleanSlug = (art.slug || '').replace(/^\/+/, '');
+  if (catSlug === 'Mobile_Tech' || (art.category || '').toLowerCase().trim() === 'smart-phones') {
+    const brand = formatBrandUrl(getArticleBrand(art));
+    return `/company/${brand}/${cleanSlug}`;
   }
-  return `/category/${catSlug}/article/${art.slug}`;
+  return `/category/${catSlug}/article/${cleanSlug}`;
 }
 

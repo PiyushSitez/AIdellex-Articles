@@ -51,22 +51,22 @@ export function Footer({
             </h4>
             <ul className="space-y-2 text-sm font-sans">
               <li>
-                <Link href="/category/Mobile_Tech/APPLE_Company" className="hover:text-[#1967D2] dark:hover:text-white transition-colors">
+                <Link href="/company/apple" className="hover:text-[#1967D2] dark:hover:text-white transition-colors">
                   Apple
                 </Link>
               </li>
               <li>
-                <Link href="/category/Mobile_Tech/SAMSUNG_Company" className="hover:text-[#1967D2] dark:hover:text-white transition-colors">
+                <Link href="/company/samsung" className="hover:text-[#1967D2] dark:hover:text-white transition-colors">
                   Samsung
                 </Link>
               </li>
               <li>
-                <Link href="/category/Mobile_Tech/XIAOMI_Company" className="hover:text-[#1967D2] dark:hover:text-white transition-colors">
+                <Link href="/company/xiaomi" className="hover:text-[#1967D2] dark:hover:text-white transition-colors">
                   Xiaomi
                 </Link>
               </li>
               <li>
-                <Link href="/category/Mobile_Tech/GOOGLE-PIXEL_Company" className="hover:text-[#1967D2] dark:hover:text-white transition-colors">
+                <Link href="/company/google-pixel" className="hover:text-[#1967D2] dark:hover:text-white transition-colors">
                   Google Pixel
                 </Link>
               </li>

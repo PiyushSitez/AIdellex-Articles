@@ -329,14 +329,14 @@ export function ArticleDetail({
             {getCategorySlug(article.category) === 'Mobile_Tech' ? (
               <>
                 <Link 
-                  href="/category/Mobile_Tech"
+                  href="/company"
                   className="capitalize text-[#5F6368] dark:text-zinc-400 hover:text-[#1967D2] transition-colors"
                 >
                   Company
                 </Link>
                 <ChevronRight className="h-3.5 w-3.5" />
                 <Link 
-                  href={`/category/Mobile_Tech/${formatBrandUrl(getArticleBrand(article))}`}
+                  href={`/company/${formatBrandUrl(getArticleBrand(article))}`}
                   className="capitalize text-[#1967D2] font-medium"
                 >
                   {getArticleBrand(article)}

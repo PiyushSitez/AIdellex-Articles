@@ -7,58 +7,33 @@
   </url>
   <url>
     <loc>https://aidellex.in/about</loc>
-    <changefreq>daily</changefreq>
-    <priority>0.8</priority>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
   </url>
   <url>
     <loc>https://aidellex.in/contact</loc>
-    <changefreq>daily</changefreq>
-    <priority>0.8</priority>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
   </url>
   <url>
     <loc>https://aidellex.in/privacy</loc>
-    <changefreq>daily</changefreq>
-    <priority>0.8</priority>
-  </url>
-  <url>
-    <loc>https://aidellex.in/privacy-policy</loc>
-    <changefreq>daily</changefreq>
-    <priority>0.8</priority>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
   </url>
   <url>
     <loc>https://aidellex.in/terms</loc>
-    <changefreq>daily</changefreq>
-    <priority>0.8</priority>
-  </url>
-  <url>
-    <loc>https://aidellex.in/terms-and-conditions</loc>
-    <changefreq>daily</changefreq>
-    <priority>0.8</priority>
-  </url>
-  <url>
-    <loc>https://aidellex.in/ai</loc>
-    <changefreq>daily</changefreq>
-    <priority>0.8</priority>
-  </url>
-  <url>
-    <loc>https://aidellex.in/earning</loc>
-    <changefreq>daily</changefreq>
-    <priority>0.8</priority>
-  </url>
-  <url>
-    <loc>https://aidellex.in/tech</loc>
-    <changefreq>daily</changefreq>
-    <priority>0.8</priority>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
   </url>
   <url>
     <loc>https://aidellex.in/trending</loc>
     <changefreq>daily</changefreq>
-    <priority>0.8</priority>
+    <priority>0.9</priority>
   </url>
   <url>
     <loc>https://aidellex.in/latest</loc>
     <changefreq>daily</changefreq>
-    <priority>0.8</priority>
+    <priority>0.9</priority>
   </url>
   <url>
     <loc>https://aidellex.in/category/ai-intelligence</loc>
@@ -151,61 +126,7 @@
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://aidellex.in/category/Mobile_Tech/REALME_Company/article/realme-watch-s5-review-2026</loc>
-    <lastmod>2026-05-30</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.9</priority>
-  </url>
-  <url>
-    <loc>https://aidellex.in/category/ai-intelligence/article/top-5-ai-tools-every-student-should-use-in-2026</loc>
-    <lastmod>2026-05-25</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.9</priority>
-  </url>
-  <url>
-    <loc>https://aidellex.in/category/Mobile_Tech/SAMSUNG_Company/article/best-samsung-smart-tv-in-2026</loc>
-    <lastmod>2026-05-29</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.9</priority>
-  </url>
-  <url>
-    <loc>https://aidellex.in/category/Mobile_Tech/VIVO_Company/article/best-vivo-phones-under-20000-in-2026-top-budget-vivo-smartphones-worth-buying</loc>
-    <lastmod>2026-05-30</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.9</priority>
-  </url>
-  <url>
-    <loc>https://aidellex.in/category/ai-intelligence/article/the-future-of-ai-powered-schools-how-classrooms-may-change-forever</loc>
-    <lastmod>2026-05-26</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.9</priority>
-  </url>
-  <url>
-    <loc>https://aidellex.in/category/future-tech/article/how-smart-human-robots-may-change-our-future</loc>
-    <lastmod>2026-05-27</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.9</priority>
-  </url>
-  <url>
-    <loc>https://aidellex.in/category/Mobile_Tech/GOOGLE-PIXEL_Company/article/is-google-pixel-10-worth-buying-in-2026</loc>
-    <lastmod>2026-05-30</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.9</priority>
-  </url>
-  <url>
     <loc>https://aidellex.in/category/Mobile_Tech/XIAOMI_Company/article/best-xiaomi-phones-under-20000-in-2026</loc>
-    <lastmod>2026-05-30</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.9</priority>
-  </url>
-  <url>
-    <loc>https://aidellex.in/category/ai-intelligence/article/how-modern-technology-is-changing-our-future</loc>
-    <lastmod>2026-05-27</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.9</priority>
-  </url>
-  <url>
-    <loc>https://aidellex.in/category/Mobile_Tech/GOOGLE-PIXEL_Company/article/google-pixel-watch-4-review-in-2026</loc>
     <lastmod>2026-05-30</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
@@ -217,25 +138,7 @@
     <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://aidellex.in/category/Mobile_Tech/REALME_Company/article/realme-narzo-90-5g-review-2026</loc>
-    <lastmod>2026-05-30</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.9</priority>
-  </url>
-  <url>
-    <loc>https://aidellex.in/category/future-tech/article/how-smart-future-technology-is-slowly-changing-human-life</loc>
-    <lastmod>2026-05-27</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.9</priority>
-  </url>
-  <url>
-    <loc>https://aidellex.in/category/Mobile_Tech/GOOGLE-PIXEL_Company/article/google-pixel-buds-pro-2-review-in-2026</loc>
-    <lastmod>2026-05-30</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.9</priority>
-  </url>
-  <url>
-    <loc>https://aidellex.in/category/Mobile_Tech/ONEPLUS_Company/article/oneplus-13-review-in-2026</loc>
+    <loc>https://aidellex.in/category/Mobile_Tech/GOOGLE-PIXEL_Company/article/google-pixel-watch-4-review-in-2026</loc>
     <lastmod>2026-05-30</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
@@ -247,97 +150,19 @@
     <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://aidellex.in/category/crypto-currency/article/what-is-bitcoin-complete-beginners-guide-2026</loc>
+    <loc>https://aidellex.in/category/Mobile_Tech/APPLE_Company/article/iphone-18-pro-review</loc>
+    <lastmod>2026-12-11</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://aidellex.in/category/Mobile_Tech/GOOGLE-PIXEL_Company/article/is-google-pixel-10-worth-buying-in-2026</loc>
     <lastmod>2026-05-30</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://aidellex.in/category/future-tech/article/how-the-mobile-industry-is-building-the-future-of-smart-technology</loc>
-    <lastmod>2026-05-27</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.9</priority>
-  </url>
-  <url>
-    <loc>https://aidellex.in/category/Mobile_Tech/ONEPLUS_Company/article/best-oneplus-phone-for-students-in-2026</loc>
-    <lastmod>2026-05-30</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.9</priority>
-  </url>
-  <url>
-    <loc>https://aidellex.in/category/Mobile_Tech/SAMSUNG_Company/article/samsung-galaxy-s25-in-2026-still-a-smart-choice-for-modern-users</loc>
-    <lastmod>2026-05-29</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.9</priority>
-  </url>
-  <url>
-    <loc>https://aidellex.in/category/crypto-currency/article/what-is-ethereum-complete-beginners-guide-in-2026</loc>
-    <lastmod>2026-06-06</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.9</priority>
-  </url>
-  <url>
-    <loc>https://aidellex.in/category/Mobile_Tech/APPLE_Company/article/why-everyone-is-talking-about-the-iphone-17-pro-max</loc>
-    <lastmod>2026-05-27</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.9</priority>
-  </url>
-  <url>
-    <loc>https://aidellex.in/category/Mobile_Tech/ONEPLUS_Company/article/best-oneplus-phone-for-gaming-in-2026</loc>
-    <lastmod>2026-05-30</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.9</priority>
-  </url>
-  <url>
-    <loc>https://aidellex.in/category/Mobile_Tech/OPPO_Company/article/best-oppo-camera-phones-in-2026</loc>
-    <lastmod>2026-05-30</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.9</priority>
-  </url>
-  <url>
-    <loc>https://aidellex.in/category/Mobile_Tech/APPLE_Company/article/best-iphone-for-students-in-2026</loc>
-    <lastmod>2026-05-27</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.9</priority>
-  </url>
-  <url>
-    <loc>https://aidellex.in/category/Mobile_Tech/VIVO_Company/article/vivo-x300-pro-review-in-2026</loc>
-    <lastmod>2026-05-30</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.9</priority>
-  </url>
-  <url>
-    <loc>https://aidellex.in/category/Mobile_Tech/OPPO_Company/article/oppo-find-x8-pro-review-2026</loc>
-    <lastmod>2026-05-30</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.9</priority>
-  </url>
-  <url>
-    <loc>https://aidellex.in/category/Mobile_Tech/OPPO_Company/article/oppo-find-x8-ultra-review-2026</loc>
-    <lastmod>2026-05-30</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.9</priority>
-  </url>
-  <url>
-    <loc>https://aidellex.in/category/Mobile_Tech/APPLE_Company/article/best-budget-macbook-for-students-in-2026</loc>
-    <lastmod>2026-05-28</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.9</priority>
-  </url>
-  <url>
-    <loc>https://aidellex.in/category/Mobile_Tech/SAMSUNG_Company/article/best-samsung-phone-for-gaming-in-2026</loc>
-    <lastmod>2026-05-29</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.9</priority>
-  </url>
-  <url>
-    <loc>https://aidellex.in/category/Mobile_Tech/VIVO_Company/article/best-vivo-camera-phones-in-2026</loc>
-    <lastmod>2026-05-30</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.9</priority>
-  </url>
-  <url>
-    <loc>https://aidellex.in/category/Mobile_Tech/REALME_Company/article/realme-buds-air-8-review-2026</loc>
+    <loc>https://aidellex.in/category/Mobile_Tech/GOOGLE-PIXEL_Company/article/google-pixel-buds-pro-2-review-in-2026</loc>
     <lastmod>2026-05-30</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
