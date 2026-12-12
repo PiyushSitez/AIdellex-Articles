@@ -1,9 +1,14 @@
 import express from 'express';
+import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI } from '@google/genai';
 import dotenv from 'dotenv';
+import {
+  generateLiveSitemapXml,
+  renderSeoHtmlForPath,
+} from './src/lib/serverSeoRenderer';
 
 dotenv.config();
 
@@ -30,6 +35,24 @@ async function startServer() {
   // Simple API/Health endpoint
   app.get('/api/health', (req, res) => {
     res.json({ status: 'ok', timestamp: new Date().toISOString() });
+  });
+
+  // Always-fresh dynamic Sitemap XML directly synced with live Supabase articles
+  app.get('/sitemap.xml', async (_req, res) => {
+    try {
+      const xml = await generateLiveSitemapXml();
+      res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=300, s-maxage=300');
+      res.status(200).send(xml);
+    } catch (err) {
+      const fallbackPath = path.join(process.cwd(), 'public', 'sitemap.xml');
+      if (fs.existsSync(fallbackPath)) {
+        res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+        res.sendFile(fallbackPath);
+      } else {
+        res.status(500).send('Unable to generate sitemap');
+      }
+    }
   });
 
   // Intel core AI Assistant Gemini proxy endpoint
@@ -109,27 +132,65 @@ Answer:`;
     }
   });
 
-  // Dynamic Routing Handler
+  // Dynamic Routing Handler with Server-Side SEO + Clean Semantic Article Pre-Rendering
   if (process.env.NODE_ENV !== 'production') {
-    console.log('[SPA Router Server] Booting in DEVELOPMENT mode with Vite Middleware...');
+    console.log('[SPA Router Server] Booting in DEVELOPMENT mode with Vite Middleware + SSR SEO...');
     
     const vite = await createViteServer({
       server: { middlewareMode: true },
-      appType: 'spa',
+      appType: 'custom',
     });
     
     app.use(vite.middlewares);
+
+    app.get('*', async (req, res, next) => {
+      try {
+        const url = req.originalUrl || '/';
+        if (url.startsWith('/api/')) {
+          return res.status(404).json({ error: 'API route not found' });
+        }
+        const templatePath = path.resolve(process.cwd(), 'index.html');
+        let template = fs.readFileSync(templatePath, 'utf-8');
+        template = await vite.transformIndexHtml(url, template);
+        const seoHtml = await renderSeoHtmlForPath(url, template);
+        res.status(200).set({ 'Content-Type': 'text/html; charset=utf-8' }).end(seoHtml);
+      } catch (e) {
+        vite.ssrFixStacktrace(e as Error);
+        next(e);
+      }
+    });
   } else {
-    console.log('[SPA Router Server] Booting in PRODUCTION mode serving static assets...');
+    console.log('[SPA Router Server] Booting in PRODUCTION mode serving static assets + SSR SEO...');
     
     const distPath = path.join(process.cwd(), 'dist');
+    const distIndexPath = path.join(distPath, 'index.html');
+    let cachedIndexHtml = '';
+    try {
+      cachedIndexHtml = fs.readFileSync(distIndexPath, 'utf-8');
+    } catch {
+      cachedIndexHtml = '';
+    }
     
-    // Serve static files (CSS, JS, images, etc.) from built dist folder
-    app.use(express.static(distPath));
+    // Serve static files (CSS, JS, images, ads.txt, robots.txt, etc.) from built dist folder
+    // index: false ensures `/` also goes through our SSR SEO & semantic content injector
+    app.use(express.static(distPath, { index: false }));
 
-    // Wildcard route: Fallback unmatched requests directly back to index.html to protect client-side router
-    app.get('*', (req, res) => {
-      res.sendFile(path.join(distPath, 'index.html'));
+    // Wildcard route: Inject route-specific SEO tags, JSON-LD & clean readable article HTML before sending
+    app.get('*', async (req, res) => {
+      try {
+        const url = req.originalUrl || '/';
+        if (url.startsWith('/api/')) {
+          return res.status(404).json({ error: 'API route not found' });
+        }
+        const template = cachedIndexHtml || fs.readFileSync(distIndexPath, 'utf-8');
+        const seoHtml = await renderSeoHtmlForPath(url, template);
+        res.status(200).set({
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'public, max-age=60, stale-while-revalidate=300',
+        }).send(seoHtml);
+      } catch {
+        res.sendFile(distIndexPath);
+      }
     });
   }
 

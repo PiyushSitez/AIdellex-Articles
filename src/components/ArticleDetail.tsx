@@ -8,6 +8,7 @@ import { WebsiteCustomizations } from './VisualEditor';
 import { IsolatedArticleRenderer } from './IsolatedArticleRenderer';
 import { isIPhone18ProArticle } from './IPhone18ProHeroBanner';
 import { getArticleHeadingFontCss } from '../lib/articleEngine';
+import { extractCleanSemanticBlocks } from '../lib/seoContentExtractor';
 
 interface ArticleDetailProps {
   article: Article;
@@ -33,6 +34,10 @@ export function ArticleDetail({
   const [scrollPercent, setScrollPercent] = useState(0);
   const isIPhone18Pro = isIPhone18ProArticle(article);
   const articleHeadingFontCss = getArticleHeadingFontCss(article);
+  const semanticTextBlocks = React.useMemo(
+    () => extractCleanSemanticBlocks(article.content || ''),
+    [article.content]
+  );
 
   const handleElementClick = (field: 'title' | 'summary' | 'thumbnail' | 'content', e: React.MouseEvent) => {
     if (isEditMode && onSelectElement) {
@@ -404,7 +409,18 @@ export function ArticleDetail({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-12">
           
           {/* ARTICLE BODY */}
-          <article className="lg:col-span-8 flex flex-col">
+          <article
+            className="lg:col-span-8 flex flex-col"
+            itemScope
+            itemType="https://schema.org/Article"
+          >
+            <meta itemProp="headline" content={article.title} />
+            {article.summary && <meta itemProp="description" content={article.summary} />}
+            {article.publishDate && <meta itemProp="datePublished" content={article.publishDate} />}
+            {article.thumbnail && <meta itemProp="image" content={article.thumbnail} />}
+            <span itemProp="author" itemScope itemType="https://schema.org/Person" className="sr-only">
+              <span itemProp="name">{article.author?.name || 'Aidellex Editorial Team'}</span>
+            </span>
 
             {/* Core rich content */}
             {(!article.content || article.content.trim().length < 10) ? (
@@ -414,17 +430,36 @@ export function ArticleDetail({
                 <div className="h-4 w-5/6 bg-black/10 dark:bg-white/10 rounded" />
               </div>
             ) : (
-              <div
-                onClick={(e) => handleElementClick('content', e)}
-                className={`w-full max-w-full ${editableStyle('content')}`}
-              >
-                <IsolatedArticleRenderer
-                  html={article.content}
-                  title={article.title}
-                  theme={theme}
-                  articleVariant={isIPhone18Pro ? 'iphone-18-pro' : undefined}
-                />
-              </div>
+              <>
+                <div
+                  onClick={(e) => handleElementClick('content', e)}
+                  className={`w-full max-w-full ${editableStyle('content')}`}
+                >
+                  <IsolatedArticleRenderer
+                    html={article.content}
+                    title={article.title}
+                    theme={theme}
+                    articleVariant={isIPhone18Pro ? 'iphone-18-pro' : undefined}
+                  />
+                </div>
+
+                {/* Clean code-free semantic text mirror in main DOM for screen readers, Googlebot WRS & AdSense */}
+                {semanticTextBlocks.length > 0 && (
+                  <section
+                    className="sr-only"
+                    aria-label="Article readable text content"
+                    itemProp="articleBody"
+                  >
+                    {article.summary && <p>{article.summary}</p>}
+                    {semanticTextBlocks.map((block, idx) => {
+                      if (block.type === 'h2') return <h2 key={idx}>{block.text}</h2>;
+                      if (block.type === 'h3') return <h3 key={idx}>{block.text}</h3>;
+                      if (block.type === 'li') return <p key={idx}>• {block.text}</p>;
+                      return <p key={idx}>{block.text}</p>;
+                    })}
+                  </section>
+                )}
+              </>
             )}
 
           </article>

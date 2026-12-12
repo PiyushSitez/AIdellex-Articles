@@ -140,18 +140,13 @@ async function buildSitemap() {
 
   const urls = [];
 
-  // 1. ADD STATIC PAGES
+  // 1. ADD CANONICAL STATIC PAGES (avoid duplicate alias URLs)
   const staticRoutes = [
     '',
     '/about',
     '/contact',
     '/privacy',
-    '/privacy-policy',
     '/terms',
-    '/terms-and-conditions',
-    '/ai',
-    '/earning',
-    '/tech',
     '/trending',
     '/latest'
   ];
@@ -159,8 +154,8 @@ async function buildSitemap() {
   staticRoutes.forEach(route => {
     urls.push({
       loc: `${SITE_URL}${route}`,
-      changefreq: 'daily',
-      priority: route === '' ? '1.0' : '0.8'
+      changefreq: route === '' || route === '/trending' || route === '/latest' ? 'daily' : 'monthly',
+      priority: route === '' ? '1.0' : (route === '/trending' || route === '/latest' ? '0.9' : '0.7')
     });
   });
 

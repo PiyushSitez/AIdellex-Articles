@@ -1,4 +1,21 @@
+User-agent: Googlebot
+Allow: /
+Disallow: /admin
+Disallow: /admin-financerevealex/
+
+User-agent: Mediapartners-Google
+Allow: /
+Disallow: /admin
+Disallow: /admin-financerevealex/
+
+User-agent: AdsBot-Google
+Allow: /
+Disallow: /admin
+Disallow: /admin-financerevealex/
+
 User-agent: *
 Allow: /
+Disallow: /admin
+Disallow: /admin-financerevealex/
 
 Sitemap: https://aidellex.in/sitemap.xml

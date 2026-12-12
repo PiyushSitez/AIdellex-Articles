@@ -38,6 +38,7 @@ import { AIAssistantPage } from './components/AIAssistantPage';
 import { AdminAIPage } from './components/AdminAIPage';
 import { AdminFAQPage } from './components/AdminFAQPage';
 import { trackGAPageView } from './lib/analytics';
+import { syncRouteSEO } from './lib/seoManager';
 import { HilltopDirectAd } from './components/HilltopDirectAd';
 
 const getCategoryId = (catStr: string): string => {
@@ -742,6 +743,16 @@ export default function App() {
     const pageTitle = selectedArticle?.title ? `${selectedArticle.title} - Aidellex` : undefined;
     trackGAPageView(window.location.pathname + window.location.search, pageTitle);
   }, [currentPath, selectedArticle?.id]);
+
+  // Live SEO, OpenGraph, Canonical & Schema.org JSON-LD synchronization for Google Search & AdSense
+  useEffect(() => {
+    syncRouteSEO({
+      logicalPath,
+      selectedArticle,
+      articles,
+      faqs: publicFaqs.length > 0 ? publicFaqs : DEFAULT_FAQS_STATIC,
+    });
+  }, [logicalPath, selectedArticle, articles, publicFaqs]);
 
   // Master page scroll manager for precise, professional, cyber navigation
   useEffect(() => {
