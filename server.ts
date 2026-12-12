@@ -32,9 +32,56 @@ async function startServer() {
   // Mount express.json() middleware to capture bodies
   app.use(express.json());
 
+  // Compute build version from generated version.json (updated automatically on every build)
+  const SERVER_BOOT_VERSION = `boot-${Date.now()}`;
+  const getAppBuildVersion = (): string => {
+    const candidates = [
+      path.join(process.cwd(), 'dist', 'version.json'),
+      path.join(process.cwd(), 'public', 'version.json'),
+    ];
+    for (const filePath of candidates) {
+      try {
+        if (fs.existsSync(filePath)) {
+          const parsed = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+          if (parsed && typeof parsed.version === 'string' && parsed.version.trim()) {
+            return parsed.version.trim();
+          }
+        }
+      } catch {
+        // Fallback to next candidate
+      }
+    }
+    return SERVER_BOOT_VERSION;
+  };
+
+  // Prevent mobile browsers, CDNs, and installed PWAs from caching sw.js, manifest.json, or version.json
+  app.use((req, res, next) => {
+    if (
+      req.path === '/sw.js' ||
+      req.path === '/manifest.json' ||
+      req.path === '/version.json'
+    ) {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('Expires', '0');
+    }
+    next();
+  });
+
   // Simple API/Health endpoint
   app.get('/api/health', (req, res) => {
     res.json({ status: 'ok', timestamp: new Date().toISOString() });
+  });
+
+  // Always-fresh build version endpoint for automatic PWA & mobile browser auto-refresh
+  app.get('/api/app-version', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+    res.status(200).json({
+      version: getAppBuildVersion(),
+      timestamp: Date.now(),
+    });
   });
 
   // Always-fresh dynamic Sitemap XML directly synced with live Supabase articles
@@ -186,7 +233,7 @@ Answer:`;
         const seoHtml = await renderSeoHtmlForPath(url, template);
         res.status(200).set({
           'Content-Type': 'text/html; charset=utf-8',
-          'Cache-Control': 'public, max-age=60, stale-while-revalidate=300',
+          'Cache-Control': 'no-cache, must-revalidate',
         }).send(seoHtml);
       } catch {
         res.sendFile(distIndexPath);

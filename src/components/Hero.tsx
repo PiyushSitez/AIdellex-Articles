@@ -32,7 +32,7 @@ function detectInitialQualityTier(viewportWidth: number): QualityTier {
   if (typeof navigator === 'undefined') return viewportWidth < 768 ? 'balanced' : 'high';
   const nav = navigator as Navigator & {
     deviceMemory?: number;
-    connection?: { saveData?: boolean; effectiveType?: string };
+    connection?: { saveData?: boolean };
   };
   const cores = typeof nav.hardwareConcurrency === 'number' ? nav.hardwareConcurrency : 4;
   const memory = typeof nav.deviceMemory === 'number' ? nav.deviceMemory : 4;
@@ -70,6 +70,84 @@ function createGlowSprite(size: number, stops: Array<[number, string]>): HTMLCan
   }
   return off;
 }
+
+// Mathematically exact unit Icosahedron (12 vertices, 20 triangular faces, 30 edges)
+const PHI = (1 + Math.sqrt(5)) / 2;
+const ICO_RAW_VERTS: Array<[number, number, number]> = [
+  [-1, PHI, 0], [1, PHI, 0], [-1, -PHI, 0], [1, -PHI, 0],
+  [0, -1, PHI], [0, 1, PHI], [0, -1, -PHI], [0, 1, -PHI],
+  [PHI, 0, -1], [PHI, 0, 1], [-PHI, 0, -1], [-PHI, 0, 1],
+].map(([x, y, z]) => {
+  const len = Math.hypot(x, y, z);
+  return [x / len, y / len, z / len];
+});
+
+const ICO_FACES: Array<[number, number, number]> = [
+  [0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11],
+  [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
+  [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9],
+  [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1],
+];
+
+const ICO_EDGES: Array<[number, number]> = (() => {
+  const seen = new Set<string>();
+  const edges: Array<[number, number]> = [];
+  for (const [a, b, c] of ICO_FACES) {
+    const pairs: Array<[number, number]> = [[a, b], [b, c], [c, a]];
+    for (const [u, v] of pairs) {
+      const key = u < v ? `${u}-${v}` : `${v}-${u}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        edges.push([u, v]);
+      }
+    }
+  }
+  return edges;
+})();
+
+interface OrbitalRingDef {
+  radiusScale: number;
+  tiltX: number;
+  tiltY: number;
+  tiltZ: number;
+  spinSpeed: number;
+  pulseSpeed: number;
+  pulsePhase: number;
+  hueType: 'cobalt' | 'cyan' | 'indigo';
+}
+
+const ORBITAL_RINGS: OrbitalRingDef[] = [
+  {
+    radiusScale: 1.52,
+    tiltX: 1.12,
+    tiltY: 0.28,
+    tiltZ: -0.34,
+    spinSpeed: 0.26,
+    pulseSpeed: 0.92,
+    pulsePhase: 0.0,
+    hueType: 'cobalt',
+  },
+  {
+    radiusScale: 1.88,
+    tiltX: 1.24,
+    tiltY: -0.46,
+    tiltZ: 0.52,
+    spinSpeed: -0.19,
+    pulseSpeed: 0.72,
+    pulsePhase: 2.1,
+    hueType: 'cyan',
+  },
+  {
+    radiusScale: 2.26,
+    tiltX: 0.96,
+    tiltY: 0.58,
+    tiltZ: -0.68,
+    spinSpeed: 0.14,
+    pulseSpeed: 0.58,
+    pulsePhase: 4.2,
+    hueType: 'indigo',
+  },
+];
 
 // Isolated memoized component so character typing never triggers re-renders on the Hero canvas parent
 const DiscoverTypingLine = memo(function DiscoverTypingLine({
@@ -137,15 +215,15 @@ const DiscoverTypingLine = memo(function DiscoverTypingLine({
   );
 });
 
-export function Hero({ 
-  onExploreAI, 
+export function Hero({
+  onExploreAI,
   onExploreArticles,
   onExploreTrending,
   onNavigate,
   customizations,
   isEditMode,
   activeElementId,
-  onSelectElement
+  onSelectElement,
 }: HeroProps) {
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
 
@@ -164,15 +242,13 @@ export function Hero({
     return () => mediaQuery.removeEventListener('change', handleChange);
   }, []);
 
-  // Auto-Adaptive, GPU-Safe, VSync-Buffered 3D Blue Silk Mesh Wave Motion Graphic
+  // Auto-Adaptive 3D Liquid-Prism Aurora + Rotating Faceted Crystal + Gyroscopic Optical Light Rings
   useEffect(() => {
     const canvas = canvasRef.current;
     const section = sectionRef.current;
     if (!canvas || !section) return;
 
-    // IMPORTANT: Never pass `desynchronized: true` or non-standard scanout hints here — on Android
-    // GPUs (Adreno/Mali/PowerVR), front-buffered canvases cause colorful "TV-off / static lights"
-    // artifacts during scroll, URL-bar resize, and tab resume. Standard VSync-buffered 2D context is 100% glitch-free.
+    // Standard VSync-buffered 2D context (never desynchronized: true) for 100% glitch-free Android GPUs
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
@@ -183,7 +259,7 @@ export function Hero({
     let height = 0;
     let dpr = 1;
     let lastTimestamp = performance.now();
-    let simTime = 1.4;
+    let simTime = 2.2;
     let isDarkTheme = document.documentElement.classList.contains('dark');
     let resizeTimer: number | null = null;
     let orientationTimer: number | null = null;
@@ -195,16 +271,54 @@ export function Hero({
     let lastScrollAt = 0;
     let scrollFrameSkip = false;
 
-    // Pre-baked radial under-glow sprites (no sparkles/stars — clean silk wave only)
-    const blueVolumeSpriteDark = createGlowSprite(128, [
-      [0, 'rgba(22, 92, 245, 0.30)'],
-      [0.48, 'rgba(12, 52, 168, 0.13)'],
+    // Pre-baked Volumetric Liquid-Aurora Sprites (Dark Mode)
+    const darkCobaltOrb = createGlowSprite(192, [
+      [0, 'rgba(37, 99, 235, 0.44)'],
+      [0.36, 'rgba(29, 78, 216, 0.22)'],
+      [0.72, 'rgba(15, 38, 128, 0.06)'],
+      [1, 'rgba(0, 0, 0, 0)'],
+    ]);
+    const darkCyanOrb = createGlowSprite(192, [
+      [0, 'rgba(14, 165, 233, 0.36)'],
+      [0.38, 'rgba(56, 189, 248, 0.16)'],
+      [0.74, 'rgba(8, 70, 128, 0.04)'],
+      [1, 'rgba(0, 0, 0, 0)'],
+    ]);
+    const darkIndigoOrb = createGlowSprite(192, [
+      [0, 'rgba(99, 102, 241, 0.36)'],
+      [0.4, 'rgba(79, 70, 229, 0.16)'],
+      [0.75, 'rgba(39, 32, 122, 0.04)'],
+      [1, 'rgba(0, 0, 0, 0)'],
+    ]);
+    const darkCoreGlow = createGlowSprite(160, [
+      [0, 'rgba(147, 197, 253, 0.26)'],
+      [0.32, 'rgba(59, 130, 246, 0.16)'],
+      [0.68, 'rgba(30, 64, 175, 0.05)'],
       [1, 'rgba(0, 0, 0, 0)'],
     ]);
 
-    const blueVolumeSpriteLight = createGlowSprite(128, [
-      [0, 'rgba(37, 99, 235, 0.18)'],
-      [0.5, 'rgba(59, 130, 246, 0.08)'],
+    // Pre-baked Volumetric Liquid-Aurora Sprites (Light Mode — crisp studio glass aesthetic)
+    const lightCobaltOrb = createGlowSprite(192, [
+      [0, 'rgba(37, 99, 235, 0.22)'],
+      [0.42, 'rgba(59, 130, 246, 0.10)'],
+      [0.76, 'rgba(147, 197, 253, 0.03)'],
+      [1, 'rgba(255, 255, 255, 0)'],
+    ]);
+    const lightCyanOrb = createGlowSprite(192, [
+      [0, 'rgba(14, 165, 233, 0.20)'],
+      [0.42, 'rgba(56, 189, 248, 0.09)'],
+      [0.76, 'rgba(186, 230, 253, 0.03)'],
+      [1, 'rgba(255, 255, 255, 0)'],
+    ]);
+    const lightIndigoOrb = createGlowSprite(192, [
+      [0, 'rgba(99, 102, 241, 0.19)'],
+      [0.44, 'rgba(129, 140, 248, 0.085)'],
+      [0.76, 'rgba(199, 210, 254, 0.025)'],
+      [1, 'rgba(255, 255, 255, 0)'],
+    ]);
+    const lightCoreGlow = createGlowSprite(160, [
+      [0, 'rgba(59, 130, 246, 0.18)'],
+      [0.4, 'rgba(96, 165, 250, 0.08)'],
       [1, 'rgba(255, 255, 255, 0)'],
     ]);
 
@@ -215,121 +329,34 @@ export function Hero({
       smoothY: 0,
     };
 
-    // Pre-allocated typed lookup tables to avoid per-frame allocations and redundant trig calls
-    const MAX_STEPS = 44;
-    const MAX_FILAMENTS = 40;
-    const baseXArr = new Float32Array(MAX_STEPS + 1);
-    const baseYArr = new Float32Array(MAX_STEPS + 1);
-    const sinU1 = new Float32Array(MAX_STEPS + 1);
-    const cosU1 = new Float32Array(MAX_STEPS + 1);
-    const sinU2 = new Float32Array(MAX_STEPS + 1);
-    const cosU2 = new Float32Array(MAX_STEPS + 1);
-    const sinU3 = new Float32Array(MAX_STEPS + 1);
-    const cosU3 = new Float32Array(MAX_STEPS + 1);
-    const cosU4 = new Float32Array(MAX_STEPS + 1);
-    const sinU4 = new Float32Array(MAX_STEPS + 1);
+    // Pre-allocated typed buffers for zero per-frame allocations
+    const VERT_COUNT = ICO_RAW_VERTS.length;
+    const vxArr = new Float32Array(VERT_COUNT);
+    const vyArr = new Float32Array(VERT_COUNT);
+    const vzArr = new Float32Array(VERT_COUNT);
+    const sxArr = new Float32Array(VERT_COUNT);
+    const syArr = new Float32Array(VERT_COUNT);
 
-    // 5-bucket stroke batching reduces 28-44 GPU stroke flushes/frame down to just 5 draw calls!
-    const BUCKET_COUNT = 5;
-    const filamentBuckets = new Uint8Array(MAX_FILAMENTS);
-    const darkBucketColors: string[] = new Array(BUCKET_COUNT);
-    const lightBucketColors: string[] = new Array(BUCKET_COUNT);
-    for (let b = 0; b < BUCKET_COUNT; b++) {
-      const p = b / (BUCKET_COUNT - 1);
-      const alphaD = 0.15 + p * 0.27;
-      const rD = (16 + p * 56) | 0;
-      const gD = (98 + p * 110) | 0;
-      const bD = (224 + p * 31) | 0;
-      darkBucketColors[b] = `rgba(${rD},${gD},${bD},${alphaD.toFixed(3)})`;
+    const FACE_COUNT = ICO_FACES.length;
+    const faceOrder = new Int32Array(FACE_COUNT);
+    const faceDepths = new Float32Array(FACE_COUNT);
+    const faceBrightness = new Float32Array(FACE_COUNT);
 
-      const alphaL = 0.18 + p * 0.29;
-      const rL = (18 + p * 26) | 0;
-      const gL = (86 + p * 72) | 0;
-      const bL = (214 + p * 41) | 0;
-      lightBucketColors[b] = `rgba(${rL},${gL},${bL},${alphaL.toFixed(3)})`;
-    }
+    const MAX_RING_SEGMENTS = 72;
+    const ringX = new Float32Array(MAX_RING_SEGMENTS + 1);
+    const ringY = new Float32Array(MAX_RING_SEGMENTS + 1);
+    const ringZ = new Float32Array(MAX_RING_SEGMENTS + 1);
+
+    const MAX_RIBBON_STEPS = 40;
+    const ribTopX = new Float32Array(MAX_RIBBON_STEPS + 1);
+    const ribTopY = new Float32Array(MAX_RIBBON_STEPS + 1);
+    const ribBotX = new Float32Array(MAX_RIBBON_STEPS + 1);
+    const ribBotY = new Float32Array(MAX_RIBBON_STEPS + 1);
 
     const getMaxDprForTier = (tier: QualityTier) => {
       if (tier === 'eco') return 1.0;
       if (tier === 'balanced') return 1.25;
       return 1.5;
-    };
-
-    // Shared aspect-ratio & quality-tier aware wave layout parameters
-    const getWaveMetrics = (w: number, h: number, tier: QualityTier) => {
-      const isMobile = w < 768;
-      const isPortrait = h > w * 1.05;
-
-      const filamentCount =
-        tier === 'eco'
-          ? isMobile ? 16 : 20
-          : tier === 'balanced'
-            ? isMobile ? 22 : 28
-            : isMobile ? 26 : 34;
-
-      const steps =
-        tier === 'eco'
-          ? isMobile ? 22 : 26
-          : tier === 'balanced'
-            ? isMobile ? 28 : 34
-            : isMobile ? 32 : 40;
-
-      const glowCount = tier === 'eco' ? 2 : tier === 'balanced' ? 3 : 4;
-      const drawCrossMesh = tier === 'high' && !isMobile;
-
-      if (isPortrait || isMobile) {
-        return {
-          isMobile: true,
-          isPortrait,
-          filamentCount,
-          steps,
-          glowCount,
-          drawCrossMesh,
-          // Overscan horizontally and sweep gracefully across the full portrait frame
-          baseXStart: -0.26,
-          baseXSpan: 1.52,
-          baseYStart: 0.92,
-          baseYSpan: 0.84,
-          ribbonSpreadBase: Math.max(w * 0.72, h * 0.32),
-          offsetXRatio: 0.48,
-          offsetYRatio: 0.68,
-          // Calmer harmonic frequencies prevent lines from knotting/pinching on narrow screens
-          f1: 3.6,
-          f2: 6.1,
-          f3: 9.2,
-          f4: 3.4,
-          waveAmp1: h * 0.125,
-          waveAmp2: h * 0.058,
-          waveAmp3: h * 0.022,
-          foldXAmp: w * 0.14,
-          glowDia: Math.max(w * 1.05, h * 0.48),
-        };
-      }
-
-      return {
-        isMobile: false,
-        isPortrait: false,
-        filamentCount,
-        steps,
-        glowCount,
-        drawCrossMesh,
-        baseXStart: -0.08,
-        baseXSpan: 1.16,
-        baseYStart: 0.88,
-        baseYSpan: 0.68,
-        ribbonSpreadBase: Math.max(185, h * 0.27),
-        offsetXRatio: 0.34,
-        offsetYRatio: 0.76,
-        f1: 5.2,
-        f2: 8.6,
-        f3: 13.5,
-        f4: 4.8,
-        waveAmp1: h * 0.11,
-        waveAmp2: h * 0.055,
-        waveAmp3: h * 0.024,
-        foldXAmp: w * 0.038,
-        glowDia: 560,
-      };
     };
 
     const applyCanvasResolution = (nextWidth: number, nextHeight: number, targetDpr: number) => {
@@ -348,8 +375,7 @@ export function Hero({
       const nextWidth = Math.max(1, Math.round(rect.width));
       const nextHeight = Math.max(1, Math.round(rect.height));
 
-      // On mobile browsers, scrolling collapses/expands the top address bar causing small vertical-only
-      // height deltas (~56-100px). Ignoring those micro-resizes prevents GPU texture reallocation flicker.
+      // Ignore mobile browser address-bar micro height changes during scroll
       if (!force && width > 0 && height > 0) {
         const widthDelta = Math.abs(nextWidth - width);
         const heightDelta = Math.abs(nextHeight - height);
@@ -367,40 +393,6 @@ export function Hero({
       return true;
     };
 
-    const getWavePointDirect = (
-      u: number,
-      layerRatio: number,
-      time: number,
-      tiltX: number,
-      tiltY: number,
-      m: ReturnType<typeof getWaveMetrics>
-    ) => {
-      const baseX = (m.baseXStart + u * m.baseXSpan) * width;
-      const baseY = (m.baseYStart - u * m.baseYSpan) * height;
-      const ribbonSpread = m.ribbonSpreadBase * layerRatio;
-
-      const wave1 = Math.sin(u * m.f1 - time * 1.15 + layerRatio * 2.1) * m.waveAmp1;
-      const wave2 = Math.cos(u * m.f2 + time * 0.78 - layerRatio * 3.0) * m.waveAmp2;
-      const wave3 = Math.sin(u * m.f3 - time * 1.55 + layerRatio * 4.2) * m.waveAmp3;
-
-      const foldX =
-        Math.cos(u * m.f4 - time * 1.05 + layerRatio * 2.6) * m.foldXAmp +
-        ribbonSpread * m.offsetXRatio +
-        tiltX * 16 * layerRatio;
-
-      const foldY =
-        wave1 +
-        wave2 +
-        wave3 +
-        ribbonSpread * m.offsetYRatio +
-        tiltY * 16 * layerRatio;
-
-      return {
-        x: baseX + foldX,
-        y: baseY + foldY,
-      };
-    };
-
     const handleMouseMove = (e: MouseEvent) => {
       if (width < 768) return;
       const rect = section.getBoundingClientRect();
@@ -415,7 +407,6 @@ export function Hero({
     };
 
     const maybeAdaptQuality = (rawDt: number, timestamp: number) => {
-      // Never adapt while actively scrolling or after a background tab pause
       if (timestamp - lastScrollAt < 240 || rawDt < 4 || rawDt > 120) return;
 
       emaFrameMs = emaFrameMs * 0.9 + rawDt * 0.1;
@@ -423,7 +414,6 @@ export function Hero({
 
       if (framesSinceTierCheck < 28) return;
 
-      // Auto-step down when frame times exceed smooth 60fps budget so motion stays fluid on every device
       if (emaFrameMs > 22.5 && qualityTier !== 'eco') {
         qualityTier = qualityTier === 'high' ? 'balanced' : 'eco';
         framesSinceTierCheck = 0;
@@ -438,6 +428,324 @@ export function Hero({
       }
     };
 
+    // Draw a smooth sculpted translucent liquid-glass ribbon band with bright caustic edges
+    const drawLiquidRibbon = (
+      isDark: boolean,
+      steps: number,
+      phaseOffset: number,
+      yCenterFrac: number,
+      bandHalfHeight: number,
+      fillColor: string,
+      rimColorTop: string,
+      rimColorBot: string,
+      isPortrait: boolean
+    ) => {
+      const freq1 = isPortrait ? 2.6 : 3.4;
+      const freq2 = isPortrait ? 4.4 : 5.8;
+      const amp1 = height * (isPortrait ? 0.10 : 0.095);
+      const amp2 = height * (isPortrait ? 0.045 : 0.042);
+
+      for (let s = 0; s <= steps; s++) {
+        const u = s / steps;
+        const x = (-0.12 + u * 1.24) * width;
+        const diagSlope = (0.5 - u) * height * (isPortrait ? 0.42 : 0.24);
+        const centerY =
+          height * yCenterFrac +
+          diagSlope +
+          Math.sin(u * freq1 - simTime * 0.85 + phaseOffset) * amp1 +
+          Math.cos(u * freq2 + simTime * 0.58 - phaseOffset * 1.4) * amp2 +
+          pointer.smoothY * 22;
+
+        // Dynamic ribbon pinch/twist creates real 3D folding glass illusion
+        const twist = Math.sin(u * Math.PI * 2.2 - simTime * 0.72 + phaseOffset);
+        const thickness = bandHalfHeight * (0.28 + 0.72 * Math.abs(twist));
+        const shiftX = Math.cos(u * 3.1 + simTime * 0.65 + phaseOffset) * (width * 0.025) + pointer.smoothX * 18;
+
+        ribTopX[s] = x + shiftX;
+        ribTopY[s] = centerY - thickness;
+        ribBotX[s] = x - shiftX * 0.6;
+        ribBotY[s] = centerY + thickness;
+      }
+
+      // Translucent glass ribbon body fill
+      ctx.beginPath();
+      ctx.moveTo(ribTopX[0], ribTopY[0]);
+      for (let s = 1; s <= steps; s++) {
+        ctx.lineTo(ribTopX[s], ribTopY[s]);
+      }
+      for (let s = steps; s >= 0; s--) {
+        ctx.lineTo(ribBotX[s], ribBotY[s]);
+      }
+      ctx.closePath();
+      ctx.fillStyle = fillColor;
+      ctx.fill();
+
+      // Luminous top caustic rim
+      ctx.beginPath();
+      ctx.moveTo(ribTopX[0], ribTopY[0]);
+      for (let s = 1; s <= steps; s++) {
+        ctx.lineTo(ribTopX[s], ribTopY[s]);
+      }
+      ctx.strokeStyle = rimColorTop;
+      ctx.lineWidth = isDark ? 1.5 : 1.4;
+      ctx.stroke();
+
+      // Luminous bottom caustic rim
+      ctx.beginPath();
+      ctx.moveTo(ribBotX[0], ribBotY[0]);
+      for (let s = 1; s <= steps; s++) {
+        ctx.lineTo(ribBotX[s], ribBotY[s]);
+      }
+      ctx.strokeStyle = rimColorBot;
+      ctx.lineWidth = isDark ? 1.15 : 1.1;
+      ctx.stroke();
+    };
+
+    // Draw 3D tilted gyroscopic orbital ring with traveling luminous light beam arc
+    const drawOrbitalRing = (
+      ring: OrbitalRingDef,
+      cx: number,
+      cy: number,
+      baseRadius: number,
+      fov: number,
+      segments: number,
+      isDark: boolean
+    ) => {
+      const r = baseRadius * ring.radiusScale;
+      const rx = ring.tiltX + Math.sin(simTime * 0.28 + ring.pulsePhase) * 0.14 + pointer.smoothY * 0.35;
+      const ry = ring.tiltY + simTime * ring.spinSpeed + pointer.smoothX * 0.42;
+      const rz = ring.tiltZ + Math.cos(simTime * 0.22 + ring.pulsePhase) * 0.08;
+
+      const sinX = Math.sin(rx), cosX = Math.cos(rx);
+      const sinY = Math.sin(ry), cosY = Math.cos(ry);
+      const sinZ = Math.sin(rz), cosZ = Math.cos(rz);
+
+      for (let i = 0; i <= segments; i++) {
+        const theta = (i / segments) * Math.PI * 2;
+        const px = Math.cos(theta) * r;
+        const py = Math.sin(theta) * r;
+
+        // Rotate X -> Y -> Z
+        const y1 = py * cosX;
+        const z1 = py * sinX;
+
+        const x2 = px * cosY + z1 * sinY;
+        const z2 = -px * sinY + z1 * cosY;
+
+        const x3 = x2 * cosZ - y1 * sinZ;
+        const y3 = x2 * sinZ + y1 * cosZ;
+
+        const scale = fov / (fov + z2 + baseRadius * 2.6);
+        ringX[i] = cx + x3 * scale;
+        ringY[i] = cy + y3 * scale;
+        ringZ[i] = z2;
+      }
+
+      // Base translucent glass orbital ring (clean architectural stroke)
+      const baseStroke =
+        ring.hueType === 'cobalt'
+          ? isDark ? 'rgba(59, 130, 246, 0.24)' : 'rgba(29, 78, 216, 0.19)'
+          : ring.hueType === 'cyan'
+            ? isDark ? 'rgba(56, 189, 248, 0.22)' : 'rgba(2, 132, 199, 0.17)'
+            : isDark ? 'rgba(129, 140, 248, 0.20)' : 'rgba(79, 70, 229, 0.15)';
+
+      ctx.beginPath();
+      ctx.moveTo(ringX[0], ringY[0]);
+      for (let i = 1; i <= segments; i++) {
+        ctx.lineTo(ringX[i], ringY[i]);
+      }
+      ctx.strokeStyle = baseStroke;
+      ctx.lineWidth = isDark ? 1.25 : 1.15;
+      ctx.stroke();
+
+      // Traveling continuous optical energy beam arc along the 3D ring (2 symmetric pulses)
+      const beamSpan = Math.max(6, Math.floor(segments * 0.18));
+      const pulsePosA = ((simTime * ring.pulseSpeed + ring.pulsePhase) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+      const startIdxA = Math.floor((pulsePosA / (Math.PI * 2)) * segments);
+
+      for (let p = 0; p < 2; p++) {
+        const headIdx = (startIdxA + (p === 1 ? Math.floor(segments * 0.5) : 0)) % segments;
+
+        // Soft outer glow pass for the racing light arc
+        ctx.beginPath();
+        for (let k = 0; k <= beamSpan; k++) {
+          const idx = (headIdx - k + segments) % segments;
+          if (k === 0) ctx.moveTo(ringX[idx], ringY[idx]);
+          else ctx.lineTo(ringX[idx], ringY[idx]);
+        }
+        ctx.strokeStyle =
+          ring.hueType === 'cobalt'
+            ? isDark ? 'rgba(96, 165, 250, 0.34)' : 'rgba(37, 99, 235, 0.24)'
+            : ring.hueType === 'cyan'
+              ? isDark ? 'rgba(125, 211, 252, 0.34)' : 'rgba(14, 165, 233, 0.24)'
+              : isDark ? 'rgba(165, 180, 252, 0.30)' : 'rgba(99, 102, 241, 0.22)';
+        ctx.lineWidth = 4.6;
+        ctx.stroke();
+
+        // Crisp bright core filament of the racing light arc
+        const coreSpan = Math.max(4, Math.floor(beamSpan * 0.58));
+        ctx.beginPath();
+        for (let k = 0; k <= coreSpan; k++) {
+          const idx = (headIdx - k + segments) % segments;
+          if (k === 0) ctx.moveTo(ringX[idx], ringY[idx]);
+          else ctx.lineTo(ringX[idx], ringY[idx]);
+        }
+        ctx.strokeStyle =
+          ring.hueType === 'cobalt'
+            ? isDark ? 'rgba(219, 234, 254, 0.88)' : 'rgba(29, 78, 216, 0.68)'
+            : ring.hueType === 'cyan'
+              ? isDark ? 'rgba(224, 242, 254, 0.86)' : 'rgba(2, 132, 199, 0.66)'
+              : isDark ? 'rgba(224, 231, 255, 0.82)' : 'rgba(79, 70, 229, 0.62)';
+        ctx.lineWidth = 1.75;
+        ctx.stroke();
+      }
+    };
+
+    // Draw true 3D rotating translucent glass crystal polyhedron (icosahedron core)
+    const drawCrystalCore = (
+      cx: number,
+      cy: number,
+      coreRadius: number,
+      fov: number,
+      isDark: boolean,
+      drawInnerWireframe: boolean
+    ) => {
+      const rotX = simTime * 0.34 + pointer.smoothY * 0.7;
+      const rotY = simTime * 0.48 + pointer.smoothX * 0.85;
+      const rotZ = simTime * 0.19;
+
+      const sinX = Math.sin(rotX), cosX = Math.cos(rotX);
+      const sinY = Math.sin(rotY), cosY = Math.cos(rotY);
+      const sinZ = Math.sin(rotZ), cosZ = Math.cos(rotZ);
+
+      // Subtle organic harmonic breathing
+      const breathe = 1 + 0.045 * Math.sin(simTime * 1.1);
+      const r = coreRadius * breathe;
+
+      for (let i = 0; i < VERT_COUNT; i++) {
+        const [bx, by, bz] = ICO_RAW_VERTS[i];
+        // Subtle facet wave modulation for living liquid-crystal feel
+        const morph = 1 + 0.045 * Math.sin(simTime * 1.35 + i * 0.9);
+        const px = bx * r * morph;
+        const py = by * r * morph;
+        const pz = bz * r * morph;
+
+        // Rotate X -> Y -> Z
+        const y1 = py * cosX - pz * sinX;
+        const z1 = py * sinX + pz * cosX;
+
+        const x2 = px * cosY + z1 * sinY;
+        const z2 = -px * sinY + z1 * cosY;
+
+        const x3 = x2 * cosZ - y1 * sinZ;
+        const y3 = x2 * sinZ + y1 * cosZ;
+
+        vxArr[i] = x3;
+        vyArr[i] = y3;
+        vzArr[i] = z2;
+
+        const scale = fov / (fov + z2 + r * 3.1);
+        sxArr[i] = cx + x3 * scale;
+        syArr[i] = cy + y3 * scale;
+      }
+
+      // Compute face depths and directional specular illumination
+      let visibleCount = 0;
+      for (let f = 0; f < FACE_COUNT; f++) {
+        const [a, b, c] = ICO_FACES[f];
+        const ax = vxArr[a], ay = vyArr[a], az = vzArr[a];
+        const bx = vxArr[b], by = vyArr[b], bz = vzArr[b];
+        const cxv = vxArr[c], cyv = vyArr[c], czv = vzArr[c];
+
+        // Edge vectors for face normal
+        const ux = bx - ax, uy = by - ay, uz = bz - az;
+        const wx = cxv - ax, wy = cyv - ay, wz = czv - az;
+
+        const nx = uy * wz - uz * wy;
+        const ny = uz * wx - ux * wz;
+        const nz = ux * wy - uy * wx;
+
+        // Only shade front-facing facets (nz < 0 faces viewer in our projection)
+        if (nz < 0) {
+          const nLen = Math.hypot(nx, ny, nz) || 1;
+          const nnx = nx / nLen;
+          const nny = ny / nLen;
+          const nnz = nz / nLen;
+
+          // Studio key light from top-left-front (-0.45, -0.62, -0.64)
+          const lightDot = Math.max(0, nnx * -0.45 + nny * -0.62 + nnz * -0.64);
+          faceOrder[visibleCount] = f;
+          faceDepths[f] = (az + bz + czv) / 3;
+          faceBrightness[f] = lightDot;
+          visibleCount += 1;
+        }
+      }
+
+      // Insertion sort back-to-front (tiny array <= 12 visible faces -> ultra-fast)
+      for (let i = 1; i < visibleCount; i++) {
+        const key = faceOrder[i];
+        const keyDepth = faceDepths[key];
+        let j = i - 1;
+        while (j >= 0 && faceDepths[faceOrder[j]] < keyDepth) {
+          faceOrder[j + 1] = faceOrder[j];
+          j -= 1;
+        }
+        faceOrder[j + 1] = key;
+      }
+
+      // 1. Subtle back wireframe for transparent glass crystal depth
+      if (drawInnerWireframe) {
+        ctx.beginPath();
+        for (let e = 0; e < ICO_EDGES.length; e++) {
+          const [u, v] = ICO_EDGES[e];
+          ctx.moveTo(sxArr[u], syArr[u]);
+          ctx.lineTo(sxArr[v], syArr[v]);
+        }
+        ctx.strokeStyle = isDark ? 'rgba(59, 130, 246, 0.14)' : 'rgba(37, 99, 235, 0.11)';
+        ctx.lineWidth = 0.85;
+        ctx.stroke();
+      }
+
+      // 2. Depth-sorted translucent liquid-glass crystal facets with studio rim lighting
+      for (let i = 0; i < visibleCount; i++) {
+        const f = faceOrder[i];
+        const [a, b, c] = ICO_FACES[f];
+        const light = faceBrightness[f];
+
+        ctx.beginPath();
+        ctx.moveTo(sxArr[a], syArr[a]);
+        ctx.lineTo(sxArr[b], syArr[b]);
+        ctx.lineTo(sxArr[c], syArr[c]);
+        ctx.closePath();
+
+        if (isDark) {
+          const rCol = (22 + light * 74) | 0;
+          const gCol = (78 + light * 124) | 0;
+          const bCol = (210 + light * 45) | 0;
+          const fillAlpha = 0.045 + light * 0.135;
+          ctx.fillStyle = `rgba(${rCol},${gCol},${bCol},${fillAlpha.toFixed(3)})`;
+          ctx.fill();
+
+          const strokeAlpha = 0.18 + light * 0.42;
+          ctx.strokeStyle = `rgba(147, 197, 253, ${strokeAlpha.toFixed(3)})`;
+          ctx.lineWidth = 1.05;
+          ctx.stroke();
+        } else {
+          const rCol = (30 + light * 55) | 0;
+          const gCol = (105 + light * 92) | 0;
+          const bCol = (232 + light * 23) | 0;
+          const fillAlpha = 0.035 + light * 0.095;
+          ctx.fillStyle = `rgba(${rCol},${gCol},${bCol},${fillAlpha.toFixed(3)})`;
+          ctx.fill();
+
+          const strokeAlpha = 0.16 + light * 0.34;
+          ctx.strokeStyle = `rgba(37, 99, 235, ${strokeAlpha.toFixed(3)})`;
+          ctx.lineWidth = 1.05;
+          ctx.stroke();
+        }
+      }
+    };
+
     const renderFrame = (timestamp: number) => {
       if (width <= 0 || height <= 0) return;
 
@@ -446,186 +754,122 @@ export function Hero({
 
       maybeAdaptQuality(rawDt, timestamp);
 
-      // Smooth delta clamping prevents frame-time spikes from causing visual jumps
       const dt = Math.min(34, Math.max(4, rawDt)) / 16.667;
-
       if (!prefersReducedMotion) {
-        simTime += dt * 0.013;
+        simTime += dt * 0.015;
       }
 
-      const lerpFactor = 1 - Math.pow(0.92, dt);
+      const lerpFactor = 1 - Math.pow(0.91, dt);
       pointer.smoothX += (pointer.targetX - pointer.smoothX) * lerpFactor;
       pointer.smoothY += (pointer.targetY - pointer.smoothY) * lerpFactor;
 
       const isDark = isDarkTheme;
+      const isMobile = width < 768;
+      const isPortrait = height > width * 1.05;
+
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.globalCompositeOperation = 'source-over';
       ctx.globalAlpha = 1;
       ctx.fillStyle = isDark ? '#000000' : '#FFFFFF';
       ctx.fillRect(0, 0, width, height);
 
-      const m = getWaveMetrics(width, height, qualityTier);
-      const { filamentCount, steps, glowCount, ribbonSpreadBase, waveAmp1, waveAmp2, waveAmp3, foldXAmp } = m;
-
-      // Precompute 1D U-step trig tables once per frame
-      const t115 = simTime * 1.15;
-      const t078 = simTime * 0.78;
-      const t155 = simTime * 1.55;
-      const t105 = simTime * 1.05;
-
-      for (let s = 0; s <= steps; s++) {
-        const u = s / steps;
-        baseXArr[s] = (m.baseXStart + u * m.baseXSpan) * width;
-        baseYArr[s] = (m.baseYStart - u * m.baseYSpan) * height;
-
-        const a1 = u * m.f1 - t115;
-        sinU1[s] = Math.sin(a1);
-        cosU1[s] = Math.cos(a1);
-
-        const a2 = u * m.f2 + t078;
-        sinU2[s] = Math.sin(a2);
-        cosU2[s] = Math.cos(a2);
-
-        const a3 = u * m.f3 - t155;
-        sinU3[s] = Math.sin(a3);
-        cosU3[s] = Math.cos(a3);
-
-        const a4 = u * m.f4 - t105;
-        cosU4[s] = Math.cos(a4);
-        sinU4[s] = Math.sin(a4);
-      }
+      const cx = width * 0.5 + pointer.smoothX * (isMobile ? 0 : 28);
+      const cy = height * 0.49 + pointer.smoothY * (isMobile ? 0 : 22);
+      const minDim = Math.min(width, height);
+      const baseRadius = isPortrait
+        ? Math.min(width * 0.34, height * 0.19)
+        : Math.min(width * 0.16, height * 0.25);
+      const fov = Math.max(420, minDim * 1.35);
 
       ctx.save();
       ctx.globalCompositeOperation = isDark ? 'lighter' : 'source-over';
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
 
-      // 1. Volumetric Cobalt-Sapphire Under-Glow
-      const volumeSprite = isDark ? blueVolumeSpriteDark : blueVolumeSpriteLight;
-      const glowDia = m.glowDia;
-      const glowHalf = glowDia * 0.5;
-      const glowStep = glowCount > 1 ? 0.78 / (glowCount - 1) : 0;
-      for (let g = 0; g < glowCount; g++) {
-        const gu = 0.11 + g * glowStep;
-        const gp = getWavePointDirect(
-          gu,
-          g % 2 === 0 ? 0.15 : -0.15,
-          simTime,
-          pointer.smoothX,
-          pointer.smoothY,
-          m
-        );
-        ctx.drawImage(volumeSprite, gp.x - glowHalf, gp.y - glowHalf, glowDia, glowDia);
+      // ================================================================
+      // LAYER 1: Breathing Volumetric Liquid-Prism Aurora Energy Field
+      // ================================================================
+      const cobaltOrb = isDark ? darkCobaltOrb : lightCobaltOrb;
+      const cyanOrb = isDark ? darkCyanOrb : lightCyanOrb;
+      const indigoOrb = isDark ? darkIndigoOrb : lightIndigoOrb;
+      const coreGlow = isDark ? darkCoreGlow : lightCoreGlow;
+
+      const orbScale = isPortrait ? Math.max(width * 1.12, height * 0.56) : Math.max(width * 0.54, height * 0.82);
+
+      // Orb 1 — Cobalt sweeps diagonally
+      const o1x = cx + Math.sin(simTime * 0.42) * width * 0.26;
+      const o1y = cy + Math.cos(simTime * 0.34) * height * 0.22;
+      const o1Size = orbScale * (0.94 + 0.08 * Math.sin(simTime * 0.6));
+      ctx.drawImage(cobaltOrb, o1x - o1Size * 0.5, o1y - o1Size * 0.5, o1Size, o1Size);
+
+      // Orb 2 — Electric Cyan counter-orbits
+      const o2x = cx + Math.cos(simTime * 0.38 + 1.8) * width * 0.28;
+      const o2y = cy + Math.sin(simTime * 0.46 + 0.9) * height * 0.24;
+      const o2Size = orbScale * (0.88 + 0.08 * Math.cos(simTime * 0.55));
+      ctx.drawImage(cyanOrb, o2x - o2Size * 0.5, o2y - o2Size * 0.5, o2Size, o2Size);
+
+      // Orb 3 — Royal Indigo adds chromatic depth on balanced/high tiers
+      if (qualityTier !== 'eco') {
+        const o3x = cx + Math.sin(simTime * 0.31 + 3.7) * width * 0.22;
+        const o3y = cy + Math.cos(simTime * 0.41 + 2.5) * height * 0.20;
+        const o3Size = orbScale * 0.82;
+        ctx.drawImage(indigoOrb, o3x - o3Size * 0.5, o3y - o3Size * 0.5, o3Size, o3Size);
       }
 
-      // 2. 5-Bucket Batched 3D Silk Mesh Filaments (only 5 GPU stroke calls total per frame!)
-      const bucketPalette = isDark ? darkBucketColors : lightBucketColors;
-      const denom = Math.max(1, filamentCount - 1);
+      // Central core halo behind the 3D crystal
+      const coreHaloDia = baseRadius * 3.8;
+      ctx.drawImage(coreGlow, cx - coreHaloDia * 0.5, cy - coreHaloDia * 0.5, coreHaloDia, coreHaloDia);
 
-      for (let f = 0; f < filamentCount; f++) {
-        const normF = f / denom;
-        const ridgePulse = 0.5 + 0.5 * Math.sin(normF * Math.PI * 4.5 - simTime * 1.45);
-        filamentBuckets[f] = Math.min(BUCKET_COUNT - 1, Math.max(0, (ridgePulse * BUCKET_COUNT) | 0));
+      // ================================================================
+      // LAYER 2: Sculpted Translucent Liquid-Glass Ribbons (Filled + Rim)
+      // ================================================================
+      const ribbonSteps = qualityTier === 'eco' ? 22 : qualityTier === 'balanced' ? 30 : 38;
+      const bandHeight = isPortrait ? height * 0.082 : height * 0.115;
+
+      drawLiquidRibbon(
+        isDark,
+        ribbonSteps,
+        0.0,
+        0.52,
+        bandHeight,
+        isDark ? 'rgba(29, 78, 216, 0.13)' : 'rgba(37, 99, 235, 0.075)',
+        isDark ? 'rgba(96, 165, 250, 0.42)' : 'rgba(37, 99, 235, 0.32)',
+        isDark ? 'rgba(56, 189, 248, 0.26)' : 'rgba(14, 165, 233, 0.22)',
+        isPortrait
+      );
+
+      drawLiquidRibbon(
+        isDark,
+        ribbonSteps,
+        2.15,
+        0.46,
+        bandHeight * 0.78,
+        isDark ? 'rgba(14, 165, 233, 0.10)' : 'rgba(14, 165, 233, 0.065)',
+        isDark ? 'rgba(125, 211, 252, 0.36)' : 'rgba(2, 132, 199, 0.26)',
+        isDark ? 'rgba(129, 140, 248, 0.24)' : 'rgba(79, 70, 229, 0.20)',
+        isPortrait
+      );
+
+      // ================================================================
+      // LAYER 3: 3D Tilted Gyroscopic Orbital Rings + Racing Light Beams
+      // ================================================================
+      const ringSegments = qualityTier === 'eco' ? 44 : qualityTier === 'balanced' ? 56 : 68;
+      const ringCount = qualityTier === 'eco' ? 2 : 3;
+      for (let rIdx = 0; rIdx < ringCount; rIdx++) {
+        drawOrbitalRing(ORBITAL_RINGS[rIdx], cx, cy, baseRadius, fov, ringSegments, isDark);
       }
 
-      for (let bucket = 0; bucket < BUCKET_COUNT; bucket++) {
-        ctx.strokeStyle = bucketPalette[bucket];
-        ctx.lineWidth = bucket >= BUCKET_COUNT - 2 ? (m.isMobile ? 1.5 : 1.6) : (m.isMobile ? 1.05 : 1.15);
-        ctx.beginPath();
-
-        let hasAny = false;
-        for (let f = 0; f < filamentCount; f++) {
-          if (filamentBuckets[f] !== bucket) continue;
-          hasAny = true;
-
-          const normF = f / denom;
-          const layerRatio = (normF - 0.5) * 2;
-          const ribbonSpread = ribbonSpreadBase * layerRatio;
-
-          const l21 = layerRatio * 2.1;
-          const sinL21 = Math.sin(l21);
-          const cosL21 = Math.cos(l21);
-
-          const l30 = layerRatio * 3.0;
-          const sinL30 = Math.sin(l30);
-          const cosL30 = Math.cos(l30);
-
-          const l42 = layerRatio * 4.2;
-          const sinL42 = Math.sin(l42);
-          const cosL42 = Math.cos(l42);
-
-          const l26 = layerRatio * 2.6;
-          const sinL26 = Math.sin(l26);
-          const cosL26 = Math.cos(l26);
-
-          const offsetXConst = ribbonSpread * m.offsetXRatio + pointer.smoothX * 16 * layerRatio;
-          const offsetYConst = ribbonSpread * m.offsetYRatio + pointer.smoothY * 16 * layerRatio;
-
-          let prevX =
-            baseXArr[0] +
-            (cosU4[0] * cosL26 - sinU4[0] * sinL26) * foldXAmp +
-            offsetXConst;
-          let prevY =
-            baseYArr[0] +
-            (sinU1[0] * cosL21 + cosU1[0] * sinL21) * waveAmp1 +
-            (cosU2[0] * cosL30 + sinU2[0] * sinL30) * waveAmp2 +
-            (sinU3[0] * cosL42 + cosU3[0] * sinL42) * waveAmp3 +
-            offsetYConst;
-
-          ctx.moveTo(prevX, prevY);
-
-          for (let s = 1; s <= steps; s++) {
-            const ptX =
-              baseXArr[s] +
-              (cosU4[s] * cosL26 - sinU4[s] * sinL26) * foldXAmp +
-              offsetXConst;
-            const ptY =
-              baseYArr[s] +
-              (sinU1[s] * cosL21 + cosU1[s] * sinL21) * waveAmp1 +
-              (cosU2[s] * cosL30 + sinU2[s] * sinL30) * waveAmp2 +
-              (sinU3[s] * cosL42 + cosU3[s] * sinL42) * waveAmp3 +
-              offsetYConst;
-
-            ctx.quadraticCurveTo(prevX, prevY, (prevX + ptX) * 0.5, (prevY + ptY) * 0.5);
-            prevX = ptX;
-            prevY = ptY;
-          }
-          ctx.lineTo(prevX, prevY);
-        }
-
-        if (hasAny) {
-          ctx.stroke();
-        }
-      }
-
-      // 3. Optional Subtle Cross-Mesh Weave (only on high-tier desktop GPUs)
-      if (m.drawCrossMesh) {
-        const crossStride = 3;
-        const crossSteps = 6;
-        ctx.lineWidth = 0.8;
-        ctx.strokeStyle = isDark ? 'rgba(38, 125, 250, 0.075)' : 'rgba(29, 98, 232, 0.095)';
-        ctx.beginPath();
-        for (let s = 0; s <= steps; s += crossStride) {
-          const u = s / steps;
-          for (let k = 0; k <= crossSteps; k++) {
-            const layerRatio = (k / crossSteps - 0.5) * 2;
-            const pt = getWavePointDirect(
-              u,
-              layerRatio,
-              simTime,
-              pointer.smoothX,
-              pointer.smoothY,
-              m
-            );
-            if (k === 0) {
-              ctx.moveTo(pt.x, pt.y);
-            } else {
-              ctx.lineTo(pt.x, pt.y);
-            }
-          }
-        }
-        ctx.stroke();
-      }
+      // ================================================================
+      // LAYER 4: True 3D Rotating Faceted Liquid-Glass Crystal Core
+      // ================================================================
+      drawCrystalCore(
+        cx,
+        cy,
+        baseRadius,
+        fov,
+        isDark,
+        qualityTier !== 'eco'
+      );
 
       ctx.globalAlpha = 1;
       ctx.restore();
@@ -634,8 +878,7 @@ export function Hero({
     const tick = (timestamp: number) => {
       animationFrameId = 0;
 
-      // Prioritize silky-smooth scrolling: while user is actively scrolling, paint every other frame
-      // so the browser compositor has full GPU headroom, then seamlessly resume full frame rate
+      // Keep scrolling 100% buttery smooth by alternating canvas paints while actively scrolling
       const isActivelyScrolling = timestamp - lastScrollAt < 140;
       if (isActivelyScrolling) {
         scrollFrameSkip = !scrollFrameSkip;
@@ -676,7 +919,6 @@ export function Hero({
         resizeTimer = null;
         const changed = initScene(false);
         if (changed) {
-          // Draw synchronously immediately after buffer resize so no blank/corrupt frame ever shows
           lastTimestamp = performance.now();
           renderFrame(lastTimestamp);
           scheduleLoop();
@@ -700,7 +942,6 @@ export function Hero({
     const handleVisibilityChange = () => {
       isDocumentVisible = !document.hidden;
       if (isDocumentVisible) {
-        // Force an immediate synchronous repaint on Android/iOS resume to clear any stale GPU surface
         initScene(false);
         lastTimestamp = performance.now();
         renderFrame(lastTimestamp);
@@ -733,7 +974,6 @@ export function Hero({
     );
     observer.observe(section);
 
-    // Cache theme changes outside the render loop for zero DOM reads inside requestAnimationFrame
     const themeObserver = new MutationObserver(() => {
       isDarkTheme = document.documentElement.classList.contains('dark');
       lastTimestamp = performance.now();
@@ -790,7 +1030,7 @@ export function Hero({
         }
       `}</style>
 
-      {/* Full-Viewport Auto-Smooth 3D Blue Silk Mesh Wave Canvas Backdrop */}
+      {/* Full-Viewport Auto-Smooth 3D Liquid-Prism Aurora, Crystal Core & Orbital Light Rings Backdrop */}
       <div className="absolute inset-0 z-0 pointer-events-none overflow-hidden bg-[#FFFFFF] dark:bg-[#000000] transition-colors duration-300" aria-hidden="true">
         <canvas
           ref={canvasRef}
@@ -802,7 +1042,7 @@ export function Hero({
           className="hidden dark:block absolute inset-0"
           style={{
             background:
-              'radial-gradient(ellipse 62% 46% at 50% 48%, rgba(0,0,0,0.34) 0%, rgba(0,0,0,0.06) 65%, rgba(0,0,0,0.58) 100%)',
+              'radial-gradient(ellipse 64% 48% at 50% 48%, rgba(0,0,0,0.38) 0%, rgba(0,0,0,0.08) 64%, rgba(0,0,0,0.62) 100%)',
           }}
         />
         {/* Light-mode Center Soft Readability Halo */}
@@ -810,7 +1050,7 @@ export function Hero({
           className="block dark:hidden absolute inset-0"
           style={{
             background:
-              'radial-gradient(ellipse 64% 44% at 50% 48%, rgba(255,255,255,0.46) 0%, rgba(255,255,255,0.06) 68%, rgba(255,255,255,0.28) 100%)',
+              'radial-gradient(ellipse 64% 46% at 50% 48%, rgba(255,255,255,0.52) 0%, rgba(255,255,255,0.08) 68%, rgba(255,255,255,0.32) 100%)',
           }}
         />
         <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#FFFFFF] dark:from-[#000000] to-transparent" />
@@ -818,11 +1058,11 @@ export function Hero({
 
       {customHeroBg && (
         <div className="absolute inset-0 z-0 overflow-hidden opacity-15 pointer-events-none">
-          <img 
+          <img
             onClick={(e) => { if (isEditMode && onSelectElement) { e.stopPropagation(); onSelectElement('hero_bg'); } }}
-            src={customHeroBg} 
-            alt="Custom Hero Spotlight" 
-            className={`w-full h-full object-cover select-none transition-all duration-500 ${isEditMode ? 'cursor-pointer pointer-events-auto border-2 border-white/30' : ''}`} 
+            src={customHeroBg}
+            alt="Custom Hero Spotlight"
+            className={`w-full h-full object-cover select-none transition-all duration-500 ${isEditMode ? 'cursor-pointer pointer-events-auto border-2 border-white/30' : ''}`}
             referrerPolicy="no-referrer"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-[#FFFFFF] dark:from-[#000000] via-transparent to-[#FFFFFF] dark:to-[#000000]" />
@@ -867,7 +1107,7 @@ export function Hero({
 
           {/* Existing Buttons (Preserved Unchanged) */}
           <div className="flex flex-row items-center justify-center gap-3 sm:gap-4 pt-2 w-full max-w-sm sm:max-w-none">
-            <div 
+            <div
               onClick={(e) => {
                 if (isEditMode && onSelectElement) {
                   e.stopPropagation();
@@ -909,7 +1149,7 @@ export function Hero({
               </button>
             </div>
 
-            <div 
+            <div
               onClick={(e) => {
                 if (isEditMode && onSelectElement) {
                   e.stopPropagation();

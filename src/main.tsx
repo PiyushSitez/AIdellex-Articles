@@ -2,6 +2,7 @@ import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
+import {initPwaAutoUpdater} from './lib/pwaAutoUpdater';
 
 // Silently suppress Vite websocket connection and HMR errors in proxied environments
 if (typeof window !== 'undefined') {
@@ -39,30 +40,8 @@ if (typeof window !== 'undefined') {
   window.addEventListener('unhandledrejection', handleGlobalRejection, { capture: true });
 }
 
-// Register service worker for PWA support and force update for existing mobile installs
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js')
-      .then((reg) => {
-        // Aggressively check for SW updates so already-installed mobile apps refresh icons and cache
-        reg.update().catch(() => {});
-        reg.onupdatefound = () => {
-          const installingWorker = reg.installing;
-          if (installingWorker) {
-            installingWorker.onstatechange = () => {
-              if (installingWorker.state === 'installed' && navigator.serviceWorker.controller) {
-                // New service worker activated, reload caches
-                console.log('New PWA service worker installed. Assets updated.');
-              }
-            };
-          }
-        };
-      })
-      .catch((err) => {
-        console.error('PWA Service Worker registration failed:', err);
-      });
-  });
-}
+// Automatically keep installed mobile PWAs and all mobile/desktop browsers synced & refreshed on updates
+initPwaAutoUpdater();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

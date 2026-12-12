@@ -1,8 +1,10 @@
 {
+  "id": "/",
   "name": "Aidellex",
   "short_name": "Aidellex",
   "description": "Premium Digital Intelligence, Future Tech and Digital Earning Briefings.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#000000",
   "theme_color": "#000000",

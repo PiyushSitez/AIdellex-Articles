@@ -1,101 +1,137 @@
-const CACHE_NAME = 'aidellex-cache-v4';
-const ASSETS_TO_CACHE = [
-  '/',
-  '/index.html',
+const SW_VERSION = 'v20261212094200';
+const CACHE_NAME = `aidellex-cache-${SW_VERSION}`;
+const SHELL_ASSETS = [
   '/favicon.png',
-  '/favicon.png?v=6',
-  '/favicon-32x32.png',
-  '/favicon-32x32.png?v=6',
-  '/favicon-16x16.png',
-  '/favicon-16x16.png?v=6',
-  '/favicon.ico',
-  '/favicon.ico?v=6',
-  '/logo.png',
   '/logo-192.png',
-  '/logo-192.png?v=6',
   '/logo-512.png',
-  '/logo-512.png?v=6',
   '/apple-touch-icon.png',
-  '/apple-touch-icon.png?v=6',
-  '/manifest.json'
+  '/manifest.json',
 ];
 
 self.addEventListener('install', (event) => {
-  // Instantly take over without waiting for tabs to close
+  // Take over immediately without waiting for existing tabs/PWA windows to close
   self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(ASSETS_TO_CACHE).catch((err) => {
-        console.warn('Pre-caching some assets failed:', err);
-      });
+      return cache.addAll(SHELL_ASSETS).catch(() => {});
     })
   );
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((cacheNames) => {
-      return Promise.all(
-        cacheNames.map((cache) => {
-          if (cache !== CACHE_NAME) {
-            console.log('Purging legacy cache:', cache);
-            return caches.delete(cache);
-          }
+    caches
+      .keys()
+      .then((cacheNames) =>
+        Promise.all(
+          cacheNames.map((cacheName) => {
+            if (cacheName !== CACHE_NAME) {
+              return caches.delete(cacheName);
+            }
+            return Promise.resolve(false);
+          })
+        )
+      )
+      .then(() => self.clients.claim())
+      .then(() =>
+        self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+          clients.forEach((client) => {
+            client.postMessage({
+              type: 'AIDELLEX_SW_ACTIVATED',
+              version: SW_VERSION,
+            });
+          });
         })
-      );
-    }).then(() => self.clients.claim())
+      )
   );
 });
 
-self.addEventListener('fetch', (event) => {
-  const url = new URL(event.request.url);
-  
-  // Only handle GET requests and local scope
-  if (event.request.method !== 'GET') return;
-  if (!url.origin.startsWith(self.location.origin)) return;
+self.addEventListener('message', (event) => {
+  const data = event.data;
+  if (!data || typeof data !== 'object') return;
 
-  // Avoid caching development environment websockets or dynamic admin dashboards
-  if (url.pathname.startsWith('/api') || url.pathname.includes('hot-update') || url.pathname.startsWith('/@')) {
+  if (data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  } else if (data.type === 'CLEAR_ALL_CACHES') {
+    event.waitUntil(
+      caches.keys().then((keys) => Promise.all(keys.map((key) => caches.delete(key))))
+    );
+  }
+});
+
+self.addEventListener('fetch', (event) => {
+  const request = event.request;
+  if (request.method !== 'GET') return;
+
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+
+  // Never intercept API routes, version checks, SW script itself, or Vite dev/HMR endpoints
+  if (
+    url.pathname.startsWith('/api/') ||
+    url.pathname === '/version.json' ||
+    url.pathname === '/sw.js' ||
+    url.pathname.includes('hot-update') ||
+    url.pathname.startsWith('/@') ||
+    url.pathname.startsWith('/src/') ||
+    url.pathname.startsWith('/node_modules/')
+  ) {
     return;
   }
 
-  // Network-first strategy for logos and manifest to ensure installed mobile PWAs update assets immediately
-  const isLogoOrManifest = url.pathname.includes('logo') || url.pathname.includes('manifest') || url.pathname.includes('favicon') || url.pathname.includes('apple-touch-icon');
+  const acceptHeader = request.headers.get('accept') || '';
+  const isHtmlNavigation =
+    request.mode === 'navigate' ||
+    acceptHeader.includes('text/html') ||
+    url.pathname === '/' ||
+    url.pathname === '/index.html';
 
-  if (isLogoOrManifest) {
+  // 1. HTML navigations: ALWAYS Network-First (no-cache) so updates appear immediately.
+  // Only fall back to cache when completely offline.
+  if (isHtmlNavigation) {
     event.respondWith(
-      fetch(event.request)
+      fetch(request, { cache: 'no-cache' })
         .then((response) => {
           if (response && response.status === 200) {
-            const responseToCache = response.clone();
-            caches.open(CACHE_NAME).then((cache) => {
-              cache.put(event.request, responseToCache);
-            });
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {});
           }
           return response;
         })
-        .catch(() => caches.match(event.request))
+        .catch(() =>
+          caches.match(request).then((cached) => cached || caches.match('/'))
+        )
     );
     return;
   }
 
-  // Stale-while-revalidate for standard assets
-  event.respondWith(
-    caches.match(event.request).then((cachedResponse) => {
-      const networkFetch = fetch(event.request)
-        .then((response) => {
-          if (!response || response.status !== 200) {
-            return response;
+  // 2. Vite hashed production bundles (/assets/*): Cache-First (immutable per deploy)
+  if (url.pathname.startsWith('/assets/')) {
+    event.respondWith(
+      caches.match(request).then((cached) => {
+        if (cached) return cached;
+        return fetch(request).then((response) => {
+          if (response && response.status === 200) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {});
           }
-          const responseToCache = response.clone();
-          caches.open(CACHE_NAME).then((cache) => {
-            cache.put(event.request, responseToCache);
-          });
           return response;
-        })
-        .catch(() => cachedResponse);
+        });
+      })
+    );
+    return;
+  }
 
-      return cachedResponse || networkFetch;
-    })
+  // 3. Manifest, logos, favicons, and other local assets: Network-First so updates sync cleanly
+  event.respondWith(
+    fetch(request, { cache: 'no-cache' })
+      .then((response) => {
+        if (response && response.status === 200) {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {});
+        }
+        return response;
+      })
+      .catch(() => caches.match(request))
   );
 });
