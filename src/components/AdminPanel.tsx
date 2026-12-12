@@ -29,10 +29,7 @@ import {
   validateArticleContent
 } from '../lib/articleEngine';
 import { IsolatedArticleRenderer } from './IsolatedArticleRenderer';
-import {
-  IPHONE_18_PRO_HERO_HTML_SNIPPET,
-  isIPhone18ProArticle
-} from './IPhone18ProHeroBanner';
+import { isIPhone18ProArticle } from './IPhone18ProHeroBanner';
 import SorterControl from './SorterControl';
 import BrandingSettings from './BrandingSettings';
 import { Logo } from './Logo';
@@ -3629,20 +3626,6 @@ export default function AdminPanel({
                             <span>{formContent ? `${formContent.split('\n').length} lines` : '0 lines'}</span>
                           </div>
                           <div className="flex items-center gap-3">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setFormContent((prev) =>
-                                  prev.trim()
-                                    ? `${IPHONE_18_PRO_HERO_HTML_SNIPPET}\n\n${prev}`
-                                    : IPHONE_18_PRO_HERO_HTML_SNIPPET
-                                );
-                                triggerNotify('Inserted iPhone 18 Pro dynamic theme hero banner.');
-                              }}
-                              className="text-[11px] font-sans font-medium text-[#1967D2] dark:text-[#8AB4F8] hover:underline cursor-pointer transition-colors"
-                            >
-                              + iPhone 18 Pro Hero
-                            </button>
                             {formContent.trim().length > 0 && (
                               <button
                                 type="button"

@@ -391,6 +391,19 @@ export function getArticleHeadingFontCss(article?: { content?: string; seoKeywor
 }
 
 /**
+ * Permanently strips any legacy/accidental `.aidellex-iphone18-hero` burgundy cutout banner
+ * markup and its scoped style block so broken iPhone 18 Pro banner blocks never appear in articles.
+ */
+export function stripLegacyIPhone18ProHeroMarkup(rawHtml: string): string {
+  if (!rawHtml) return '';
+  return rawHtml
+    .replace(/<style\b[^>]*>[\s\S]*?\.aidellex-iphone18-hero[\s\S]*?<\/style>\s*/gi, '')
+    .replace(/<section\b[^>]*class\s*=\s*["'][^"']*aidellex-iphone18-hero[^"']*["'][^>]*>[\s\S]*?<\/section>\s*/gi, '')
+    .replace(/<img\b[^>]*(?:iphone-18-pro-cutout|deep\s+burgundy\s+titanium)[^>]*\/?>/gi, '')
+    .trim();
+}
+
+/**
  * Combines HTML, Custom CSS, and optional Typography overrides into a single
  * Supabase-compatible content string without altering database schema.
  */
@@ -399,7 +412,7 @@ export function composeArticleContent(
   customCss: string,
   typography: ArticleTypographySettings
 ): string {
-  const cleanHtml = (html || '').trim();
+  const cleanHtml = stripLegacyIPhone18ProHeroMarkup(html || '');
   const cleanCss = (customCss || '').trim();
 
   const parts: string[] = [];
@@ -500,7 +513,7 @@ export function extractEditorParts(storedContent: string): ExtractedEditorParts 
   );
 
   result.css = extractedCssBlocks.join('\n\n');
-  result.html = working.trim();
+  result.html = stripLegacyIPhone18ProHeroMarkup(working);
   return result;
 }
 
@@ -510,7 +523,7 @@ export function extractEditorParts(storedContent: string): ExtractedEditorParts 
  */
 export function extractPlainTextExcerpt(rawContent: string, maxLength: number = 160): string {
   if (!rawContent) return '';
-  const withoutBlocks = rawContent
+  const withoutBlocks = stripLegacyIPhone18ProHeroMarkup(rawContent)
     .replace(/<head\b[^>]*>[\s\S]*?<\/head>/gi, ' ')
     .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, ' ')
     .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ' ');
@@ -879,6 +892,10 @@ export function buildIsolatedArticleSrcDoc(options: {
     allStyles.forEach((styleEl) => {
       const isTypographyOverride = styleEl.getAttribute('data-aidellex-typography') === 'true';
       const rawStyleText = styleEl.textContent || '';
+      if (rawStyleText.includes('.aidellex-iphone18-hero')) {
+        styleEl.parentNode?.removeChild(styleEl);
+        return;
+      }
       if (rawStyleText.trim()) {
         const sanitized = sanitizeArticleCss(rawStyleText);
         sanitized.approvedFontImports.forEach((url) => approvedFontLinks.add(url));
@@ -895,6 +912,13 @@ export function buildIsolatedArticleSrcDoc(options: {
 
     // 3. Preserve body classes & inline styles if author pasted a full HTML document
     if (doc.body) {
+      // Remove any legacy/broken iPhone 18 Pro burgundy banner nodes from article DOM
+      doc.body
+        .querySelectorAll(
+          '.aidellex-iphone18-hero, img[src*="iphone-18-pro-cutout"], img[alt*="deep burgundy titanium" i]'
+        )
+        .forEach((el) => el.parentNode?.removeChild(el));
+
       bodyClassAttr = doc.body.getAttribute('class') || '';
       const rawBodyStyle = doc.body.getAttribute('style') || '';
       if (rawBodyStyle) {
