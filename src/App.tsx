@@ -1215,7 +1215,7 @@ export default function App() {
                 });
               }
               return source;
-            })().slice(0, 4);
+            })().slice(0, 3);
 
             if (trendingTechBriefs.length === 0) {
               if (isLoadingArticles) {
@@ -1226,13 +1226,10 @@ export default function App() {
                         Trending Tech Articles
                       </h2>
                     </div>
-                    <div className="space-y-6">
-                      <ArticleCardSkeleton isHorizontal={true} />
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                        <ArticleCardSkeleton />
-                        <ArticleCardSkeleton />
-                        <ArticleCardSkeleton />
-                      </div>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                      <ArticleCardSkeleton />
+                      <ArticleCardSkeleton />
+                      <ArticleCardSkeleton />
                     </div>
                   </section>
                 );
@@ -1254,32 +1251,16 @@ export default function App() {
                   </button>
                 </div>
 
-                <div className="space-y-6">
-                  {/* Top Highlighted Horizontal Card */}
-                  {trendingTechBriefs[0] && (
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                  {trendingTechBriefs.map((art) => (
                     <ArticleCard 
-                      article={trendingTechBriefs[0]} 
-                      isHorizontal={true} 
+                      key={art.id} 
+                      article={art} 
                       isEditMode={isEditMode}
                       activeElementId={activeElementId}
                       onSelectElement={setActiveElementId}
                     />
-                  )}
-
-                  {/* Secondary Briefs in 3-column format */}
-                  {trendingTechBriefs.length > 1 && (
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                      {trendingTechBriefs.slice(1, 4).map((art) => (
-                        <ArticleCard 
-                          key={art.id} 
-                          article={art} 
-                          isEditMode={isEditMode}
-                          activeElementId={activeElementId}
-                          onSelectElement={setActiveElementId}
-                        />
-                      ))}
-                    </div>
-                  )}
+                  ))}
                 </div>
               </section>
             );
