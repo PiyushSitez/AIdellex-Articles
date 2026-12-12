@@ -1,5 +1,6 @@
-import React, { useEffect, useRef } from 'react';
-import { ArrowLeft, ChevronRight, Clock, Calendar } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, ChevronRight, Clock, Calendar, Share2, Check, Copy, X } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { Article } from '../types';
 import { Link } from './Link';
 import { Logo } from './Logo';
@@ -32,12 +33,75 @@ export function ArticleDetail({
   theme
 }: ArticleDetailProps) {
   const progressBarRef = useRef<HTMLDivElement | null>(null);
+  const [shareSheetOpen, setShareSheetOpen] = useState(false);
+  const [copiedShareLink, setCopiedShareLink] = useState(false);
   const isIPhone18Pro = isIPhone18ProArticle(article);
   const articleHeadingFontCss = getArticleHeadingFontCss(article);
   const semanticTextBlocks = React.useMemo(
     () => extractCleanSemanticBlocks(article.content || ''),
     [article.content]
   );
+
+  const getCanonicalShareUrl = () => {
+    if (typeof window !== 'undefined' && window.location?.origin) {
+      return `${window.location.origin}${getArticleLink(article)}`;
+    }
+    return `https://aidellex.in${getArticleLink(article)}`;
+  };
+
+  const handleCopyShareLink = async () => {
+    const url = getCanonicalShareUrl();
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(url);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = url;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      setCopiedShareLink(true);
+      window.setTimeout(() => setCopiedShareLink(false), 1800);
+    } catch {
+      // Ignore clipboard permission errors cleanly
+    }
+  };
+
+  const handleShareArticle = async () => {
+    const url = getCanonicalShareUrl();
+    const shareData = {
+      title: article.title,
+      text: article.summary || article.title,
+      url,
+    };
+
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share(shareData);
+        return;
+      } catch (err: any) {
+        if (err?.name === 'AbortError') {
+          return;
+        }
+        // Fall back to in-app device-adapted share sheet if Web Share API is blocked (e.g. desktop/iframe)
+      }
+    }
+
+    setShareSheetOpen(true);
+  };
+
+  useEffect(() => {
+    if (!shareSheetOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShareSheetOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [shareSheetOpen]);
 
   const handleElementClick = (field: 'title' | 'summary' | 'thumbnail' | 'content', e: React.MouseEvent) => {
     if (isEditMode && onSelectElement) {
@@ -314,10 +378,10 @@ export function ArticleDetail({
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
         
         {/* TOP CONTROLS & BREADCRUMBS */}
-        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between pb-4 mb-4">
+        <div className="flex items-center justify-between gap-3 pb-4 mb-4">
           
           {/* Back button & Breadcrumb */}
-          <div className="flex flex-wrap items-center gap-2 text-xs md:text-sm text-[#5F6368] dark:text-zinc-400">
+          <div className="flex flex-wrap items-center gap-2 text-xs md:text-sm text-[#5F6368] dark:text-zinc-400 min-w-0">
             <button 
               onClick={onBack}
               className="flex items-center gap-1.5 text-[#174EA6] bg-[#E8F0FE] hover:bg-[#D2E3FC] transition-colors cursor-pointer mr-2 py-1.5 px-3.5 rounded-full font-medium"
@@ -353,6 +417,21 @@ export function ArticleDetail({
             <ChevronRight className="h-3.5 w-3.5 hidden sm:inline" />
             <span className="text-[#1F1F1F] dark:text-zinc-200 font-medium truncate max-w-[220px] hidden sm:inline">{article.title}</span>
           </div>
+
+          {/* Transparent small Share icon button (no circle, no background) */}
+          <button
+            type="button"
+            onClick={handleShareArticle}
+            aria-label="Share article"
+            title="Share article"
+            className="shrink-0 p-1 bg-transparent border-0 text-[#5F6368] hover:text-[#1F1F1F] dark:text-zinc-400 dark:hover:text-white transition-colors cursor-pointer"
+          >
+            {copiedShareLink ? (
+              <Check className="h-[18px] w-[18px] text-emerald-500" />
+            ) : (
+              <Share2 className="h-[18px] w-[18px]" />
+            )}
+          </button>
 
         </div>
 
@@ -558,6 +637,120 @@ export function ArticleDetail({
         </div>
 
       </div>
+
+      {/* FALLBACK DEVICE-ADAPTIVE SHARE SHEET (when native OS Web Share API isn't supported) */}
+      <AnimatePresence>
+        {shareSheetOpen && (() => {
+          const shareUrl = getCanonicalShareUrl();
+          const encodedUrl = encodeURIComponent(shareUrl);
+          const encodedText = encodeURIComponent(`${article.title} — ${shareUrl}`);
+          const encodedTitle = encodeURIComponent(article.title);
+
+          const shareChannels = [
+            {
+              name: 'WhatsApp',
+              href: `https://wa.me/?text=${encodedText}`,
+              accent: 'bg-[#25D366]/15 text-[#128C7E] dark:text-[#4ADE80]',
+              letter: 'W',
+            },
+            {
+              name: 'Telegram',
+              href: `https://t.me/share/url?url=${encodedUrl}&text=${encodedTitle}`,
+              accent: 'bg-[#229ED9]/15 text-[#0284C7] dark:text-[#38BDF8]',
+              letter: 'T',
+            },
+            {
+              name: 'X',
+              href: `https://twitter.com/intent/tweet?text=${encodedTitle}&url=${encodedUrl}`,
+              accent: 'bg-black/10 text-[#1F1F1F] dark:bg-white/10 dark:text-white',
+              letter: 'X',
+            },
+            {
+              name: 'LinkedIn',
+              href: `https://www.linkedin.com/sharing/share-offsite/?url=${encodedUrl}`,
+              accent: 'bg-[#0A66C2]/15 text-[#0A66C2] dark:text-[#60A5FA]',
+              letter: 'in',
+            },
+          ];
+
+          return (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18 }}
+              onClick={() => setShareSheetOpen(false)}
+              className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs p-0 sm:p-4"
+            >
+              <motion.div
+                initial={{ opacity: 0, y: 24, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 20, scale: 0.98 }}
+                transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                onClick={(e) => e.stopPropagation()}
+                className="w-full sm:max-w-sm rounded-t-[24px] sm:rounded-[24px] bg-white dark:bg-[#111216] border border-black/10 dark:border-white/10 p-5 space-y-4 shadow-2xl"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <h3 className="font-display font-bold text-base text-[#1F1F1F] dark:text-white">
+                    Share
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setShareSheetOpen(false)}
+                    aria-label="Close share menu"
+                    className="p-1 text-[#5F6368] hover:text-[#1F1F1F] dark:text-zinc-400 dark:hover:text-white transition-colors cursor-pointer"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-4 gap-2.5">
+                  {shareChannels.map((ch) => (
+                    <a
+                      key={ch.name}
+                      href={ch.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => setShareSheetOpen(false)}
+                      className="flex flex-col items-center gap-1.5 p-2.5 rounded-2xl hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+                    >
+                      <span className={`h-11 w-11 rounded-full flex items-center justify-center font-display font-bold text-sm ${ch.accent}`}>
+                        {ch.letter}
+                      </span>
+                      <span className="text-[11px] font-sans text-[#3C4043] dark:text-zinc-300">
+                        {ch.name}
+                      </span>
+                    </a>
+                  ))}
+                </div>
+
+                <div className="flex items-center gap-2 rounded-xl bg-[#F4F6F9] dark:bg-white/[0.06] border border-black/5 dark:border-white/10 px-3 py-2">
+                  <span className="text-xs font-sans text-[#5F6368] dark:text-zinc-400 truncate flex-1 select-all">
+                    {shareUrl}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleCopyShareLink}
+                    className="shrink-0 inline-flex items-center gap-1.5 text-xs font-medium text-[#1967D2] dark:text-[#8AB4F8] hover:underline cursor-pointer"
+                  >
+                    {copiedShareLink ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-emerald-500" />
+                        <span className="text-emerald-600 dark:text-emerald-400">Copied</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5" />
+                        <span>Copy</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </motion.div>
+            </motion.div>
+          );
+        })()}
+      </AnimatePresence>
 
     </div>
   );
