@@ -25,15 +25,30 @@ const TECH_COMPANIES = [
   'GOOGLE',
 ];
 
-interface SparkParticle {
-  u: number;
-  vOffset: number;
-  speed: number;
-  size: number;
-  isGold: boolean;
-  twinkleSpeed: number;
-  twinklePhase: number;
-  baseAlpha: number;
+type QualityTier = 'high' | 'balanced' | 'eco';
+
+// Detect an optimal starting quality tier based on device hardware signals (auto-adaptive)
+function detectInitialQualityTier(viewportWidth: number): QualityTier {
+  if (typeof navigator === 'undefined') return viewportWidth < 768 ? 'balanced' : 'high';
+  const nav = navigator as Navigator & {
+    deviceMemory?: number;
+    connection?: { saveData?: boolean; effectiveType?: string };
+  };
+  const cores = typeof nav.hardwareConcurrency === 'number' ? nav.hardwareConcurrency : 4;
+  const memory = typeof nav.deviceMemory === 'number' ? nav.deviceMemory : 4;
+  const saveData = Boolean(nav.connection?.saveData);
+  const isMobile = viewportWidth < 768;
+
+  if (saveData || cores <= 2 || memory <= 2) {
+    return 'eco';
+  }
+  if (isMobile) {
+    return cores <= 4 || memory <= 4 ? 'eco' : 'balanced';
+  }
+  if (cores <= 4 || memory <= 4) {
+    return 'balanced';
+  }
+  return 'high';
 }
 
 // Pre-bake radial glow sprites once in memory for zero per-frame gradient allocations
@@ -149,7 +164,7 @@ export function Hero({
     return () => mediaQuery.removeEventListener('change', handleChange);
   }, []);
 
-  // GPU-Safe, VSync-Buffered 3D Blue Silk Mesh Wave + Golden Stardust Motion Graphic
+  // Auto-Adaptive, GPU-Safe, VSync-Buffered 3D Blue Silk Mesh Wave Motion Graphic
   useEffect(() => {
     const canvas = canvasRef.current;
     const section = sectionRef.current;
@@ -167,53 +182,30 @@ export function Hero({
     let width = 0;
     let height = 0;
     let dpr = 1;
-    let sparks: SparkParticle[] = [];
     let lastTimestamp = performance.now();
     let simTime = 1.4;
     let isDarkTheme = document.documentElement.classList.contains('dark');
     let resizeTimer: number | null = null;
     let orientationTimer: number | null = null;
 
-    // Dark-mode pre-baked radial sprites
+    // Auto-Adaptive Performance Engine state
+    let qualityTier: QualityTier = detectInitialQualityTier(window.innerWidth || 1024);
+    let emaFrameMs = 16.67;
+    let framesSinceTierCheck = 0;
+    let lastScrollAt = 0;
+    let scrollFrameSkip = false;
+
+    // Pre-baked radial under-glow sprites (no sparkles/stars — clean silk wave only)
     const blueVolumeSpriteDark = createGlowSprite(128, [
-      [0, 'rgba(22, 92, 245, 0.32)'],
-      [0.48, 'rgba(12, 52, 168, 0.14)'],
+      [0, 'rgba(22, 92, 245, 0.30)'],
+      [0.48, 'rgba(12, 52, 168, 0.13)'],
       [1, 'rgba(0, 0, 0, 0)'],
     ]);
 
-    const goldSparkSpriteDark = createGlowSprite(36, [
-      [0, 'rgba(255, 248, 210, 1)'],
-      [0.24, 'rgba(253, 224, 115, 0.92)'],
-      [0.54, 'rgba(245, 158, 11, 0.35)'],
-      [1, 'rgba(245, 158, 11, 0)'],
-    ]);
-
-    const iceSparkSpriteDark = createGlowSprite(36, [
-      [0, 'rgba(255, 255, 255, 1)'],
-      [0.24, 'rgba(195, 228, 255, 0.9)'],
-      [0.54, 'rgba(59, 130, 246, 0.35)'],
-      [1, 'rgba(59, 130, 246, 0)'],
-    ]);
-
-    // Light-mode pre-baked radial sprites
     const blueVolumeSpriteLight = createGlowSprite(128, [
-      [0, 'rgba(37, 99, 235, 0.19)'],
-      [0.5, 'rgba(59, 130, 246, 0.085)'],
+      [0, 'rgba(37, 99, 235, 0.18)'],
+      [0.5, 'rgba(59, 130, 246, 0.08)'],
       [1, 'rgba(255, 255, 255, 0)'],
-    ]);
-
-    const goldSparkSpriteLight = createGlowSprite(36, [
-      [0, 'rgba(217, 119, 6, 0.96)'],
-      [0.26, 'rgba(245, 158, 11, 0.85)'],
-      [0.55, 'rgba(251, 191, 36, 0.32)'],
-      [1, 'rgba(251, 191, 36, 0)'],
-    ]);
-
-    const iceSparkSpriteLight = createGlowSprite(36, [
-      [0, 'rgba(29, 78, 216, 0.96)'],
-      [0.26, 'rgba(37, 99, 235, 0.82)'],
-      [0.55, 'rgba(96, 165, 250, 0.32)'],
-      [1, 'rgba(96, 165, 250, 0)'],
     ]);
 
     const pointer = {
@@ -224,7 +216,8 @@ export function Hero({
     };
 
     // Pre-allocated typed lookup tables to avoid per-frame allocations and redundant trig calls
-    const MAX_STEPS = 60;
+    const MAX_STEPS = 44;
+    const MAX_FILAMENTS = 40;
     const baseXArr = new Float32Array(MAX_STEPS + 1);
     const baseYArr = new Float32Array(MAX_STEPS + 1);
     const sinU1 = new Float32Array(MAX_STEPS + 1);
@@ -236,37 +229,62 @@ export function Hero({
     const cosU4 = new Float32Array(MAX_STEPS + 1);
     const sinU4 = new Float32Array(MAX_STEPS + 1);
 
-    // Pre-baked color strings for dark & light modes (32 levels of ridgePulse)
-    const COLOR_STEPS = 32;
-    const darkFilamentColors: string[] = new Array(COLOR_STEPS);
-    const lightFilamentColors: string[] = new Array(COLOR_STEPS);
-    for (let i = 0; i < COLOR_STEPS; i++) {
-      const p = i / (COLOR_STEPS - 1);
-      const alphaD = 0.14 + p * 0.27;
+    // 5-bucket stroke batching reduces 28-44 GPU stroke flushes/frame down to just 5 draw calls!
+    const BUCKET_COUNT = 5;
+    const filamentBuckets = new Uint8Array(MAX_FILAMENTS);
+    const darkBucketColors: string[] = new Array(BUCKET_COUNT);
+    const lightBucketColors: string[] = new Array(BUCKET_COUNT);
+    for (let b = 0; b < BUCKET_COUNT; b++) {
+      const p = b / (BUCKET_COUNT - 1);
+      const alphaD = 0.15 + p * 0.27;
       const rD = (16 + p * 56) | 0;
       const gD = (98 + p * 110) | 0;
       const bD = (224 + p * 31) | 0;
-      darkFilamentColors[i] = `rgba(${rD},${gD},${bD},${alphaD.toFixed(3)})`;
+      darkBucketColors[b] = `rgba(${rD},${gD},${bD},${alphaD.toFixed(3)})`;
 
-      const alphaL = 0.17 + p * 0.30;
+      const alphaL = 0.18 + p * 0.29;
       const rL = (18 + p * 26) | 0;
       const gL = (86 + p * 72) | 0;
       const bL = (214 + p * 41) | 0;
-      lightFilamentColors[i] = `rgba(${rL},${gL},${bL},${alphaL.toFixed(3)})`;
+      lightBucketColors[b] = `rgba(${rL},${gL},${bL},${alphaL.toFixed(3)})`;
     }
 
-    // Shared aspect-ratio-aware wave layout parameters so portrait mobile screens display a wide,
-    // full-bleed, sweeping silk wave instead of a pinched/shrunk diagonal strip.
-    const getWaveMetrics = (w: number, h: number) => {
+    const getMaxDprForTier = (tier: QualityTier) => {
+      if (tier === 'eco') return 1.0;
+      if (tier === 'balanced') return 1.25;
+      return 1.5;
+    };
+
+    // Shared aspect-ratio & quality-tier aware wave layout parameters
+    const getWaveMetrics = (w: number, h: number, tier: QualityTier) => {
       const isMobile = w < 768;
       const isPortrait = h > w * 1.05;
+
+      const filamentCount =
+        tier === 'eco'
+          ? isMobile ? 16 : 20
+          : tier === 'balanced'
+            ? isMobile ? 22 : 28
+            : isMobile ? 26 : 34;
+
+      const steps =
+        tier === 'eco'
+          ? isMobile ? 22 : 26
+          : tier === 'balanced'
+            ? isMobile ? 28 : 34
+            : isMobile ? 32 : 40;
+
+      const glowCount = tier === 'eco' ? 2 : tier === 'balanced' ? 3 : 4;
+      const drawCrossMesh = tier === 'high' && !isMobile;
 
       if (isPortrait || isMobile) {
         return {
           isMobile: true,
           isPortrait,
-          filamentCount: 28,
-          steps: 42,
+          filamentCount,
+          steps,
+          glowCount,
+          drawCrossMesh,
           // Overscan horizontally and sweep gracefully across the full portrait frame
           baseXStart: -0.26,
           baseXSpan: 1.52,
@@ -285,15 +303,16 @@ export function Hero({
           waveAmp3: h * 0.022,
           foldXAmp: w * 0.14,
           glowDia: Math.max(w * 1.05, h * 0.48),
-          sparkScale: 6.2,
         };
       }
 
       return {
         isMobile: false,
         isPortrait: false,
-        filamentCount: 44,
-        steps: 48,
+        filamentCount,
+        steps,
+        glowCount,
+        drawCrossMesh,
         baseXStart: -0.08,
         baseXSpan: 1.16,
         baseYStart: 0.88,
@@ -310,22 +329,18 @@ export function Hero({
         waveAmp3: h * 0.024,
         foldXAmp: w * 0.038,
         glowDia: 560,
-        sparkScale: 6.8,
       };
     };
 
-    const ensureSparks = (targetCount: number) => {
-      if (sparks.length === targetCount) return;
-      sparks = Array.from({ length: targetCount }, () => ({
-        u: Math.random(),
-        vOffset: (Math.random() - 0.5) * 1.8,
-        speed: 0.00030 + Math.random() * 0.00046,
-        size: 1.15 + Math.random() * 1.85,
-        isGold: Math.random() > 0.25,
-        twinkleSpeed: 1.6 + Math.random() * 2.3,
-        twinklePhase: Math.random() * Math.PI * 2,
-        baseAlpha: 0.50 + Math.random() * 0.50,
-      }));
+    const applyCanvasResolution = (nextWidth: number, nextHeight: number, targetDpr: number) => {
+      const pixelW = Math.max(1, Math.floor(nextWidth * targetDpr));
+      const pixelH = Math.max(1, Math.floor(nextHeight * targetDpr));
+      if (canvas.width !== pixelW || canvas.height !== pixelH) {
+        canvas.width = pixelW;
+        canvas.height = pixelH;
+      }
+      dpr = targetDpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
 
     const initScene = (force = false) => {
@@ -347,19 +362,8 @@ export function Hero({
       width = nextWidth;
       height = nextHeight;
 
-      const isMobile = width < 768;
-      // Crisp DPR on high-density mobile screens while staying well within safe mobile GPU memory budgets
-      dpr = Math.min(window.devicePixelRatio || 1, isMobile ? 1.75 : 1.5);
-
-      const pixelW = Math.max(1, Math.floor(width * dpr));
-      const pixelH = Math.max(1, Math.floor(height * dpr));
-      if (canvas.width !== pixelW || canvas.height !== pixelH) {
-        canvas.width = pixelW;
-        canvas.height = pixelH;
-      }
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-      ensureSparks(isMobile ? 54 : 88);
+      const targetDpr = Math.min(window.devicePixelRatio || 1, getMaxDprForTier(qualityTier));
+      applyCanvasResolution(width, height, targetDpr);
       return true;
     };
 
@@ -406,13 +410,44 @@ export function Hero({
       pointer.targetY = Math.max(-0.5, Math.min(0.5, ny));
     };
 
+    const handleScroll = () => {
+      lastScrollAt = performance.now();
+    };
+
+    const maybeAdaptQuality = (rawDt: number, timestamp: number) => {
+      // Never adapt while actively scrolling or after a background tab pause
+      if (timestamp - lastScrollAt < 240 || rawDt < 4 || rawDt > 120) return;
+
+      emaFrameMs = emaFrameMs * 0.9 + rawDt * 0.1;
+      framesSinceTierCheck += 1;
+
+      if (framesSinceTierCheck < 28) return;
+
+      // Auto-step down when frame times exceed smooth 60fps budget so motion stays fluid on every device
+      if (emaFrameMs > 22.5 && qualityTier !== 'eco') {
+        qualityTier = qualityTier === 'high' ? 'balanced' : 'eco';
+        framesSinceTierCheck = 0;
+        emaFrameMs = 16.67;
+
+        const nextDpr = Math.min(window.devicePixelRatio || 1, getMaxDprForTier(qualityTier));
+        if (Math.abs(nextDpr - dpr) > 0.08 && width > 0 && height > 0) {
+          applyCanvasResolution(width, height, nextDpr);
+        }
+      } else if (framesSinceTierCheck > 120) {
+        framesSinceTierCheck = 28;
+      }
+    };
+
     const renderFrame = (timestamp: number) => {
       if (width <= 0 || height <= 0) return;
 
       const rawDt = timestamp - lastTimestamp;
       lastTimestamp = timestamp;
+
+      maybeAdaptQuality(rawDt, timestamp);
+
       // Smooth delta clamping prevents frame-time spikes from causing visual jumps
-      const dt = Math.min(28, Math.max(5, rawDt)) / 16.667;
+      const dt = Math.min(34, Math.max(4, rawDt)) / 16.667;
 
       if (!prefersReducedMotion) {
         simTime += dt * 0.013;
@@ -429,8 +464,8 @@ export function Hero({
       ctx.fillStyle = isDark ? '#000000' : '#FFFFFF';
       ctx.fillRect(0, 0, width, height);
 
-      const m = getWaveMetrics(width, height);
-      const { filamentCount, steps, ribbonSpreadBase, waveAmp1, waveAmp2, waveAmp3, foldXAmp } = m;
+      const m = getWaveMetrics(width, height, qualityTier);
+      const { filamentCount, steps, glowCount, ribbonSpreadBase, waveAmp1, waveAmp2, waveAmp3, foldXAmp } = m;
 
       // Precompute 1D U-step trig tables once per frame
       const t115 = simTime * 1.15;
@@ -469,11 +504,12 @@ export function Hero({
       const volumeSprite = isDark ? blueVolumeSpriteDark : blueVolumeSpriteLight;
       const glowDia = m.glowDia;
       const glowHalf = glowDia * 0.5;
-      for (let g = 0; g < 5; g++) {
-        const gu = 0.08 + g * 0.21;
+      const glowStep = glowCount > 1 ? 0.78 / (glowCount - 1) : 0;
+      for (let g = 0; g < glowCount; g++) {
+        const gu = 0.11 + g * glowStep;
         const gp = getWavePointDirect(
           gu,
-          g % 2 === 0 ? 0.16 : -0.16,
+          g % 2 === 0 ? 0.15 : -0.15,
           simTime,
           pointer.smoothX,
           pointer.smoothY,
@@ -482,135 +518,113 @@ export function Hero({
         ctx.drawImage(volumeSprite, gp.x - glowHalf, gp.y - glowHalf, glowDia, glowDia);
       }
 
-      // 2. 3D Silk Mesh Filaments using fast angle-addition identities
-      const colorPalette = isDark ? darkFilamentColors : lightFilamentColors;
+      // 2. 5-Bucket Batched 3D Silk Mesh Filaments (only 5 GPU stroke calls total per frame!)
+      const bucketPalette = isDark ? darkBucketColors : lightBucketColors;
+      const denom = Math.max(1, filamentCount - 1);
 
       for (let f = 0; f < filamentCount; f++) {
-        const normF = f / (filamentCount - 1);
-        const layerRatio = (normF - 0.5) * 2;
-        const ribbonSpread = ribbonSpreadBase * layerRatio;
-
+        const normF = f / denom;
         const ridgePulse = 0.5 + 0.5 * Math.sin(normF * Math.PI * 4.5 - simTime * 1.45);
-        const colorIdx = Math.min(COLOR_STEPS - 1, Math.max(0, (ridgePulse * (COLOR_STEPS - 1)) | 0));
+        filamentBuckets[f] = Math.min(BUCKET_COUNT - 1, Math.max(0, (ridgePulse * BUCKET_COUNT) | 0));
+      }
 
-        ctx.strokeStyle = colorPalette[colorIdx];
-        ctx.lineWidth = ridgePulse > 0.72 ? (m.isMobile ? 1.55 : 1.65) : (m.isMobile ? 1.05 : 1.15);
-
-        const l21 = layerRatio * 2.1;
-        const sinL21 = Math.sin(l21);
-        const cosL21 = Math.cos(l21);
-
-        const l30 = layerRatio * 3.0;
-        const sinL30 = Math.sin(l30);
-        const cosL30 = Math.cos(l30);
-
-        const l42 = layerRatio * 4.2;
-        const sinL42 = Math.sin(l42);
-        const cosL42 = Math.cos(l42);
-
-        const l26 = layerRatio * 2.6;
-        const sinL26 = Math.sin(l26);
-        const cosL26 = Math.cos(l26);
-
-        const offsetXConst = ribbonSpread * m.offsetXRatio + pointer.smoothX * 16 * layerRatio;
-        const offsetYConst = ribbonSpread * m.offsetYRatio + pointer.smoothY * 16 * layerRatio;
-
+      for (let bucket = 0; bucket < BUCKET_COUNT; bucket++) {
+        ctx.strokeStyle = bucketPalette[bucket];
+        ctx.lineWidth = bucket >= BUCKET_COUNT - 2 ? (m.isMobile ? 1.5 : 1.6) : (m.isMobile ? 1.05 : 1.15);
         ctx.beginPath();
 
-        let prevX =
-          baseXArr[0] +
-          (cosU4[0] * cosL26 - sinU4[0] * sinL26) * foldXAmp +
-          offsetXConst;
-        let prevY =
-          baseYArr[0] +
-          (sinU1[0] * cosL21 + cosU1[0] * sinL21) * waveAmp1 +
-          (cosU2[0] * cosL30 + sinU2[0] * sinL30) * waveAmp2 +
-          (sinU3[0] * cosL42 + cosU3[0] * sinL42) * waveAmp3 +
-          offsetYConst;
+        let hasAny = false;
+        for (let f = 0; f < filamentCount; f++) {
+          if (filamentBuckets[f] !== bucket) continue;
+          hasAny = true;
 
-        ctx.moveTo(prevX, prevY);
+          const normF = f / denom;
+          const layerRatio = (normF - 0.5) * 2;
+          const ribbonSpread = ribbonSpreadBase * layerRatio;
 
-        for (let s = 1; s <= steps; s++) {
-          const ptX =
-            baseXArr[s] +
-            (cosU4[s] * cosL26 - sinU4[s] * sinL26) * foldXAmp +
+          const l21 = layerRatio * 2.1;
+          const sinL21 = Math.sin(l21);
+          const cosL21 = Math.cos(l21);
+
+          const l30 = layerRatio * 3.0;
+          const sinL30 = Math.sin(l30);
+          const cosL30 = Math.cos(l30);
+
+          const l42 = layerRatio * 4.2;
+          const sinL42 = Math.sin(l42);
+          const cosL42 = Math.cos(l42);
+
+          const l26 = layerRatio * 2.6;
+          const sinL26 = Math.sin(l26);
+          const cosL26 = Math.cos(l26);
+
+          const offsetXConst = ribbonSpread * m.offsetXRatio + pointer.smoothX * 16 * layerRatio;
+          const offsetYConst = ribbonSpread * m.offsetYRatio + pointer.smoothY * 16 * layerRatio;
+
+          let prevX =
+            baseXArr[0] +
+            (cosU4[0] * cosL26 - sinU4[0] * sinL26) * foldXAmp +
             offsetXConst;
-          const ptY =
-            baseYArr[s] +
-            (sinU1[s] * cosL21 + cosU1[s] * sinL21) * waveAmp1 +
-            (cosU2[s] * cosL30 + sinU2[s] * sinL30) * waveAmp2 +
-            (sinU3[s] * cosL42 + cosU3[s] * sinL42) * waveAmp3 +
+          let prevY =
+            baseYArr[0] +
+            (sinU1[0] * cosL21 + cosU1[0] * sinL21) * waveAmp1 +
+            (cosU2[0] * cosL30 + sinU2[0] * sinL30) * waveAmp2 +
+            (sinU3[0] * cosL42 + cosU3[0] * sinL42) * waveAmp3 +
             offsetYConst;
 
-          ctx.quadraticCurveTo(prevX, prevY, (prevX + ptX) * 0.5, (prevY + ptY) * 0.5);
-          prevX = ptX;
-          prevY = ptY;
+          ctx.moveTo(prevX, prevY);
+
+          for (let s = 1; s <= steps; s++) {
+            const ptX =
+              baseXArr[s] +
+              (cosU4[s] * cosL26 - sinU4[s] * sinL26) * foldXAmp +
+              offsetXConst;
+            const ptY =
+              baseYArr[s] +
+              (sinU1[s] * cosL21 + cosU1[s] * sinL21) * waveAmp1 +
+              (cosU2[s] * cosL30 + sinU2[s] * sinL30) * waveAmp2 +
+              (sinU3[s] * cosL42 + cosU3[s] * sinL42) * waveAmp3 +
+              offsetYConst;
+
+            ctx.quadraticCurveTo(prevX, prevY, (prevX + ptX) * 0.5, (prevY + ptY) * 0.5);
+            prevX = ptX;
+            prevY = ptY;
+          }
+          ctx.lineTo(prevX, prevY);
         }
-        ctx.lineTo(prevX, prevY);
+
+        if (hasAny) {
+          ctx.stroke();
+        }
+      }
+
+      // 3. Optional Subtle Cross-Mesh Weave (only on high-tier desktop GPUs)
+      if (m.drawCrossMesh) {
+        const crossStride = 3;
+        const crossSteps = 6;
+        ctx.lineWidth = 0.8;
+        ctx.strokeStyle = isDark ? 'rgba(38, 125, 250, 0.075)' : 'rgba(29, 98, 232, 0.095)';
+        ctx.beginPath();
+        for (let s = 0; s <= steps; s += crossStride) {
+          const u = s / steps;
+          for (let k = 0; k <= crossSteps; k++) {
+            const layerRatio = (k / crossSteps - 0.5) * 2;
+            const pt = getWavePointDirect(
+              u,
+              layerRatio,
+              simTime,
+              pointer.smoothX,
+              pointer.smoothY,
+              m
+            );
+            if (k === 0) {
+              ctx.moveTo(pt.x, pt.y);
+            } else {
+              ctx.lineTo(pt.x, pt.y);
+            }
+          }
+        }
         ctx.stroke();
-      }
-
-      // 3. Batched Fine Cross-Mesh Weave Lines
-      const crossStride = m.isMobile ? 3 : 2;
-      const crossSteps = 7;
-      ctx.lineWidth = 0.85;
-      ctx.strokeStyle = isDark ? 'rgba(38, 125, 250, 0.085)' : 'rgba(29, 98, 232, 0.11)';
-      ctx.beginPath();
-      for (let s = 0; s <= steps; s += crossStride) {
-        const u = s / steps;
-        for (let k = 0; k <= crossSteps; k++) {
-          const layerRatio = (k / crossSteps - 0.5) * 2;
-          const pt = getWavePointDirect(
-            u,
-            layerRatio,
-            simTime,
-            pointer.smoothX,
-            pointer.smoothY,
-            m
-          );
-          if (k === 0) {
-            ctx.moveTo(pt.x, pt.y);
-          } else {
-            ctx.lineTo(pt.x, pt.y);
-          }
-        }
-      }
-      ctx.stroke();
-
-      // 4. Warm Golden-Amber & Ice-Blue Stardust Sparkles
-      const goldSprite = isDark ? goldSparkSpriteDark : goldSparkSpriteLight;
-      const iceSprite = isDark ? iceSparkSpriteDark : iceSparkSpriteLight;
-
-      for (let i = 0; i < sparks.length; i++) {
-        const sp = sparks[i];
-        if (!prefersReducedMotion) {
-          sp.u += sp.speed * dt;
-          if (sp.u > 1.04) {
-            sp.u = -0.04;
-          }
-        }
-
-        const pt = getWavePointDirect(
-          sp.u,
-          sp.vOffset * 0.82,
-          simTime,
-          pointer.smoothX,
-          pointer.smoothY,
-          m
-        );
-        const twinkle = 0.45 + 0.55 * Math.sin(simTime * sp.twinkleSpeed + sp.twinklePhase);
-        const clampedU = Math.max(0, Math.min(1, sp.u));
-        const edgeFade = Math.sin(clampedU * Math.PI);
-        const alpha = sp.baseAlpha * twinkle * edgeFade;
-
-        if (alpha <= 0.03) continue;
-
-        const sprite = sp.isGold ? goldSprite : iceSprite;
-        const drawDia = sp.size * m.sparkScale;
-        const drawHalf = drawDia * 0.5;
-
-        ctx.globalAlpha = Math.min(1, alpha);
-        ctx.drawImage(sprite, pt.x - drawHalf, pt.y - drawHalf, drawDia, drawDia);
       }
 
       ctx.globalAlpha = 1;
@@ -619,7 +633,20 @@ export function Hero({
 
     const tick = (timestamp: number) => {
       animationFrameId = 0;
-      renderFrame(timestamp);
+
+      // Prioritize silky-smooth scrolling: while user is actively scrolling, paint every other frame
+      // so the browser compositor has full GPU headroom, then seamlessly resume full frame rate
+      const isActivelyScrolling = timestamp - lastScrollAt < 140;
+      if (isActivelyScrolling) {
+        scrollFrameSkip = !scrollFrameSkip;
+        if (!scrollFrameSkip) {
+          renderFrame(timestamp);
+        }
+      } else {
+        scrollFrameSkip = false;
+        renderFrame(timestamp);
+      }
+
       if (!prefersReducedMotion && isVisible && isDocumentVisible) {
         animationFrameId = window.requestAnimationFrame(tick);
       }
@@ -720,6 +747,7 @@ export function Hero({
     window.addEventListener('resize', handleResize, { passive: true });
     window.addEventListener('orientationchange', handleOrientationChange, { passive: true });
     window.addEventListener('mousemove', handleMouseMove, { passive: true });
+    window.addEventListener('scroll', handleScroll, { passive: true });
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
@@ -734,6 +762,7 @@ export function Hero({
       window.removeEventListener('resize', handleResize);
       window.removeEventListener('orientationchange', handleOrientationChange);
       window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('scroll', handleScroll);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       if (animationFrameId) {
         window.cancelAnimationFrame(animationFrameId);
@@ -761,7 +790,7 @@ export function Hero({
         }
       `}</style>
 
-      {/* Full-Viewport Procedural 3D Blue Silk Mesh Wave + Flowing Golden Stardust Canvas Backdrop */}
+      {/* Full-Viewport Auto-Smooth 3D Blue Silk Mesh Wave Canvas Backdrop */}
       <div className="absolute inset-0 z-0 pointer-events-none overflow-hidden bg-[#FFFFFF] dark:bg-[#000000] transition-colors duration-300" aria-hidden="true">
         <canvas
           ref={canvasRef}

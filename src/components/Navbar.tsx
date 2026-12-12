@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Search, Menu, X, Sparkles, Home, Cpu, Coins, ShieldCheck, Mail, Info, LogOut, Sun, Moon } from 'lucide-react';
+import { Search, Menu, X, ShieldCheck, LogOut } from 'lucide-react';
 import { Link } from './Link';
 import { Logo } from './Logo';
 import { terminateAdminSession } from '../data';
@@ -65,14 +65,14 @@ export function Navbar({
   const isActive = (path: string) => logicalPath === path;
 
   const menuItems = [
-    { label: 'Home', path: '/', icon: Home },
-    { label: 'Latest', path: '/latest', icon: Sparkles },
-    { label: 'About', path: '/about', icon: Info },
-    { label: 'Contact', path: '/contact', icon: Mail },
+    { label: 'Home', path: '/' },
+    { label: 'Latest', path: '/latest' },
+    { label: 'About', path: '/about' },
+    { label: 'Contact', path: '/contact' },
   ];
 
   return (
-    <header className="sticky top-0 z-40 w-full border-b border-gray-200 dark:border-zinc-800 bg-white/95 dark:bg-[#050507]/95 backdrop-blur-md transition-colors duration-500">
+    <header className="sticky top-0 z-40 w-full border-b border-gray-200 dark:border-zinc-800 bg-white/95 dark:bg-[#050507]/95 backdrop-blur-sm transition-colors duration-300">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="flex h-16 items-center justify-between">
           
@@ -88,52 +88,38 @@ export function Navbar({
                 activeElementId={activeElementId}
                 onSelectElement={onSelectElement}
                 customizations={customizations}
-                defaultClass="font-display font-bold tracking-tight text-2xl text-[#1F1F1F] dark:text-white ml-1 transition-colors duration-500"
+                defaultClass="font-display font-bold tracking-tight text-2xl text-[#1F1F1F] dark:text-white ml-1 transition-colors duration-300"
               />
             </Link>
           </div>
 
           {/* DESKTOP NAV + LIGHT/DARK OPTION NEXT TO CONTACT */}
           <nav className="hidden md:flex items-center gap-6">
-            {menuItems.map((item) => {
-              const Icon = item.icon;
-              return (
-                <Link
-                  key={item.path}
-                  href={item.path}
-                  onClick={() => {
-                    if (item.path === '/') onSelectCategory(null);
-                  }}
-                  className={`flex items-center gap-1.5 font-sans text-sm font-medium transition-colors whitespace-nowrap shrink-0 ${
-                    isActive(item.path)
-                      ? 'text-[#1967D2] dark:text-white'
-                      : 'text-[#5F6368] hover:text-[#1F1F1F] dark:text-zinc-400 dark:hover:text-white'
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  <span>{item.label}</span>
-                </Link>
-              );
-            })}
+            {menuItems.map((item) => (
+              <Link
+                key={item.path}
+                href={item.path}
+                onClick={() => {
+                  if (item.path === '/') onSelectCategory(null);
+                }}
+                className={`flex items-center font-sans text-sm font-medium transition-colors whitespace-nowrap shrink-0 ${
+                  isActive(item.path)
+                    ? 'text-[#1967D2] dark:text-white'
+                    : 'text-[#5F6368] hover:text-[#1F1F1F] dark:text-zinc-400 dark:hover:text-white'
+                }`}
+              >
+                <span>{item.label}</span>
+              </Link>
+            ))}
 
-            {/* Light / Dark Toggle right next to Contact */}
+            {/* Light / Dark Toggle right next to Contact (clean text only, no icon) */}
             <button
               id="theme-toggle-btn"
               onClick={onToggleTheme}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full font-sans text-xs font-medium bg-[#E8F0FE] text-[#174EA6] hover:bg-[#D2E3FC] dark:bg-white/[0.08] dark:text-zinc-200 dark:hover:bg-white/15 transition-all duration-300 cursor-pointer whitespace-nowrap shrink-0"
+              className="flex items-center justify-center px-3.5 py-1.5 rounded-full font-sans text-xs font-medium bg-[#E8F0FE] text-[#174EA6] hover:bg-[#D2E3FC] dark:bg-white/[0.08] dark:text-zinc-200 dark:hover:bg-white/15 transition-colors duration-300 cursor-pointer whitespace-nowrap shrink-0"
               title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
             >
-              {theme === 'dark' ? (
-                <>
-                  <Sun className="h-3.5 w-3.5 text-amber-400" />
-                  <span>Light</span>
-                </>
-              ) : (
-                <>
-                  <Moon className="h-3.5 w-3.5 text-[#174EA6]" />
-                  <span>Dark</span>
-                </>
-              )}
+              <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
             </button>
           </nav>
 
@@ -191,13 +177,12 @@ export function Navbar({
               <Search className="relative h-5 w-5 transition-transform group-hover:scale-105" />
             </button>
 
-            {/* Mobile Theme Toggle Button */}
+            {/* Mobile Theme Toggle Button (clean text only, no icon) */}
             <button
               onClick={onToggleTheme}
-              className="md:hidden flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-medium bg-[#E8F0FE] text-[#174EA6] dark:bg-white/10 dark:text-zinc-200 transition-colors cursor-pointer"
+              className="md:hidden flex items-center justify-center px-3 py-1.5 rounded-full text-xs font-medium bg-[#E8F0FE] text-[#174EA6] dark:bg-white/10 dark:text-zinc-200 transition-colors cursor-pointer"
               aria-label="Toggle Theme"
             >
-              {theme === 'dark' ? <Sun className="h-3.5 w-3.5 text-amber-400" /> : <Moon className="h-3.5 w-3.5 text-[#174EA6]" />}
               <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
             </button>
 
@@ -232,7 +217,6 @@ export function Navbar({
               className="md:hidden absolute top-full left-3 right-3 mt-2 rounded-2xl border border-gray-400/70 dark:border-zinc-600 bg-[#050507] px-3.5 py-3.5 space-y-1.5 shadow-[0_24px_55px_rgba(0,0,0,0.75)] z-50"
             >
               {menuItems.map((item) => {
-                const Icon = item.icon;
                 const active = isActive(item.path);
                 return (
                   <Link
@@ -242,13 +226,12 @@ export function Navbar({
                       if (item.path === '/') onSelectCategory(null);
                       setMobileMenuOpen(false);
                     }}
-                    className={`flex items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-medium transition-all duration-200 ${
+                    className={`flex items-center rounded-xl px-4 py-2.5 text-sm font-medium transition-all duration-200 ${
                       active
                         ? 'bg-[#1967D2] text-white shadow-sm'
                         : 'text-zinc-200 hover:bg-white/10 hover:text-white active:scale-[0.99]'
                     }`}
                   >
-                    <Icon className={`h-4 w-4 ${active ? 'text-white' : 'text-zinc-400'}`} />
                     <span>{item.label}</span>
                   </Link>
                 );

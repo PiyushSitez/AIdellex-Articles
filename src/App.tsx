@@ -777,16 +777,10 @@ export default function App() {
       return;
     }
     
-    // Instantly reset the scroll position to zero coordinates so content starts at the top
-    window.scrollTo(0, 0);
-    
-    // Perform smooth top realignment for luxurious user feeling
-    try {
-      window.scrollTo({
-        top: 0,
-        behavior: 'smooth'
-      });
-    } catch (e) {
+    // Smoothly reset scroll position to top on route transitions without fighting browser scroll animations
+    if (window.scrollY > 4) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else {
       window.scrollTo(0, 0);
     }
   }, [currentPath, activeCategory, selectedArticle?.id]);

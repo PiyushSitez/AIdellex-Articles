@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { ArrowLeft, ChevronRight, Clock, Calendar } from 'lucide-react';
 import { Article } from '../types';
 import { Link } from './Link';
@@ -31,7 +31,7 @@ export function ArticleDetail({
   customizations,
   theme
 }: ArticleDetailProps) {
-  const [scrollPercent, setScrollPercent] = useState(0);
+  const progressBarRef = useRef<HTMLDivElement | null>(null);
   const isIPhone18Pro = isIPhone18ProArticle(article);
   const articleHeadingFontCss = getArticleHeadingFontCss(article);
   const semanticTextBlocks = React.useMemo(
@@ -198,19 +198,29 @@ export function ArticleDetail({
     );
   };
 
-  // Monitor reading scroll depth
+  // GPU-accelerated reading progress bar (passive listener + rAF + scaleX = zero React re-renders on scroll)
   useEffect(() => {
-    const updateScrollProgress = () => {
+    let rafId = 0;
+    const syncBar = () => {
+      rafId = 0;
+      const bar = progressBarRef.current;
+      if (!bar) return;
       const docHeight = document.documentElement.scrollHeight - window.innerHeight;
-      if (docHeight > 0) {
-        const percent = (window.scrollY / docHeight) * 100;
-        setScrollPercent(Math.min(100, Math.max(0, percent)));
+      const ratio = docHeight > 0 ? Math.min(1, Math.max(0, window.scrollY / docHeight)) : 0;
+      bar.style.transform = `scaleX(${ratio})`;
+    };
+    const onScroll = () => {
+      if (!rafId) {
+        rafId = window.requestAnimationFrame(syncBar);
       }
     };
-    window.addEventListener('scroll', updateScrollProgress);
-    updateScrollProgress(); // initial check
-    return () => window.removeEventListener('scroll', updateScrollProgress);
-  }, [article]);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    syncBar();
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [article.id]);
 
   const getBreadcrumbCategory = (cat: string) => {
     const mapping: Record<string, string> = {
@@ -293,10 +303,11 @@ export function ArticleDetail({
     <div className="relative min-h-screen bg-white dark:bg-[#050507] text-[#1F1F1F] dark:text-zinc-100 transition-colors duration-500">
       
       {/* READING PROGRESS BAR */}
-      <div className="sticky top-16 z-30 h-1 w-full bg-black/5 dark:bg-zinc-900">
-        <div 
-          className="h-full bg-[#1967D2] transition-all duration-75"
-          style={{ width: `${scrollPercent}%` }}
+      <div className="sticky top-16 z-30 h-1 w-full bg-black/5 dark:bg-zinc-900 overflow-hidden">
+        <div
+          ref={progressBarRef}
+          className="h-full w-full bg-[#1967D2] origin-left will-change-transform"
+          style={{ transform: 'scaleX(0)' }}
         />
       </div>
 
