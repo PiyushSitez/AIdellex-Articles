@@ -74,9 +74,9 @@ const VERTEX_SHADER_SRC = `
 
     float x = (u - 0.5) * worldWidth;
     // Slight non-linear Z spacing keeps foreground dense & far horizon finely woven
-    // On mobile, start foreground closer to camera so dots extend all the way down to the bottom screen edge
+    // Extend foreground close to camera on BOTH desktop and mobile so dots reach the bottom edge
     float zCurve = v * 0.74 + v * v * 0.26;
-    float zStart = mix(-1.6, 1.4, uIsMobile);
+    float zStart = mix(1.3, 1.4, uIsMobile);
     float z = zStart - zCurve * worldDepth;
 
     // ------------------------------------------------------------------------
@@ -150,9 +150,9 @@ const VERTEX_SHADER_SRC = `
 
     // Atmospheric distance fade (far horizon softly dissolves into darkness)
     float farFade = 1.0 - smoothstep(0.68, 1.0, v);
-    // On mobile, keep foreground dots clearly visible all the way down to the bottom edge
-    float nearFade = smoothstep(0.0, mix(0.16, 0.04, uIsMobile), v);
-    float bottomScreenFade = smoothstep(-1.04, mix(-0.66, -0.92, uIsMobile), ndcY);
+    // Keep foreground dots clearly visible all the way down to the bottom edge on both desktop & mobile
+    float nearFade = smoothstep(0.0, mix(0.045, 0.04, uIsMobile), v);
+    float bottomScreenFade = smoothstep(-1.04, mix(-0.92, -0.92, uIsMobile), ndcY);
 
     // Normalized peak height for subtle crest rim-lighting
     float peakNorm = clamp((elevation - uphillSlope + 1.6) / 4.2, 0.0, 1.0);
@@ -704,7 +704,7 @@ export function Hero({
     <section
       ref={sectionRef}
       aria-label="Aidellex Technology Products and News Hero"
-      className="relative overflow-hidden bg-[#FFFFFF] dark:bg-[#000000] border-b border-gray-200 dark:border-white/[0.08] min-h-[calc(100svh-56px)] sm:min-h-[82vh] flex flex-col justify-center items-center py-14 sm:py-20 md:py-24 z-10 w-full transition-colors duration-300"
+      className="relative overflow-hidden bg-[#FFFFFF] dark:bg-[#000000] border-b border-gray-200 dark:border-white/[0.08] min-h-[calc(100svh-56px)] sm:min-h-[calc(100svh-64px)] flex flex-col justify-center items-center py-14 sm:py-20 md:py-24 z-10 w-full transition-colors duration-300"
     >
       <style>{`
         @keyframes aidellex-cursor-blink {
@@ -733,19 +733,19 @@ export function Hero({
           className="absolute inset-0 w-full h-full block"
         />
 
-        {/* Soft Bottom Depth Vignette (shorter on mobile so dots reach cleanly to the bottom edge) */}
+        {/* Soft Bottom Depth Vignette (compact on both mobile & desktop so dots reach cleanly to the bottom edge) */}
         <div
-          className="hidden dark:block absolute inset-x-0 bottom-0 h-8 sm:h-28"
+          className="hidden dark:block absolute inset-x-0 bottom-0 h-8 sm:h-10"
           style={{
             background:
-              'linear-gradient(to top, rgba(0,0,0,0.96) 0%, rgba(0,0,0,0.45) 55%, rgba(0,0,0,0) 100%)',
+              'linear-gradient(to top, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.4) 55%, rgba(0,0,0,0) 100%)',
           }}
         />
         <div
-          className="block dark:hidden absolute inset-x-0 bottom-0 h-8 sm:h-24"
+          className="block dark:hidden absolute inset-x-0 bottom-0 h-8 sm:h-10"
           style={{
             background:
-              'linear-gradient(to top, rgba(255,255,255,0.95) 0%, rgba(255,255,255,0.4) 55%, rgba(255,255,255,0) 100%)',
+              'linear-gradient(to top, rgba(255,255,255,0.92) 0%, rgba(255,255,255,0.38) 55%, rgba(255,255,255,0) 100%)',
           }}
         />
       </div>
