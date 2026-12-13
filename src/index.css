@@ -45,6 +45,30 @@ html.dark, html.dark body {
   color: #f4f4f5;
 }
 
+/* Water-Droplet Circular Ripple Theme Transition (View Transitions API) */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+  display: block;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 9998;
+}
+
+/* Prevent slow CSS color transitions from muddying the crisp expanding water-droplet edge */
+html.theme-ripple-active,
+html.theme-ripple-active *,
+html.theme-ripple-active *::before,
+html.theme-ripple-active *::after {
+  transition: none !important;
+}
+
 .roboto-regular {
   font-family: "Roboto", sans-serif;
   font-optical-sizing: auto;

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { flushSync } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { getAdminSession, createAdminSession, terminateAdminSession } from './data';
 import { 
@@ -201,6 +202,8 @@ export default function App() {
     }
     return 'dark';
   });
+  const [fallbackRippleTheme, setFallbackRippleTheme] = useState<'dark' | 'light' | null>(null);
+  const isThemeRippleRunningRef = useRef<boolean>(false);
 
   useEffect(() => {
     if (typeof document !== 'undefined') {
@@ -208,6 +211,94 @@ export default function App() {
       document.documentElement.setAttribute('data-theme', theme);
       localStorage.setItem('aidellex_theme', theme);
     }
+  }, [theme]);
+
+  // 1-second Center-Originating Water-Droplet Circular Ripple Theme Transition (Light <-> Dark)
+  const handleToggleTheme = useCallback(() => {
+    if (isThemeRippleRunningRef.current) return;
+    const nextTheme: 'dark' | 'light' = theme === 'dark' ? 'light' : 'dark';
+
+    const applyThemeDom = () => {
+      document.documentElement.classList.toggle('dark', nextTheme === 'dark');
+      document.documentElement.setAttribute('data-theme', nextTheme);
+      localStorage.setItem('aidellex_theme', nextTheme);
+      flushSync(() => {
+        setTheme(nextTheme);
+      });
+    };
+
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (prefersReducedMotion || typeof document === 'undefined') {
+      applyThemeDom();
+      return;
+    }
+
+    const docWithVT = document as Document & {
+      startViewTransition?: (cb: () => void | Promise<void>) => {
+        ready: Promise<void>;
+        finished: Promise<void>;
+      };
+    };
+
+    if (typeof docWithVT.startViewTransition === 'function') {
+      isThemeRippleRunningRef.current = true;
+      document.documentElement.classList.add('theme-ripple-active');
+
+      const cx = window.innerWidth / 2;
+      const cy = window.innerHeight / 2;
+      const maxRadius = Math.hypot(cx, cy) + 28;
+
+      const transition = docWithVT.startViewTransition(async () => {
+        applyThemeDom();
+        // Yield a microtask so WebGL Hero canvas MutationObserver redraws in the new theme before snapshot
+        await Promise.resolve();
+      });
+
+      transition.ready
+        .then(() => {
+          document.documentElement.animate(
+            {
+              clipPath: [
+                `circle(0px at ${cx}px ${cy}px)`,
+                `circle(${maxRadius}px at ${cx}px ${cy}px)`,
+              ],
+            },
+            {
+              duration: 1000,
+              easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+              pseudoElement: '::view-transition-new(root)',
+            }
+          );
+        })
+        .catch(() => {
+          // Safe ignore if transition aborted
+        });
+
+      transition.finished.finally(() => {
+        document.documentElement.classList.remove('theme-ripple-active');
+        isThemeRippleRunningRef.current = false;
+      });
+      return;
+    }
+
+    // Fallback smooth 1-second center water-droplet ripple for browsers without View Transitions API
+    isThemeRippleRunningRef.current = true;
+    setFallbackRippleTheme(nextTheme);
+    window.setTimeout(() => {
+      document.documentElement.classList.add('theme-ripple-active');
+      applyThemeDom();
+      requestAnimationFrame(() => {
+        document.documentElement.classList.remove('theme-ripple-active');
+      });
+    }, 460);
+    window.setTimeout(() => {
+      setFallbackRippleTheme(null);
+      isThemeRippleRunningRef.current = false;
+    }, 1000);
   }, [theme]);
 
   const logicalPath = getLogicalPath(currentPath);
@@ -1412,7 +1503,7 @@ export default function App() {
           }}
           onNavigate={handleNavigate}
           theme={theme}
-          onToggleTheme={() => setTheme(prev => prev === 'dark' ? 'light' : 'dark')}
+          onToggleTheme={handleToggleTheme}
         />
 
         {/* RENDER PAGES OR DYNAMIC ARTICLE DETAILS (Constant Pure-Black Canvas: Objects Dissolve Out -> New Page Objects Emerge Smoothly) */}
@@ -1459,6 +1550,25 @@ export default function App() {
 
       {/* PREMIUM PWA INSTALL BANNER/POPUP */}
       <InstallPrompt />
+
+      {/* FALLBACK WATER-DROPLET RIPPLE OVERLAY (only used when browser lacks View Transitions API) */}
+      <AnimatePresence>
+        {fallbackRippleTheme && (
+          <motion.div
+            key={`ripple-${fallbackRippleTheme}`}
+            initial={{ clipPath: 'circle(0% at 50% 50%)', opacity: 0.96 }}
+            animate={{ clipPath: 'circle(150% at 50% 50%)', opacity: 0 }}
+            exit={{ opacity: 0 }}
+            transition={{
+              clipPath: { duration: 1, ease: [0.22, 1, 0.36, 1] },
+              opacity: { duration: 0.45, delay: 0.55, ease: 'easeOut' },
+            }}
+            className={`fixed inset-0 z-[9999] pointer-events-none ${
+              fallbackRippleTheme === 'dark' ? 'bg-[#000000]' : 'bg-[#FFFFFF]'
+            }`}
+          />
+        )}
+      </AnimatePresence>
 
     </div>
   );
