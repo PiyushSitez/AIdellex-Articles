@@ -66,7 +66,7 @@
     <!-- Skimlinks AMP Script -->
     <script async custom-element="amp-skimlinks" src="https://cdn.ampproject.org/v0/amp-skimlinks-0.1.js"></script>
 
-    <!-- Instant Theme Sync + Scoped Critical CSS for Pre-Rendered SEO Shell (Zero Unstyled Flash) -->
+    <!-- Instant Theme Sync + Self-Healing Blank Screen & Stale Bundle Watchdog -->
     <script>
       (function () {
         try {
@@ -79,11 +79,208 @@
             document.documentElement.setAttribute('data-theme', 'dark');
           }
         } catch (e) {}
+
+        // Strip temporary cache-busting recovery param cleanly once loaded
+        try {
+          var curUrl = new URL(window.location.href);
+          if (curUrl.searchParams.has('_r')) {
+            curUrl.searchParams.delete('_r');
+            var cleanHref = curUrl.pathname + (curUrl.search ? curUrl.search : '') + curUrl.hash;
+            window.history.replaceState(null, '', cleanHref);
+          }
+        } catch (e) {}
+
+        var RECOVERY_KEY = 'aidellex_blank_recovery_v1';
+        var MAX_RECOVERIES = 2;
+        var RECOVERY_WINDOW_MS = 30000;
+        var recoveryTriggered = false;
+
+        function readRecoveryState() {
+          try {
+            var raw = sessionStorage.getItem(RECOVERY_KEY);
+            if (!raw) return { count: 0, lastAt: 0 };
+            var parsed = JSON.parse(raw);
+            if (!parsed || typeof parsed.count !== 'number') return { count: 0, lastAt: 0 };
+            if (Date.now() - (parsed.lastAt || 0) > RECOVERY_WINDOW_MS) {
+              return { count: 0, lastAt: 0 };
+            }
+            return parsed;
+          } catch (e) {
+            return { count: 0, lastAt: 0 };
+          }
+        }
+
+        function resetRecoveryState() {
+          try {
+            sessionStorage.removeItem(RECOVERY_KEY);
+          } catch (e) {}
+        }
+
+        function triggerSelfHealingRefresh(reason) {
+          if (recoveryTriggered) return false;
+          if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
+
+          var state = readRecoveryState();
+          if (state.count >= MAX_RECOVERIES) return false;
+
+          recoveryTriggered = true;
+          try {
+            sessionStorage.setItem(
+              RECOVERY_KEY,
+              JSON.stringify({ count: state.count + 1, lastAt: Date.now(), reason: reason || 'blank' })
+            );
+          } catch (e) {}
+
+          var finishReload = function () {
+            try {
+              var nextUrl = new URL(window.location.href);
+              nextUrl.searchParams.set('_r', String(Date.now()));
+              window.location.replace(nextUrl.toString());
+            } catch (e) {
+              window.location.reload();
+            }
+          };
+
+          try {
+            var tasks = [];
+            if ('caches' in window && window.caches && typeof window.caches.keys === 'function') {
+              tasks.push(
+                window.caches.keys().then(function (keys) {
+                  return Promise.all(keys.map(function (k) { return window.caches.delete(k); }));
+                }).catch(function () {})
+              );
+            }
+            if ('serviceWorker' in navigator && navigator.serviceWorker && typeof navigator.serviceWorker.getRegistrations === 'function') {
+              tasks.push(
+                navigator.serviceWorker.getRegistrations().then(function (regs) {
+                  return Promise.all(regs.map(function (r) { return r.update().catch(function () {}); }));
+                }).catch(function () {})
+              );
+            }
+            if (tasks.length > 0) {
+              Promise.all(tasks).finally(finishReload);
+              window.setTimeout(finishReload, 900);
+              return true;
+            }
+          } catch (e) {}
+
+          finishReload();
+          return true;
+        }
+
+        function isPageVisiblyRendered() {
+          var root = document.getElementById('root');
+          if (!root || root.children.length === 0) return false;
+
+          var appShell = document.getElementById('aidellex-main-app-container');
+          if (!appShell) {
+            // React app hasn't mounted yet (or failed to mount over SSR placeholder)
+            return false;
+          }
+
+          var shellStyle = window.getComputedStyle(appShell);
+          if (shellStyle.display === 'none' || shellStyle.visibility === 'hidden' || parseFloat(shellStyle.opacity || '1') < 0.05) {
+            // Allow branded splash screen if it's visible on screen
+            var hasVisibleSplash = Array.prototype.some.call(root.children, function (el) {
+              if (el === appShell) return false;
+              var r = el.getBoundingClientRect();
+              var st = window.getComputedStyle(el);
+              return r.width > 50 && r.height > 50 && parseFloat(st.opacity || '1') > 0.1;
+            });
+            return hasVisibleSplash;
+          }
+
+          var mainEl = appShell.querySelector('main') || appShell;
+          var mainRect = mainEl.getBoundingClientRect();
+          if (mainRect.height < 20) return false;
+
+          var textLen = (mainEl.innerText || '').replace(/\s+/g, '').length;
+          if (textLen >= 8) return true;
+
+          // Also count visible non-empty media (images, canvases, iframes, svgs)
+          var media = mainEl.querySelectorAll('img, canvas, iframe, svg');
+          for (var i = 0; i < media.length; i++) {
+            var mr = media[i].getBoundingClientRect();
+            if (mr.width > 24 && mr.height > 24) return true;
+          }
+          return false;
+        }
+
+        function checkBlankScreenHealth(stage) {
+          if (document.visibilityState === 'hidden') return;
+          if (isPageVisiblyRendered()) {
+            resetRecoveryState();
+            return;
+          }
+          // Screen is visibly blank (pure black or pure white with no rendered content) -> self-heal!
+          triggerSelfHealingRefresh('blank-screen-' + stage);
+        }
+
+        // Expose globally so React ErrorBoundary and runtime monitor share the same loop-proof guard
+        window.__aidellexTriggerRecovery = triggerSelfHealingRefresh;
+        window.__aidellexIsPageRendered = isPageVisiblyRendered;
+        window.__aidellexResetRecovery = resetRecoveryState;
+
+        // 1. Catch failed JS/CSS bundle loads right after an owner deploy
+        window.addEventListener('error', function (event) {
+          var target = event && event.target;
+          if (target && (target.tagName === 'SCRIPT' || target.tagName === 'LINK')) {
+            var src = target.src || target.href || '';
+            if (src && (src.indexOf('/assets/') !== -1 || src.indexOf('/src/') !== -1)) {
+              triggerSelfHealingRefresh('asset-load-error');
+              return;
+            }
+          }
+          var msg = (event && event.message ? String(event.message) : '').toLowerCase();
+          if (
+            msg.indexOf('loading chunk') !== -1 ||
+            msg.indexOf('dynamically imported module') !== -1 ||
+            msg.indexOf('unexpected token \'<\'') !== -1 ||
+            msg.indexOf('failed to fetch dynamically imported') !== -1
+          ) {
+            triggerSelfHealingRefresh('chunk-error');
+          }
+        }, true);
+
+        // 2. Catch unhandled dynamic import rejections & Vite preload errors
+        window.addEventListener('unhandledrejection', function (event) {
+          var reason = event && event.reason;
+          var msg = (reason && reason.message ? reason.message : String(reason || '')).toLowerCase();
+          if (
+            msg.indexOf('loading chunk') !== -1 ||
+            msg.indexOf('dynamically imported module') !== -1 ||
+            msg.indexOf('importing a module script failed') !== -1 ||
+            msg.indexOf('failed to fetch dynamically imported') !== -1
+          ) {
+            triggerSelfHealingRefresh('module-rejection');
+          }
+        });
+
+        window.addEventListener('vite:preloadError', function (event) {
+          if (event && typeof event.preventDefault === 'function') event.preventDefault();
+          triggerSelfHealingRefresh('vite-preload-error');
+        });
+
+        // 3. Scheduled blank-screen checkpoints after load and after returning to tab / bfcache
+        window.setTimeout(function () { checkBlankScreenHealth('boot-3s'); }, 3200);
+        window.setTimeout(function () { checkBlankScreenHealth('boot-6s'); }, 6500);
+
+        window.addEventListener('pageshow', function (event) {
+          if (event && event.persisted) {
+            window.setTimeout(function () { checkBlankScreenHealth('bfcache'); }, 1800);
+          }
+        });
+
+        document.addEventListener('visibilitychange', function () {
+          if (document.visibilityState === 'visible') {
+            window.setTimeout(function () { checkBlankScreenHealth('resume'); }, 2200);
+          }
+        });
       })();
     </script>
     <style id="aidellex-ssr-critical-css">
       html { background: #ffffff; color: #1f1f1f; }
-      html.dark { background: #050507; color: #f4f4f5; }
+      html.dark { background: #000000; color: #f4f4f5; }
       body { margin: 0; font-family: 'Inter', 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; -webkit-font-smoothing: antialiased; }
       #aidellex-ssr-main {
         max-width: 960px;

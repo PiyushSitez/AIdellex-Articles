@@ -61,7 +61,13 @@ async function triggerCleanAutoRefresh(nextVersion: string): Promise<void> {
   }
 
   await clearStaleCaches();
-  window.location.reload();
+  try {
+    const nextUrl = new URL(window.location.href);
+    nextUrl.searchParams.set('_r', String(Date.now()));
+    window.location.replace(nextUrl.toString());
+  } catch {
+    window.location.reload();
+  }
 }
 
 async function fetchLatestServerVersion(): Promise<string | null> {

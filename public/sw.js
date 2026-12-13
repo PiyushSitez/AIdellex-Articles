@@ -1,4 +1,4 @@
-const SW_VERSION = 'v20261212094200';
+const SW_VERSION = 'v20261212223000';
 const CACHE_NAME = `aidellex-cache-${SW_VERSION}`;
 const SHELL_ASSETS = [
   '/favicon.png',
@@ -105,12 +105,26 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 2. Vite hashed production bundles (/assets/*): Cache-First (immutable per deploy)
+  // 2. Vite hashed production bundles (/assets/*): Cache-First, but NEVER cache HTML fallback responses as JS/CSS
   if (url.pathname.startsWith('/assets/')) {
+    const expectsCodeAsset = /\.(m?js|css)(\?|$)/i.test(url.pathname);
     event.respondWith(
       caches.match(request).then((cached) => {
-        if (cached) return cached;
+        if (cached) {
+          const cachedType = (cached.headers.get('content-type') || '').toLowerCase();
+          if (!expectsCodeAsset || !cachedType.includes('text/html')) {
+            return cached;
+          }
+          // Purge poisoned HTML-as-JS cache entry immediately
+          caches.open(CACHE_NAME).then((cache) => cache.delete(request)).catch(() => {});
+        }
         return fetch(request).then((response) => {
+          const contentType = (response.headers.get('content-type') || '').toLowerCase();
+          if (expectsCodeAsset && (!response.ok || contentType.includes('text/html'))) {
+            // Stale deploy hash detected -> clear caches & return error so watchdog auto-reloads cleanly
+            caches.keys().then((keys) => Promise.all(keys.map((k) => caches.delete(k)))).catch(() => {});
+            return new Response('Stale asset bundle', { status: 503, statusText: 'Stale Bundle' });
+          }
           if (response && response.status === 200) {
             const copy = response.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => {});
