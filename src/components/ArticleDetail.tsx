@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ArrowLeft, ChevronRight, Clock, Calendar, Share2, Check, Copy, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Article } from '../types';
@@ -33,6 +34,15 @@ export function ArticleDetail({
   theme
 }: ArticleDetailProps) {
   const progressBarRef = useRef<HTMLDivElement | null>(null);
+  const inlineBarRef = useRef<HTMLDivElement | null>(null);
+  const inlineLeftRef = useRef<HTMLDivElement | null>(null);
+  const inlineRightRef = useRef<HTMLButtonElement | null>(null);
+  const pattiLeftRef = useRef<HTMLDivElement | null>(null);
+  const pattiRightRef = useRef<HTMLButtonElement | null>(null);
+  const pattiPhaseRef = useRef<'hidden' | 'visible' | 'docking'>('hidden');
+  const dockTimerRef = useRef<number | null>(null);
+  const activeDockAnimsRef = useRef<Animation[]>([]);
+  const [pattiPhase, setPattiPhase] = useState<'hidden' | 'visible' | 'docking'>('hidden');
   const [shareSheetOpen, setShareSheetOpen] = useState(false);
   const [copiedShareLink, setCopiedShareLink] = useState(false);
   const isIPhone18Pro = isIPhone18ProArticle(article);
@@ -286,6 +296,168 @@ export function ArticleDetail({
     };
   }, [article.id]);
 
+  // Smart scroll-up floating patti: hidden while scrolling down, glides out smoothly from navbar on scroll up,
+  // and hands off controls back into their exact natural home position with FLIP motion while the box dissolves away
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const clearDockEffects = () => {
+      if (dockTimerRef.current !== null) {
+        window.clearTimeout(dockTimerRef.current);
+        dockTimerRef.current = null;
+      }
+      activeDockAnimsRef.current.forEach((anim) => {
+        try {
+          anim.cancel();
+        } catch {}
+      });
+      activeDockAnimsRef.current = [];
+    };
+
+    const setPhase = (next: 'hidden' | 'visible' | 'docking') => {
+      if (pattiPhaseRef.current === next) return;
+      pattiPhaseRef.current = next;
+      setPattiPhase(next);
+    };
+
+    // Reset state cleanly when switching articles
+    clearDockEffects();
+    setPhase('hidden');
+
+    let rafId = 0;
+    let lastScrollY = Math.max(0, window.scrollY);
+    let accumulatedDelta = 0;
+    const SHOW_UP_THRESHOLD = 14;
+    const HIDE_DOWN_THRESHOLD = 10;
+
+    const triggerDockMorph = () => {
+      clearDockEffects();
+
+      const prefersReducedMotion =
+        window.matchMedia &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      if (!prefersReducedMotion) {
+        const animateElementFromPatti = (
+          pattiEl: HTMLElement | null,
+          inlineEl: HTMLElement | null,
+          scaleStart: number
+        ) => {
+          if (!pattiEl || !inlineEl || typeof inlineEl.animate !== 'function') return;
+          const pRect = pattiEl.getBoundingClientRect();
+          const iRect = inlineEl.getBoundingClientRect();
+          if (pRect.width === 0 || iRect.width === 0) return;
+
+          const dx = Math.max(-160, Math.min(160, pRect.left - iRect.left));
+          const dy = Math.max(-120, Math.min(120, pRect.top - iRect.top));
+
+          if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+
+          const anim = inlineEl.animate(
+            [
+              {
+                transform: `translate3d(${dx}px, ${dy}px, 0) scale(${scaleStart})`,
+                opacity: 0.9,
+              },
+              {
+                transform: 'translate3d(0px, 0px, 0) scale(1)',
+                opacity: 1,
+              },
+            ],
+            {
+              duration: 420,
+              easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+            }
+          );
+          activeDockAnimsRef.current.push(anim);
+        };
+
+        animateElementFromPatti(pattiLeftRef.current, inlineLeftRef.current, 0.97);
+        animateElementFromPatti(pattiRightRef.current, inlineRightRef.current, 0.94);
+      }
+
+      setPhase('docking');
+      dockTimerRef.current = window.setTimeout(() => {
+        dockTimerRef.current = null;
+        if (pattiPhaseRef.current === 'docking') {
+          setPhase('hidden');
+        }
+      }, prefersReducedMotion ? 40 : 250);
+    };
+
+    const evaluateScroll = () => {
+      rafId = 0;
+      const currentY = Math.max(0, window.scrollY);
+      const delta = currentY - lastScrollY;
+      lastScrollY = currentY;
+
+      const headerEl = document.querySelector('header');
+      const navBottom = headerEl ? headerEl.getBoundingClientRect().bottom : 64;
+      const inlineRect = inlineBarRef.current?.getBoundingClientRect() ?? null;
+
+      const isAtHomePosition = inlineRect
+        ? inlineRect.top >= navBottom - 6
+        : currentY <= 40;
+      const isPastInlineBar = inlineRect
+        ? inlineRect.bottom < navBottom - 10
+        : currentY > 120;
+
+      // Reached original top bar position: dissolve patti box & glide controls cleanly into home spot
+      if (isAtHomePosition) {
+        accumulatedDelta = 0;
+        if (pattiPhaseRef.current === 'visible') {
+          triggerDockMorph();
+        }
+        return;
+      }
+
+      if (delta === 0) return;
+
+      const maxScroll = Math.max(
+        0,
+        document.documentElement.scrollHeight - window.innerHeight
+      );
+      const isBottomBounceZone = maxScroll > 200 && currentY >= maxScroll - 24;
+
+      if (delta > 0) {
+        // Scrolling DOWN: keep patti hidden / retract immediately
+        accumulatedDelta = accumulatedDelta > 0 ? accumulatedDelta + delta : delta;
+        if (
+          accumulatedDelta >= HIDE_DOWN_THRESHOLD &&
+          pattiPhaseRef.current !== 'hidden'
+        ) {
+          clearDockEffects();
+          setPhase('hidden');
+        }
+      } else {
+        // Scrolling UP: emerge patti smoothly once below original bar
+        accumulatedDelta = accumulatedDelta < 0 ? accumulatedDelta + delta : delta;
+        if (
+          !isBottomBounceZone &&
+          isPastInlineBar &&
+          accumulatedDelta <= -SHOW_UP_THRESHOLD &&
+          pattiPhaseRef.current !== 'visible'
+        ) {
+          clearDockEffects();
+          setPhase('visible');
+        }
+      }
+    };
+
+    const onScroll = () => {
+      if (!rafId) {
+        rafId = window.requestAnimationFrame(evaluateScroll);
+      }
+    };
+
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (rafId) window.cancelAnimationFrame(rafId);
+      clearDockEffects();
+    };
+  }, [article.id]);
+
   const getBreadcrumbCategory = (cat: string) => {
     const mapping: Record<string, string> = {
       ai: 'AI Intelligence',
@@ -378,13 +550,21 @@ export function ArticleDetail({
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
         
         {/* TOP CONTROLS & BREADCRUMBS */}
-        <div className="flex items-center justify-between gap-3 pb-4 mb-4">
+        <div
+          ref={inlineBarRef}
+          className={`flex items-center justify-between gap-3 pb-4 mb-4 ${
+            pattiPhase === 'visible' ? 'opacity-0 pointer-events-none' : 'opacity-100'
+          }`}
+        >
           
           {/* Back button & Breadcrumb */}
-          <div className="flex flex-wrap items-center gap-2 text-xs md:text-sm text-[#5F6368] dark:text-zinc-400 min-w-0">
+          <div
+            ref={inlineLeftRef}
+            className="flex flex-wrap items-center gap-2 text-xs md:text-sm text-[#5F6368] dark:text-zinc-400 min-w-0 will-change-transform"
+          >
             <button 
               onClick={onBack}
-              className="flex items-center gap-1.5 text-[#174EA6] bg-[#E8F0FE] hover:bg-[#D2E3FC] transition-colors cursor-pointer mr-2 py-1.5 px-3.5 rounded-full font-medium"
+              className="flex items-center gap-1.5 text-[#174EA6] bg-[#E8F0FE] hover:bg-[#D2E3FC] transition-colors cursor-pointer mr-2 py-1.5 px-3.5 rounded-full font-medium active:scale-[0.98]"
             >
               <ArrowLeft className="h-4 w-4" />
               <span>Back</span>
@@ -420,11 +600,12 @@ export function ArticleDetail({
 
           {/* Transparent small Share icon button (no circle, no background) */}
           <button
+            ref={inlineRightRef}
             type="button"
             onClick={handleShareArticle}
             aria-label="Share article"
             title="Share article"
-            className="shrink-0 p-1 bg-transparent border-0 text-[#5F6368] hover:text-[#1F1F1F] dark:text-zinc-400 dark:hover:text-white transition-colors cursor-pointer"
+            className="shrink-0 p-1 bg-transparent border-0 text-[#5F6368] hover:text-[#1F1F1F] dark:text-zinc-400 dark:hover:text-white transition-colors cursor-pointer will-change-transform active:scale-95"
           >
             {copiedShareLink ? (
               <Check className="h-[18px] w-[18px] text-emerald-500" />
@@ -751,6 +932,125 @@ export function ArticleDetail({
           );
         })()}
       </AnimatePresence>
+
+      {/* SCROLL-UP FLOATING ARTICLE BAR ("PATTI") — attached flush to navbar, borderless, rounded bottom corners, inset spacing */}
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            aria-hidden={pattiPhase !== 'visible'}
+            className="fixed top-16 left-0 right-0 z-[35] pointer-events-none overflow-hidden pb-10"
+          >
+            <div className="mx-auto max-w-6xl px-3 sm:px-6 md:px-10 lg:px-12">
+              <AnimatePresence>
+                {pattiPhase !== 'hidden' && (
+                  <motion.div
+                    key="article-scroll-up-patti"
+                    initial={{ y: '-105%', opacity: 0.35, scaleY: 1 }}
+                    animate={
+                      pattiPhase === 'docking'
+                        ? {
+                            y: -8,
+                            opacity: 0,
+                            scaleY: 0.86,
+                            transition: {
+                              duration: 0.23,
+                              ease: [0.22, 1, 0.36, 1],
+                            },
+                          }
+                        : {
+                            y: '0%',
+                            opacity: 1,
+                            scaleY: 1,
+                            transition: {
+                              duration: 0.34,
+                              ease: [0.22, 1, 0.36, 1],
+                            },
+                          }
+                    }
+                    exit={{
+                      y: '-105%',
+                      opacity: 0,
+                      transition: {
+                        duration: 0.22,
+                        ease: [0.4, 0, 1, 1],
+                      },
+                    }}
+                    className={`origin-top will-change-transform rounded-t-none rounded-b-[20px] sm:rounded-b-[22px] border-0 bg-[#EFF2F7]/95 dark:bg-[#14161D]/95 backdrop-blur-md shadow-[0_12px_30px_-8px_rgba(15,23,42,0.14)] dark:shadow-[0_14px_34px_-6px_rgba(0,0,0,0.85)] px-3.5 sm:px-5 py-2.5 ${
+                      pattiPhase === 'visible' ? 'pointer-events-auto' : 'pointer-events-none'
+                    }`}
+                  >
+                    <div
+                      className={`flex items-center justify-between gap-2.5 sm:gap-3 ${
+                        pattiPhase === 'docking' ? 'opacity-0' : 'opacity-100'
+                      }`}
+                    >
+                      {/* Back button & Breadcrumb */}
+                      <div
+                        ref={pattiLeftRef}
+                        className="flex items-center gap-1.5 sm:gap-2 text-xs md:text-sm text-[#5F6368] dark:text-zinc-400 min-w-0 overflow-hidden"
+                      >
+                        <button
+                          type="button"
+                          onClick={onBack}
+                          className="flex items-center gap-1.5 text-[#174EA6] bg-[#DCE8FD] hover:bg-[#CBE0FC] dark:bg-[#E8F0FE] dark:hover:bg-[#D2E3FC] transition-colors cursor-pointer mr-1 sm:mr-2 py-1.5 px-3 sm:px-3.5 rounded-full font-medium shrink-0 whitespace-nowrap active:scale-[0.97]"
+                        >
+                          <ArrowLeft className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                          <span>Back</span>
+                        </button>
+                        <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-65" />
+                        {getCategorySlug(article.category) === 'Mobile_Tech' ? (
+                          <>
+                            <Link
+                              href="/company"
+                              className="capitalize text-[#5F6368] dark:text-zinc-400 hover:text-[#1967D2] dark:hover:text-[#8AB4F8] transition-colors shrink-0 whitespace-nowrap"
+                            >
+                              Company
+                            </Link>
+                            <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-65" />
+                            <Link
+                              href={`/company/${formatBrandUrl(getArticleBrand(article))}`}
+                              className="capitalize text-[#1967D2] dark:text-[#8AB4F8] font-medium truncate sm:shrink-0 sm:whitespace-nowrap"
+                            >
+                              {getArticleBrand(article)}
+                            </Link>
+                          </>
+                        ) : (
+                          <Link
+                            href="/latest"
+                            className="capitalize text-[#5F6368] dark:text-zinc-400 hover:text-[#1967D2] dark:hover:text-[#8AB4F8] transition-colors shrink-0 whitespace-nowrap"
+                          >
+                            Latest
+                          </Link>
+                        )}
+                        <ChevronRight className="h-3.5 w-3.5 hidden sm:inline shrink-0 opacity-65" />
+                        <span className="text-[#1F1F1F] dark:text-zinc-100 font-medium truncate hidden sm:inline">
+                          {article.title}
+                        </span>
+                      </div>
+
+                      {/* Share icon button */}
+                      <button
+                        ref={pattiRightRef}
+                        type="button"
+                        onClick={handleShareArticle}
+                        aria-label="Share article"
+                        title="Share article"
+                        className="shrink-0 p-1.5 -mr-1 rounded-full bg-transparent border-0 text-[#5F6368] hover:text-[#1F1F1F] hover:bg-black/5 dark:text-zinc-300 dark:hover:text-white dark:hover:bg-white/10 transition-colors cursor-pointer active:scale-95"
+                      >
+                        {copiedShareLink ? (
+                          <Check className="h-[18px] w-[18px] text-emerald-500" />
+                        ) : (
+                          <Share2 className="h-[18px] w-[18px]" />
+                        )}
+                      </button>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          </div>,
+          document.body
+        )}
 
     </div>
   );
