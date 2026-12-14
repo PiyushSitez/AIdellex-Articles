@@ -538,14 +538,8 @@ export function ArticleDetail({
   return (
     <div className="relative min-h-screen bg-white dark:bg-[#000000] text-[#1F1F1F] dark:text-zinc-100 transition-colors duration-500">
       
-      {/* READING PROGRESS BAR */}
-      <div className="sticky top-16 z-30 h-1 w-full bg-black/5 dark:bg-zinc-900 overflow-hidden">
-        <div
-          ref={progressBarRef}
-          className="h-full w-full bg-[#1967D2] origin-left will-change-transform"
-          style={{ transform: 'scaleX(0)' }}
-        />
-      </div>
+      {/* Spacer preserving exact vertical flow for the fixed reading progress bar */}
+      <div className="h-1 w-full" aria-hidden="true" />
 
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
         
@@ -933,15 +927,25 @@ export function ArticleDetail({
         })()}
       </AnimatePresence>
 
-      {/* SCROLL-UP FLOATING ARTICLE BAR ("PATTI") — attached flush to navbar, borderless, rounded bottom corners, inset spacing */}
+      {/* READING PROGRESS BAR (on top of patti, below navbar) + SCROLL-UP FLOATING ARTICLE BAR ("PATTI") */}
       {typeof document !== 'undefined' &&
         createPortal(
-          <div
-            aria-hidden={pattiPhase !== 'visible'}
-            className="fixed top-16 left-0 right-0 z-[35] pointer-events-none overflow-hidden pb-10"
-          >
-            <div className="mx-auto max-w-6xl px-3 sm:px-6 md:px-10 lg:px-12">
-              <AnimatePresence>
+          <>
+            {/* BLUE READING PROGRESS BAR — always stays visibly above the patti */}
+            <div className="fixed top-16 left-0 right-0 z-[38] h-1 w-full bg-black/5 dark:bg-zinc-900 overflow-hidden pointer-events-none">
+              <div
+                ref={progressBarRef}
+                className="h-full w-full bg-[#1967D2] origin-left will-change-transform"
+                style={{ transform: 'scaleX(0)' }}
+              />
+            </div>
+
+            <div
+              aria-hidden={pattiPhase !== 'visible'}
+              className="fixed top-[68px] left-0 right-0 z-[35] pointer-events-none overflow-hidden pb-10"
+            >
+              <div className="mx-auto max-w-6xl px-3 sm:px-6 md:px-10 lg:px-12">
+                <AnimatePresence>
                 {pattiPhase !== 'hidden' && (
                   <motion.div
                     key="article-scroll-up-patti"
@@ -1046,9 +1050,10 @@ export function ArticleDetail({
                     </div>
                   </motion.div>
                 )}
-              </AnimatePresence>
+                </AnimatePresence>
+              </div>
             </div>
-          </div>,
+          </>,
           document.body
         )}
 
