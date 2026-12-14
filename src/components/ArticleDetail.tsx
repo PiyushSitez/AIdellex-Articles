@@ -408,10 +408,10 @@ export function ArticleDetail({
               </>
             ) : (
               <Link 
-                href={`/category/${getCategorySlug(article.category)}`}
+                href="/latest"
                 className="capitalize text-[#5F6368] dark:text-zinc-400 hover:text-[#1967D2] transition-colors"
               >
-                {getBreadcrumbCategory(article.category)}
+                Latest
               </Link>
             )}
             <ChevronRight className="h-3.5 w-3.5 hidden sm:inline" />

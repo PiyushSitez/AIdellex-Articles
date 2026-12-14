@@ -27,17 +27,15 @@ import { ArticleDetail } from './components/ArticleDetail';
 import { ArticleCardSkeleton, ArticleDetailSkeleton, ArticleGridSkeleton } from './components/Skeletons';
 import { SearchOverlay } from './components/SearchOverlay';
 import AdminPanel from './components/AdminPanel';
-import { AboutPage, AIPage, EarningPage, TechPage, SmartPhonesPage, StudentArenaPage } from './components/Pages';
+import { AboutPage, SmartPhonesPage } from './components/Pages';
 import { PrivacyPage, TermsPage } from './components/LegalPages';
 import { ContactPage } from './components/ContactWizardPage';
 import { Footer } from './components/Footer';
 import { Link } from './components/Link';
-import { Flame, ShieldCheck, Sparkles, AlertTriangle, ArrowRight, ArrowLeft, Coins, Newspaper, BookOpen, CheckCircle, Database, GraduationCap, Search, Bell, X, HelpCircle, ChevronDown, ChevronUp, ChevronRight } from 'lucide-react';
+import { ArrowLeft, ChevronDown, ChevronRight } from 'lucide-react';
 import { VisualEditor, DEFAULT_CUSTOMIZATIONS, WebsiteCustomizations } from './components/VisualEditor';
 import { CATEGORIES_LIST, getCategorySlug, formatBrandUrl, parseBrandFromUrl, getArticleBrand } from './categories';
 import { InstallPrompt } from './components/InstallPrompt';
-import { checkAdultWords, playSafetyAlarmSound, filterArticlesFuzzy } from './lib/searchUtils';
-import { AIAssistantPage } from './components/AIAssistantPage';
 import { AdminAIPage } from './components/AdminAIPage';
 import { AdminFAQPage } from './components/AdminFAQPage';
 import { trackGAPageView } from './lib/analytics';
@@ -88,72 +86,25 @@ export const getLogicalPath = (path: string): string => {
   return path;
 };
 
-// DETECT ACTIVE ARTICLE SLUG FROM LOGICAL PATH
+// DETECT ACTIVE ARTICLE SLUG FROM LOGICAL PATH (strictly live canonical article formats only)
 export const getArticleSlugFromLogicalPath = (path: string): string | null => {
   const cleanPath = path.replace(/\/+$/, '') || '/';
-  const lowLogical = cleanPath.toLowerCase();
 
-  // 1. New clean format: /company/:brand/:articleSlug
-  const companyArticleRegex = /^\/company\/([^/]+)\/([^/]+)/i;
+  // 1. Canonical format: /company/:brand/:articleSlug
+  const companyArticleRegex = /^\/company\/([^/]+)\/([^/]+)$/i;
   const companyMatch = cleanPath.match(companyArticleRegex);
   if (companyMatch) {
     return decodeURIComponent(companyMatch[2]);
   }
 
-  // 2. Legacy format: /category/Mobile_Tech/:brandCompany/article/:articleSlug
-  const mobileTechArticleRegex = /^\/category\/Mobile_Tech\/([^/]+)\/article\/([^/]+)/i;
-  const mtMatch = cleanPath.match(mobileTechArticleRegex);
-  if (mtMatch) {
-    return decodeURIComponent(mtMatch[2]);
-  }
-
-  // 3. Legacy format: /category/:categorySlug/article/:articleSlug
-  const categoryArticleRegex = /^\/category\/([^/]+)\/article\/([^/]+)/i;
+  // 2. Published non-brand article format present in live sitemap: /category/:categorySlug/article/:articleSlug
+  const categoryArticleRegex = /^\/category\/([^/]+)\/article\/([^/]+)$/i;
   const match = cleanPath.match(categoryArticleRegex);
   if (match) {
     return decodeURIComponent(match[2]);
   }
 
-  // 4. Known static & company directory non-article routes
-  if (
-    cleanPath === '/' || 
-    lowLogical === '/company' ||
-    /^\/company\/[^/]+$/i.test(cleanPath) ||
-    lowLogical === '/privacy' || 
-    lowLogical === '/privacy-policy' ||
-    lowLogical === '/terms' || 
-    lowLogical === '/terms-and-conditions' ||
-    lowLogical === '/terms-of-service' ||
-    lowLogical === '/about' || 
-    lowLogical === '/contact' || 
-    lowLogical === '/ai' || 
-    lowLogical === '/earning' || 
-    lowLogical === '/tech' ||
-    lowLogical === '/student-arena' ||
-    lowLogical === '/ai-assistant' ||
-    lowLogical === '/admin-ai' ||
-    lowLogical === '/admin/faqs' ||
-    lowLogical === '/smart-phones' ||
-    lowLogical === '/category/smart-phones' ||
-    lowLogical === '/category/mobile_tech' ||
-    lowLogical.startsWith('/smart-phones/') ||
-    (lowLogical.startsWith('/category/smart-phones/') && !lowLogical.includes('/article/')) ||
-    (lowLogical.startsWith('/category/mobile_tech/') && !lowLogical.includes('/article/')) ||
-    lowLogical === '/navbar-ai' ||
-    lowLogical === '/navbar-earning' ||
-    lowLogical === '/navbar-tech' ||
-    lowLogical === '/latest' ||
-    lowLogical === '/trending' ||
-    lowLogical.startsWith('/admin') ||
-    (lowLogical.startsWith('/category/') && !lowLogical.includes('/article/'))
-  ) {
-    return null;
-  }
-  
-  // Clean leading slash e.g. "/top-10-ai-tools" -> "top-10-ai-tools"
-  const cleaned = cleanPath.replace(/^\//, '');
-  const slug = cleaned.startsWith('article/') ? cleaned.substring(8) : cleaned;
-  return slug || null;
+  return null;
 };
 
 export default function App() {
@@ -194,7 +145,6 @@ export default function App() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
-  const [catSearchQuery, setCatSearchQuery] = useState('');
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     if (typeof window !== 'undefined') {
       const saved = localStorage.getItem('aidellex_theme');
@@ -385,16 +335,6 @@ export default function App() {
   }, []);
 
   const [activeSessionCount, setActiveSessionCount] = useState<number>(1);
-
-  // Category safety alarm sound tracking
-  const lastCategoryWasAdult = useRef(false);
-  const isCategoryAdult = checkAdultWords(catSearchQuery);
-  useEffect(() => {
-    if (isCategoryAdult && !lastCategoryWasAdult.current) {
-      playSafetyAlarmSound();
-    }
-    lastCategoryWasAdult.current = isCategoryAdult;
-  }, [isCategoryAdult]);
 
   // SUPABASE INTEGRATION PIPELINE: Synchronize articles from live Postgres database
   const pullArticles = useCallback(async () => {
@@ -666,35 +606,7 @@ export default function App() {
     const handleUrlChange = () => {
       const path = window.location.pathname;
       setCurrentPath(path);
-      setCatSearchQuery('');
-      
-      // Select category tab automatically based on logicalPath
-      const lPath = getLogicalPath(path).toLowerCase();
-      let catPath = lPath;
-      if (lPath.includes('/article/')) {
-        catPath = lPath.substring(0, lPath.indexOf('/article/'));
-      }
-      if (
-        catPath === '/company' ||
-        catPath.startsWith('/company/') ||
-        catPath === '/smart-phones' || 
-        catPath === '/category/smart-phones' || 
-        catPath === '/category/mobile_tech' || 
-        catPath.startsWith('/category/mobile_tech/')
-      ) {
-        setActiveCategory(null);
-      } else if (catPath === '/category/ai-intelligence' || catPath === '/category/ai') {
-        setActiveCategory('ai');
-      } else if (catPath === '/category/digital-earning' || catPath === '/category/earning') {
-        setActiveCategory('earning');
-      } else if (catPath === '/category/future-tech' || catPath === '/category/tech') {
-        setActiveCategory('tech');
-      } else if (catPath.startsWith('/category/')) {
-        const catId = catPath.substring('/category/'.length);
-        setActiveCategory(catId);
-      } else {
-        setActiveCategory(null);
-      }
+      setActiveCategory(null);
     };
 
     window.addEventListener('popstate', handleUrlChange);
@@ -703,26 +615,13 @@ export default function App() {
     return () => window.removeEventListener('popstate', handleUrlChange);
   }, []);
 
-  // Set category tab filter
+  // Redirect category selections only to active live routes
   const handleSelectCategory = (cat: string | null) => {
-    setActiveCategory(cat);
-    setCatSearchQuery('');
-    if (cat === 'ai') {
-      window.history.pushState(null, '', `/category/ai-intelligence`);
-      window.dispatchEvent(new Event('popstate'));
-    } else if (cat === 'earning') {
-      window.history.pushState(null, '', `/category/digital-earning`);
-      window.dispatchEvent(new Event('popstate'));
-    } else if (cat === 'tech') {
-      window.history.pushState(null, '', `/category/future-tech`);
-      window.dispatchEvent(new Event('popstate'));
-    } else if (cat === 'smart-phones') {
+    setActiveCategory(null);
+    if (cat === 'smart-phones') {
       window.history.pushState(null, '', `/company`);
       window.dispatchEvent(new Event('popstate'));
-    } else if (cat) {
-      window.history.pushState(null, '', `/category/${cat}`);
-      window.dispatchEvent(new Event('popstate'));
-    } else if (cat === null) {
+    } else {
       window.history.pushState(null, '', `/`);
       window.dispatchEvent(new Event('popstate'));
     }
@@ -842,13 +741,31 @@ export default function App() {
 
   // Live SEO, OpenGraph, Canonical & Schema.org JSON-LD synchronization for Google Search & AdSense
   useEffect(() => {
+    const cleanLogicalForSeo = logicalPath.replace(/\/+$/, '') || '/';
+    const lowLogicalForSeo = cleanLogicalForSeo.toLowerCase();
+    const lowCurrentForSeo = currentPath.toLowerCase();
+    const isAllowedStatic =
+      lowLogicalForSeo === '/' ||
+      lowLogicalForSeo === '/latest' ||
+      lowLogicalForSeo === '/trending' ||
+      lowLogicalForSeo === '/about' ||
+      lowLogicalForSeo === '/contact' ||
+      lowLogicalForSeo === '/privacy' ||
+      lowLogicalForSeo === '/terms' ||
+      lowLogicalForSeo === '/company' ||
+      /^\/company\/[^/]+$/i.test(cleanLogicalForSeo);
+    const isAdminRoute = lowCurrentForSeo.startsWith('/admin-financerevealex') || (isAdminAuthorized && (lowLogicalForSeo === '/admin-ai' || lowLogicalForSeo === '/admin/faqs'));
+    const isMissingArticle = Boolean(activeArticleSlug && !isLoadingArticleDetail && !selectedArticle);
+    const isNotFound = !isAdminRoute && !isAllowedStatic && (!activeArticleSlug || isMissingArticle);
+
     syncRouteSEO({
-      logicalPath,
+      logicalPath: cleanLogicalForSeo,
       selectedArticle,
       articles,
       faqs: publicFaqs.length > 0 ? publicFaqs : DEFAULT_FAQS_STATIC,
+      isNotFound,
     });
-  }, [logicalPath, selectedArticle, articles, publicFaqs]);
+  }, [logicalPath, currentPath, selectedArticle, activeArticleSlug, isLoadingArticleDetail, isAdminAuthorized, articles, publicFaqs]);
 
   // Scroll helper invoked invisibly on pure black right after the previous page's objects finish fading out
   const handleTransitionExitComplete = React.useCallback(() => {
@@ -925,22 +842,102 @@ export default function App() {
   }, [articles, trendingOrder]);
 
   const latestArticles = articles.filter(a => a.latest);
-  
-  const aiArticles = articles.filter(a => 
-    getCategoryId(a.category) === 'ai' || 
-    (a.navbarCategories || []).some((nc: string) => getCategoryId(nc) === 'ai')
-  );
-  const earningArticles = articles.filter(a => 
-    getCategoryId(a.category) === 'earning' || 
-    (a.navbarCategories || []).some((nc: string) => getCategoryId(nc) === 'earning')
-  );
-  const techArticles = articles.filter(a => 
-    getCategoryId(a.category) === 'tech' || 
-    (a.navbarCategories || []).some((nc: string) => getCategoryId(nc) === 'tech')
+
+  const renderNotFound = () => (
+    <div className="mx-auto max-w-2xl px-4 py-24 sm:py-32 text-center flex flex-col items-center justify-center min-h-[65vh]">
+      <span className="font-mono text-xs uppercase tracking-[0.22em] text-[#5F6368] dark:text-zinc-500 mb-3">
+        Error 404
+      </span>
+      <h1 className="font-display font-bold text-4xl sm:text-5xl text-[#1F1F1F] dark:text-white tracking-tight">
+        Page Not Found
+      </h1>
+      <p className="mt-4 text-sm sm:text-base font-sans text-[#5F6368] dark:text-zinc-400 max-w-md leading-relaxed">
+        The page you are looking for doesn&apos;t exist or is no longer available on Aidellex.
+      </p>
+      <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+        <button
+          type="button"
+          onClick={() => handleNavigate('/')}
+          className="inline-flex items-center gap-2 rounded-full bg-[#1967D2] hover:bg-[#174EA6] text-white px-6 py-2.5 text-sm font-sans font-medium transition-colors cursor-pointer"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          <span>Back to Home</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => handleNavigate('/latest')}
+          className="inline-flex items-center gap-2 rounded-full bg-[#F1F3F4] hover:bg-[#E8EAED] text-[#1F1F1F] dark:bg-white/[0.08] dark:hover:bg-white/15 dark:text-zinc-200 px-6 py-2.5 text-sm font-sans font-medium transition-colors cursor-pointer"
+        >
+          <span>Latest Articles</span>
+        </button>
+      </div>
+    </div>
   );
 
-  // Custom pages router function
+  // Custom pages router function — strictly only live website & sitemap routes (+ authorized owner admin)
   const renderMainContent = () => {
+    const cleanLogical = logicalPath.replace(/\/+$/, '') || '/';
+    const lowLogical = cleanLogical.toLowerCase();
+    const lowPath = currentPath.toLowerCase();
+
+    // 1. Owner Admin Routes
+    if (lowPath.startsWith('/admin-financerevealex/piyushsharma') && !lowPath.startsWith('/admin-financerevealex/piyushsharma-dashboard')) {
+      if (!isAdminAuthorized) {
+        return (
+          <div className="min-h-screen bg-[#050505] flex items-center justify-center font-mono p-6">
+            <div className="text-zinc-500 text-xs tracking-wider animate-pulse">
+              SECURE ACCESS REQUIREMENT: REDIRECTING CONTROLLER GATEWAY...
+            </div>
+          </div>
+        );
+      }
+      // Authorized owner browsing live website routes inside admin prefix -> continue below
+    } else if (lowPath.startsWith('/admin-financerevealex')) {
+      if (lowPath === '/admin-financerevealex' || lowPath === '/admin-financerevealex/') {
+        return (
+          <AdminPanel 
+            articles={articles}
+            onAddArticle={handleAddArticle}
+            onUpdateArticle={handleUpdateArticle}
+            onDeleteArticle={handleDeleteArticle}
+            currentPath="/admin-financerevealex"
+            onNavigate={handleNavigate}
+            activeVisitorsCount={activeSessionCount}
+          />
+        );
+      } else {
+        if (!isAdminAuthorized) {
+          return (
+            <div className="min-h-screen bg-[#050505] flex items-center justify-center font-mono p-6">
+              <div className="text-red-500 text-xs tracking-wider animate-pulse uppercase">
+                [SECURE SHIELD] UNAUTHORIZED REQUESTED CORE. ROUTING TO GATE...
+              </div>
+            </div>
+          );
+        }
+        return (
+          <AdminPanel 
+            articles={articles}
+            onAddArticle={handleAddArticle}
+            onUpdateArticle={handleUpdateArticle}
+            onDeleteArticle={handleDeleteArticle}
+            currentPath={currentPath}
+            onNavigate={handleNavigate}
+            activeVisitorsCount={activeSessionCount}
+          />
+        );
+      }
+    }
+
+    // Internal Admin sub-tools (strictly only accessible when owner is authenticated)
+    if (isAdminAuthorized && lowLogical === '/admin-ai') {
+      return <AdminAIPage onNavigate={handleNavigate} />;
+    }
+    if (isAdminAuthorized && lowLogical === '/admin/faqs') {
+      return <AdminFAQPage onNavigate={handleNavigate} />;
+    }
+
+    // 2. Published Article Detail Route (/company/:brand/:articleSlug)
     if (activeArticleSlug) {
       if (isLoadingArticleDetail && !selectedArticle) {
         return <ArticleDetailSkeleton />;
@@ -956,7 +953,7 @@ export default function App() {
                 const brand = getArticleBrand(selectedArticle);
                 handleNavigate(`/company/${formatBrandUrl(brand)}`);
               } else {
-                handleNavigate(`/category/${catSlug}`);
+                handleNavigate('/latest');
               }
             }} 
             isEditMode={isEditMode}
@@ -967,43 +964,24 @@ export default function App() {
           />
         );
       }
+      return renderNotFound();
     }
 
-    if (logicalPath === '/privacy' || logicalPath === '/privacy-policy') return <PrivacyPage isEditMode={isEditMode} activeElementId={activeElementId} onSelectElement={setActiveElementId} customizations={customizations} />;
-    if (logicalPath === '/terms' || logicalPath === '/terms-and-conditions' || logicalPath === '/terms-of-service') return <TermsPage isEditMode={isEditMode} activeElementId={activeElementId} onSelectElement={setActiveElementId} customizations={customizations} />;
-    if (logicalPath === '/about') return <AboutPage isEditMode={isEditMode} activeElementId={activeElementId} onSelectElement={setActiveElementId} customizations={customizations} />;
-    if (logicalPath === '/contact') return <ContactPage isEditMode={isEditMode} activeElementId={activeElementId} onSelectElement={setActiveElementId} customizations={customizations} />;
-    if (logicalPath === '/ai' || logicalPath === '/navbar-ai') return <AIPage isEditMode={isEditMode} activeElementId={activeElementId} onSelectElement={setActiveElementId} customizations={customizations} />;
-    if (logicalPath === '/earning' || logicalPath === '/navbar-earning') return <EarningPage isEditMode={isEditMode} activeElementId={activeElementId} onSelectElement={setActiveElementId} customizations={customizations} />;
-    if (logicalPath === '/tech' || logicalPath === '/navbar-tech') return <TechPage isEditMode={isEditMode} activeElementId={activeElementId} onSelectElement={setActiveElementId} customizations={customizations} />;
-    if (logicalPath === '/student-arena') return <StudentArenaPage onNavigate={handleNavigate} />;
-    if (logicalPath === '/ai-assistant') return <AIAssistantPage onNavigate={handleNavigate} allArticles={articles} />;
-    if (logicalPath === '/admin-ai') return <AdminAIPage onNavigate={handleNavigate} />;
-    if (logicalPath === '/admin/faqs') return <AdminFAQPage onNavigate={handleNavigate} />;
-    const cleanLogical = logicalPath.replace(/\/+$/, '') || '/';
-    const lowLogical = cleanLogical.toLowerCase();
-    const isMobileTechRoute = 
-      lowLogical === '/company' ||
-      /^\/company\/[^/]+$/i.test(cleanLogical) ||
-      lowLogical === '/smart-phones' || 
-      lowLogical === '/category/smart-phones' ||
-      lowLogical.startsWith('/smart-phones/') ||
-      lowLogical.startsWith('/category/smart-phones/') ||
-      lowLogical === '/category/mobile_tech' ||
-      lowLogical.startsWith('/category/mobile_tech/');
+    // 3. Live Static Trust & Info Pages
+    if (lowLogical === '/privacy') return <PrivacyPage isEditMode={isEditMode} activeElementId={activeElementId} onSelectElement={setActiveElementId} customizations={customizations} />;
+    if (lowLogical === '/terms') return <TermsPage isEditMode={isEditMode} activeElementId={activeElementId} onSelectElement={setActiveElementId} customizations={customizations} />;
+    if (lowLogical === '/about') return <AboutPage isEditMode={isEditMode} activeElementId={activeElementId} onSelectElement={setActiveElementId} customizations={customizations} />;
+    if (lowLogical === '/contact') return <ContactPage isEditMode={isEditMode} activeElementId={activeElementId} onSelectElement={setActiveElementId} customizations={customizations} />;
 
-    if (isMobileTechRoute) {
-      let selectedBrand: string | null = null;
-      if (lowLogical.startsWith('/company/')) {
-        selectedBrand = parseBrandFromUrl(cleanLogical.substring('/company/'.length));
-      } else if (lowLogical.startsWith('/smart-phones/')) {
-        selectedBrand = parseBrandFromUrl(cleanLogical.substring('/smart-phones/'.length));
-      } else if (lowLogical.startsWith('/category/smart-phones/')) {
-        selectedBrand = parseBrandFromUrl(cleanLogical.substring('/category/smart-phones/'.length));
-      } else if (lowLogical.startsWith('/category/mobile_tech/')) {
-        const remaining = cleanLogical.substring('/category/mobile_tech/'.length);
-        selectedBrand = parseBrandFromUrl(remaining);
-      }
+    // 4. Live Tech Company Directory & Brand Pages (/company and /company/:brand)
+    const isCompanyRoute =
+      lowLogical === '/company' ||
+      /^\/company\/[^/]+$/i.test(cleanLogical);
+
+    if (isCompanyRoute) {
+      const selectedBrand = lowLogical.startsWith('/company/')
+        ? parseBrandFromUrl(cleanLogical.substring('/company/'.length))
+        : null;
       return (
         <SmartPhonesPage 
           isEditMode={isEditMode} 
@@ -1022,210 +1000,9 @@ export default function App() {
         />
       );
     }
-    
-    const lowPath = currentPath.toLowerCase();
-    if (lowPath.startsWith('/admin-financerevealex/piyushsharma') && !lowPath.startsWith('/admin-financerevealex/piyushsharma-dashboard')) {
-      if (!isAdminAuthorized) {
-        return (
-          <div className="min-h-screen bg-[#050505] flex items-center justify-center font-mono p-6">
-            <div className="text-zinc-500 text-xs tracking-wider animate-pulse">
-              SECURE ACCESS REQUIREMENT: REDIRECTING CONTROLLER GATEWAY...
-            </div>
-          </div>
-        );
-      }
-      // Authorized! fallthrough directly to live website editing experience of whatever page logicalPath is
-    } else if (lowPath.startsWith('/admin-financerevealex')) {
-      if (lowPath === '/admin-financerevealex' || lowPath === '/admin-financerevealex/') {
-        return (
-          <AdminPanel 
-            articles={articles}
-            onAddArticle={handleAddArticle}
-            onUpdateArticle={handleUpdateArticle}
-            onDeleteArticle={handleDeleteArticle}
-            currentPath="/admin-financerevealex"
-            onNavigate={handleNavigate}
-            activeVisitorsCount={activeSessionCount}
-          />
-        );
-      } else {
-        // Any sub-path under '/admin-financerevealex' other than '/admin-financerevealex' itself is protected (like the Database Dashboard)
-        if (!isAdminAuthorized) {
-          return (
-            <div className="min-h-screen bg-[#050505] flex items-center justify-center font-mono p-6">
-              <div className="text-red-500 text-xs tracking-wider animate-pulse uppercase">
-                [SECURE SHIELD] UNAUTHORIZED REQUESTED CORE. ROUTING TO GATE...
-              </div>
-            </div>
-          );
-        }
-        
-        return (
-          <AdminPanel 
-            articles={articles}
-            onAddArticle={handleAddArticle}
-            onUpdateArticle={handleUpdateArticle}
-            onDeleteArticle={handleDeleteArticle}
-            currentPath={currentPath}
-            onNavigate={handleNavigate}
-            activeVisitorsCount={activeSessionCount}
-          />
-        );
-      }
-    }
 
-    // Category Grid Render (if dynamic path directly selected)
-    if (activeCategory) {
-      let title = '';
-      let tagline = '';
-      let categoryArticles: Article[] = [];
-
-      const currentCategoryInfo = CATEGORIES_LIST.find(c => c.id === activeCategory);
-      if (currentCategoryInfo) {
-        title = currentCategoryInfo.title;
-        tagline = currentCategoryInfo.tagline;
-        categoryArticles = articles.filter(a => {
-          const catId = currentCategoryInfo.id.toLowerCase();
-          const pc = (a.category || '').toLowerCase().trim();
-          if (pc === catId) return true;
-          
-          const isMaster = ['ai', 'earning', 'tech'].includes(catId);
-          if (isMaster && getCategoryId(pc) === catId) return true;
-          
-          if (Array.isArray(a.navbarCategories)) {
-            return a.navbarCategories.some((nc: string) => {
-              const ncClean = (nc || '').toLowerCase().trim();
-              if (ncClean === catId) return true;
-              if (isMaster && getCategoryId(ncClean) === catId) return true;
-              return false;
-            });
-          }
-          return false;
-        });
-
-        // Apply custom dynamic category priorities from Supabase
-        const activeCategorySlug = getCategorySlug(activeCategory);
-        const catOrderList = categoryOrders[activeCategorySlug];
-        if (catOrderList && catOrderList.length > 0) {
-          const orderMap = new Map<string, number>(catOrderList.map((id, index) => [id, index]));
-          categoryArticles = [...categoryArticles].sort((a, b) => {
-            const indexA = orderMap.has(a.id) ? (orderMap.get(a.id) ?? 0) : 9999 + articles.findIndex(x => x.id === a.id);
-            const indexB = orderMap.has(b.id) ? (orderMap.get(b.id) ?? 0) : 9999 + articles.findIndex(x => x.id === b.id);
-            return indexA - indexB;
-          });
-        }
-      } else {
-        title = 'Digital Intelligence Briefings';
-        tagline = 'Exclusive reports on deep technology domains';
-        categoryArticles = articles;
-      }
-
-      let displayedArticles = categoryArticles.map(a => ({
-        ...a,
-        category: activeCategory
-      }));
-
-      const isAdultDetected = checkAdultWords(catSearchQuery);
-      const filteredDisplayedArticles = isAdultDetected 
-        ? [] 
-        : filterArticlesFuzzy(displayedArticles, catSearchQuery);
-
-      return (
-        <div className="mx-auto max-w-7xl px-4 py-10 md:py-14 sm:px-6 lg:px-8 space-y-7">
-          <div className="space-y-5 text-left">
-            <div className="flex items-center gap-3.5">
-              <button 
-                type="button"
-                aria-label="Back to Home"
-                onClick={() => {
-                  handleSelectCategory(null);
-                  handleNavigate('/');
-                }}
-                className="w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center bg-[#E8F0FE] text-[#174EA6] hover:bg-[#D2E3FC] dark:bg-[#111826] dark:text-[#93C5FD] dark:hover:bg-[#162033] transition-colors cursor-pointer shrink-0"
-              >
-                <ArrowLeft className="h-5 w-5" />
-              </button>
-              <h2 className="font-display font-bold text-3xl sm:text-4xl md:text-5xl text-[#1F1F1F] dark:text-white tracking-tight uppercase leading-none">
-                {title.toUpperCase()}
-              </h2>
-            </div>
-
-            {/* CLEAN WIDE BORDERLESS SEARCH INPUT */}
-            <div className="w-full">
-              <div className="relative group w-full">
-                <span className="absolute inset-y-0 left-0 flex items-center pl-4 pointer-events-none">
-                  <Search className={`h-4.5 w-4.5 transition-colors duration-200 ${
-                    isAdultDetected ? "text-red-500" : "text-[#5F6368] dark:text-zinc-400"
-                  }`} />
-                </span>
-                <input
-                  type="text"
-                  value={catSearchQuery}
-                  onChange={(e) => setCatSearchQuery(e.target.value)}
-                  placeholder={`Search ${title.toUpperCase()} articles...`}
-                  className={`w-full rounded-full bg-[#F1F3F4] dark:bg-[#111217] py-3.5 pl-11 pr-10 text-sm font-sans text-[#1F1F1F] dark:text-white outline-none placeholder-[#5F6368] dark:placeholder-zinc-500 transition-all duration-200 ${
-                    isAdultDetected 
-                      ? "ring-2 ring-red-500/50" 
-                      : "focus:ring-2 focus:ring-[#1967D2]"
-                  }`}
-                />
-                {catSearchQuery && (
-                  <button
-                    onClick={() => setCatSearchQuery('')}
-                    className="absolute inset-y-0 right-0 flex items-center pr-4 text-[#5F6368] hover:text-[#1F1F1F] dark:text-zinc-400 dark:hover:text-white transition-colors cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {isAdultDetected ? (
-            <div className="py-10 px-6 text-center space-y-4 bg-[#FCE8E6] rounded-[28px] max-w-2xl mx-auto">
-              <div className="inline-flex items-center justify-center p-3 rounded-full bg-red-500/10 text-red-600 mb-1">
-                <AlertTriangle className="h-6 w-6" />
-              </div>
-              <h3 className="font-display font-bold text-lg text-[#1F1F1F]">
-                Content Safety Standard Check
-              </h3>
-              <p className="font-sans text-sm text-[#3C4043] leading-relaxed">
-                Your search query contains terms restricted by Aidellex content guidelines. Please clear your search and query general educational or technical topics.
-              </p>
-              <button 
-                onClick={() => setCatSearchQuery('')}
-                className="mt-2 px-5 py-2.5 text-xs font-sans font-medium text-white bg-red-600 hover:bg-red-700 rounded-full transition-all cursor-pointer"
-              >
-                Clear Search
-              </button>
-            </div>
-          ) : isLoadingArticles && filteredDisplayedArticles.length === 0 ? (
-            <ArticleGridSkeleton count={6} />
-          ) : filteredDisplayedArticles.length === 0 ? (
-            <div className="py-16 text-center max-w-md mx-auto">
-              <div className="font-display font-bold text-lg sm:text-xl text-[#1F1F1F] dark:text-white">
-                No {title.toUpperCase()} Articles Yet
-              </div>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {filteredDisplayedArticles.map((art, idx) => (
-                <ArticleCard 
-                  key={`${art.id}-${idx}`} 
-                  article={art} 
-                  isEditMode={isEditMode}
-                  activeElementId={activeElementId}
-                  onSelectElement={setActiveElementId}
-                />
-              ))}
-            </div>
-          )}
-        </div>
-      );
-    }
-
-    // LIST VIEW FOR SPECIFIC LATEST OTHERS
-    if (logicalPath === '/latest') {
+    // 5. Live Listing Pages (/latest and /trending)
+    if (lowLogical === '/latest') {
       return (
         <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8 space-y-8">
           <div className="pb-2 text-left">
@@ -1250,7 +1027,7 @@ export default function App() {
       );
     }
 
-    if (logicalPath === '/trending') {
+    if (lowLogical === '/trending') {
       return (
         <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8 space-y-8">
           <div className="pb-2 text-left">
@@ -1275,9 +1052,13 @@ export default function App() {
       );
     }
 
+    // 6. Strict Homepage Route — ONLY `/` renders the Homepage; every other removed/unknown URL renders 404
+    if (cleanLogical !== '/') {
+      return renderNotFound();
+    }
+
     /* GENERAL EXPANSIVE HOMEPAGE VIEW */
     const visible = customizations.visibleSections || { hero: true, categories: true, trending_ai: true, why_us: true, newsletter: true };
-    const sortedSections = customizations.sectionOrder || ['hero', 'categories', 'trending_ai', 'why_us', 'newsletter'];
 
     return (
       <div className="space-y-8 md:space-y-12 pb-16">
@@ -1532,7 +1313,7 @@ export default function App() {
         </main>
 
         {/* GLOBAL FOOTER */}
-        {logicalPath !== '/ai-assistant' && logicalPath !== '/admin-ai' && (
+        {!(isAdminAuthorized && logicalPath === '/admin-ai') && (
           <Footer onSelectCategory={handleSelectCategory} />
         )}
       </motion.div>

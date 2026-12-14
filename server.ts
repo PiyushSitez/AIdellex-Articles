@@ -8,7 +8,7 @@ import dotenv from 'dotenv';
 import {
   generateLiveSitemapXml,
   invalidateSeoAndSitemapCache,
-  renderSeoHtmlForPath,
+  renderSeoResponseForPath,
 } from './src/lib/serverSeoRenderer';
 
 dotenv.config();
@@ -114,28 +114,7 @@ async function startServer() {
     }
   });
 
-  // Clean 301 SEO redirects from old /category/Mobile_Tech/* URLs to new /company/* URLs
-  const cleanLegacyBrand = (raw: string): string => {
-    const clean = decodeURIComponent(raw || '').toLowerCase().trim().replace(/_company$/i, '');
-    if (clean === 'iphone' || clean === 'apple') return 'apple';
-    if (clean === 'xiaomic' || clean === 'xiaomy' || clean === 'xiaomi') return 'xiaomi';
-    if (clean === 'google' || clean === 'pixel' || clean === 'google_pixel' || clean === 'google-pixel') return 'google-pixel';
-    return clean.replace(/\s+/g, '-') || 'apple';
-  };
-  app.get('/category/Mobile_Tech', (_req, res) => res.redirect(301, '/company'));
-  app.get('/category/mobile_tech', (_req, res) => res.redirect(301, '/company'));
-  app.get('/category/Mobile_Tech/:brand/article/:slug', (req, res) => {
-    res.redirect(301, `/company/${cleanLegacyBrand(req.params.brand)}/${encodeURIComponent(req.params.slug)}`);
-  });
-  app.get('/category/mobile_tech/:brand/article/:slug', (req, res) => {
-    res.redirect(301, `/company/${cleanLegacyBrand(req.params.brand)}/${encodeURIComponent(req.params.slug)}`);
-  });
-  app.get('/category/Mobile_Tech/:brand', (req, res) => {
-    res.redirect(301, `/company/${cleanLegacyBrand(req.params.brand)}`);
-  });
-  app.get('/category/mobile_tech/:brand', (req, res) => {
-    res.redirect(301, `/company/${cleanLegacyBrand(req.params.brand)}`);
-  });
+  // Legacy /category/Mobile_Tech/* routes removed — strictly only live website & sitemap routes are served
 
   // Intel core AI Assistant Gemini proxy endpoint
   app.post('/api/ai-assistant', async (req, res) => {
@@ -226,8 +205,8 @@ Answer:`;
         const templatePath = path.resolve(process.cwd(), 'index.html');
         let template = fs.readFileSync(templatePath, 'utf-8');
         template = await vite.transformIndexHtml(url, template);
-        const seoHtml = await renderSeoHtmlForPath(url, template);
-        res.status(200).set({ 'Content-Type': 'text/html; charset=utf-8' }).end(seoHtml);
+        const { html: seoHtml, status } = await renderSeoResponseForPath(url, template);
+        res.status(status).set({ 'Content-Type': 'text/html; charset=utf-8' }).end(seoHtml);
       } catch (e) {
         vite.ssrFixStacktrace(e as Error);
         next(e);
@@ -257,8 +236,8 @@ Answer:`;
           return res.status(404).json({ error: 'API route not found' });
         }
         const template = cachedIndexHtml || fs.readFileSync(distIndexPath, 'utf-8');
-        const seoHtml = await renderSeoHtmlForPath(url, template);
-        res.status(200).set({
+        const { html: seoHtml, status } = await renderSeoResponseForPath(url, template);
+        res.status(status).set({
           'Content-Type': 'text/html; charset=utf-8',
           'Cache-Control': 'no-cache, must-revalidate',
         }).send(seoHtml);

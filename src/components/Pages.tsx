@@ -2758,6 +2758,14 @@ export function SmartPhonesPage({
       return [];
     }
   });
+  const [hasLoadedSmartphones, setHasLoadedSmartphones] = useState<boolean>(() => {
+    try {
+      const cached = localStorage.getItem('aidellex_smartphones_cache');
+      return Boolean(cached && JSON.parse(cached).length > 0);
+    } catch {
+      return false;
+    }
+  });
 
   useEffect(() => {
     async function loadData() {
@@ -2771,6 +2779,8 @@ export function SmartPhonesPage({
         }
       } catch (e) {
         console.error("Failed to load smartphones on page mount:", e);
+      } finally {
+        setHasLoadedSmartphones(true);
       }
     }
     loadData();
@@ -2979,6 +2989,52 @@ export function SmartPhonesPage({
 
     return LIVE_BRANDS.find(b => matchKey(b.id)) || SMARTPHONE_BRANDS.find(b => matchKey(b.id)) || null;
   }, [selectedBrand, LIVE_BRANDS]);
+
+  if (selectedBrand && !activeBrand) {
+    if (!hasLoadedSmartphones) {
+      return <div className="min-h-[65vh]" />;
+    }
+    return (
+      <div className="mx-auto max-w-2xl px-4 py-24 sm:py-32 text-center flex flex-col items-center justify-center min-h-[65vh]">
+        <span className="font-mono text-xs uppercase tracking-[0.22em] text-[#5F6368] dark:text-zinc-500 mb-3">
+          Error 404
+        </span>
+        <h1 className="font-display font-bold text-4xl sm:text-5xl text-[#1F1F1F] dark:text-white tracking-tight">
+          Page Not Found
+        </h1>
+        <p className="mt-4 text-sm sm:text-base font-sans text-[#5F6368] dark:text-zinc-400 max-w-md leading-relaxed">
+          The company page you are looking for doesn&apos;t exist on Aidellex.
+        </p>
+        <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              window.history.pushState(null, '', '/');
+              window.dispatchEvent(new Event('popstate'));
+            }}
+            className="inline-flex items-center gap-2 rounded-full bg-[#1967D2] hover:bg-[#174EA6] text-white px-6 py-2.5 text-sm font-sans font-medium transition-colors cursor-pointer"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            <span>Back to Home</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (onSelectBrand) {
+                onSelectBrand(null);
+              } else {
+                window.history.pushState(null, '', '/company');
+                window.dispatchEvent(new Event('popstate'));
+              }
+            }}
+            className="inline-flex items-center gap-2 rounded-full bg-[#F1F3F4] hover:bg-[#E8EAED] text-[#1F1F1F] dark:bg-white/[0.08] dark:hover:bg-white/15 dark:text-zinc-200 px-6 py-2.5 text-sm font-sans font-medium transition-colors cursor-pointer"
+          >
+            <span>All Companies</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (selectedBrand && activeBrand) {
     const filteredArticles = getBrandFilteredArticles();

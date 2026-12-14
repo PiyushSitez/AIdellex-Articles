@@ -146,50 +146,14 @@ function toArticleLike(row: RawSupabaseArticleRow) {
 
 function extractSlugFromRequestPath(reqPath: string): string | null {
   const cleanPath = (reqPath || '/').split('?')[0].replace(/\/+$/, '') || '/';
-  const low = cleanPath.toLowerCase();
 
-  // Admin & non-article paths
-  if (
-    cleanPath === '/' ||
-    low.startsWith('/admin') ||
-    low.startsWith('/api/') ||
-    low === '/about' ||
-    low === '/contact' ||
-    low === '/privacy' ||
-    low === '/privacy-policy' ||
-    low === '/terms' ||
-    low === '/terms-and-conditions' ||
-    low === '/terms-of-service' ||
-    low === '/trending' ||
-    low === '/latest' ||
-    low === '/ai' ||
-    low === '/earning' ||
-    low === '/tech' ||
-    low === '/student-arena' ||
-    low === '/ai-assistant' ||
-    low === '/company' ||
-    /^\/company\/[^/]+$/i.test(cleanPath) ||
-    low === '/smart-phones' ||
-    low.startsWith('/smart-phones/') ||
-    (low.startsWith('/category/') && !low.includes('/article/'))
-  ) {
-    return null;
-  }
-
-  const companyArticleMatch = cleanPath.match(/^\/company\/([^/]+)\/([^/]+)/i);
+  const companyArticleMatch = cleanPath.match(/^\/company\/([^/]+)\/([^/]+)$/i);
   if (companyArticleMatch) return decodeURIComponent(companyArticleMatch[2]);
 
-  const mtMatch = cleanPath.match(/^\/category\/Mobile_Tech\/([^/]+)\/article\/([^/]+)/i);
-  if (mtMatch) return decodeURIComponent(mtMatch[2]);
-
-  const catMatch = cleanPath.match(/^\/category\/([^/]+)\/article\/([^/]+)/i);
+  const catMatch = cleanPath.match(/^\/category\/([^/]+)\/article\/([^/]+)$/i);
   if (catMatch) return decodeURIComponent(catMatch[2]);
 
-  const bare = cleanPath.replace(/^\//, '');
-  const slug = bare.startsWith('article/') ? bare.slice(8) : bare;
-  // Ignore static asset paths
-  if (!slug || slug.includes('.')) return null;
-  return decodeURIComponent(slug);
+  return null;
 }
 
 async function fetchArticleBySlug(slug: string): Promise<RawSupabaseArticleRow | null> {
@@ -394,18 +358,67 @@ function injectIntoHtmlTemplate(
   return out;
 }
 
+const DEFAULT_ACTIVE_BRANDS = new Set<string>([
+  'apple',
+  'samsung',
+  'vivo',
+  'xiaomi',
+  'oneplus',
+  'realme',
+  'oppo',
+  'google-pixel',
+]);
+
+let activeBrandsCache: CacheEntry<Set<string>> | null = null;
+
+async function getActiveBrandSet(): Promise<Set<string>> {
+  if (activeBrandsCache && activeBrandsCache.expiresAt > Date.now()) {
+    return activeBrandsCache.value;
+  }
+  const brands = new Set<string>(DEFAULT_ACTIVE_BRANDS);
+  const sb = getServerSupabase();
+  const res = await withTimeout(
+    sb.from('smartphones').select('name, brand').limit(100),
+    QUERY_TIMEOUT_MS,
+    { data: [], error: null } as any
+  );
+  if (Array.isArray(res?.data)) {
+    for (const item of res.data) {
+      const normalized = normalizeBrandSlug(item?.brand || item?.name || '');
+      if (normalized) brands.add(normalized);
+    }
+  }
+  activeBrandsCache = { value: brands, expiresAt: Date.now() + LIST_TTL_MS };
+  return brands;
+}
+
+function buildNotFoundSeoResponse(templateHtml: string): { html: string; status: number } {
+  const head = buildSeoHeadTags({
+    title: 'Page Not Found | Aidellex',
+    description: 'The requested page could not be found on Aidellex.',
+    canonicalUrl: SITE_URL,
+    noindex: true,
+    jsonLd: [],
+  });
+  const bodyHtml = `<main id="aidellex-ssr-main"><h1>Page Not Found</h1><p>The page you are looking for does not exist or is no longer available on Aidellex.</p><p><a href="/">Back to Home</a></p></main>`;
+  return {
+    html: injectIntoHtmlTemplate(templateHtml, head, bodyHtml),
+    status: 404,
+  };
+}
+
 /**
- * Generates crawler-ready, AdSense-ready initial HTML for any page route on Aidellex.in.
+ * Generates crawler-ready initial HTML + HTTP status (200 for live pages, 404 for removed/unknown routes).
  */
-export async function renderSeoHtmlForPath(
+export async function renderSeoResponseForPath(
   reqPath: string,
   templateHtml: string
-): Promise<string> {
+): Promise<{ html: string; status: number }> {
   const cleanPath = (reqPath || '/').split('?')[0].replace(/\/+$/, '') || '/';
   const lowPath = cleanPath.toLowerCase();
 
-  // 1. Admin routes — strictly noindex, no SSR content leak
-  if (lowPath.startsWith('/admin')) {
+  // 1. Owner Admin routes — strictly noindex, no SSR content leak
+  if (lowPath.startsWith('/admin-financerevealex')) {
     const head = buildSeoHeadTags({
       title: 'Admin Console | Aidellex',
       description: 'Aidellex administration console.',
@@ -413,7 +426,12 @@ export async function renderSeoHtmlForPath(
       noindex: true,
       jsonLd: [],
     });
-    return injectIntoHtmlTemplate(templateHtml, head, '');
+    return { html: injectIntoHtmlTemplate(templateHtml, head, ''), status: 200 };
+  }
+
+  // Block public /admin-ai or /admin/faqs or other unknown /admin* paths from search indexing
+  if (lowPath.startsWith('/admin')) {
+    return buildNotFoundSeoResponse(templateHtml);
   }
 
   // 2. Article Detail Route — Inject full clean article text, meta tags & Article JSON-LD
@@ -506,8 +524,8 @@ export async function renderSeoHtmlForPath(
         breadcrumbItems.push({
           '@type': 'ListItem',
           position: 2,
-          name: sectionLabel,
-          item: `${SITE_URL}/category/${categorySlug}`,
+          name: 'Latest Articles',
+          item: `${SITE_URL}/latest`,
         });
       }
       breadcrumbItems.push({
@@ -545,11 +563,12 @@ export async function renderSeoHtmlForPath(
         blocks,
       });
 
-      return injectIntoHtmlTemplate(templateHtml, head, ssrArticleHtml);
+      return { html: injectIntoHtmlTemplate(templateHtml, head, ssrArticleHtml), status: 200 };
     }
+    return buildNotFoundSeoResponse(templateHtml);
   }
 
-  // 3. Static Trust / Policy Pages (crucial for Google AdSense review)
+  // 3. Static Trust / Policy Pages (strictly live routes only)
   const staticTrustPages: Record<
     string,
     { title: string; heading: string; description: string; body: string; canonicalPath: string }
@@ -578,23 +597,7 @@ export async function renderSeoHtmlForPath(
       body: 'Aidellex respects reader privacy. This Privacy Policy explains what information is collected when you visit aidellex.in, how cookies, Google Analytics, and Google AdSense third-party vendors operate, and how users can manage ad personalization and privacy choices.',
       canonicalPath: '/privacy',
     },
-    '/privacy-policy': {
-      title: 'Privacy Policy | Aidellex',
-      heading: 'Privacy Policy',
-      description:
-        'Read the Aidellex Privacy Policy explaining how we handle data, cookies, Google Analytics, and Google AdSense advertising preferences.',
-      body: 'Aidellex respects reader privacy. This Privacy Policy explains what information is collected when you visit aidellex.in, how cookies, Google Analytics, and Google AdSense third-party vendors operate, and how users can manage ad personalization and privacy choices.',
-      canonicalPath: '/privacy',
-    },
     '/terms': {
-      title: 'Terms & Conditions | Aidellex',
-      heading: 'Terms & Conditions',
-      description:
-        'Review the Aidellex Terms and Conditions governing content usage, editorial disclaimers, and website policies.',
-      body: 'By accessing aidellex.in, you agree to these Terms and Conditions. All articles, reviews, and guides published on Aidellex are provided for informational and educational purposes.',
-      canonicalPath: '/terms',
-    },
-    '/terms-and-conditions': {
       title: 'Terms & Conditions | Aidellex',
       heading: 'Terms & Conditions',
       description:
@@ -622,10 +625,31 @@ export async function renderSeoHtmlForPath(
       ],
     });
     const bodyHtml = `<main id="aidellex-ssr-main"><article><h1>${escapeHtml(p.heading)}</h1><p>${escapeHtml(p.body)}</p></article></main>`;
-    return injectIntoHtmlTemplate(templateHtml, head, bodyHtml);
+    return { html: injectIntoHtmlTemplate(templateHtml, head, bodyHtml), status: 200 };
   }
 
-  // 4. Homepage, Trending, Latest, Company & Category Listing Pages
+  // 4. Strict Live Listing Pages: `/`, `/trending`, `/latest`, `/company`, and `/company/:validBrand`
+  const isCompanyBrandRoute = /^\/company\/[^/]+$/i.test(cleanPath);
+  const isValidListingRoute =
+    cleanPath === '/' ||
+    lowPath === '/trending' ||
+    lowPath === '/latest' ||
+    lowPath === '/company' ||
+    isCompanyBrandRoute;
+
+  if (!isValidListingRoute) {
+    return buildNotFoundSeoResponse(templateHtml);
+  }
+
+  if (isCompanyBrandRoute) {
+    const rawSegment = cleanPath.split('/').filter(Boolean)[1] || '';
+    const normalizedBrand = normalizeBrandSlug(rawSegment);
+    const activeBrands = await getActiveBrandSet();
+    if (!normalizedBrand || !activeBrands.has(normalizedBrand)) {
+      return buildNotFoundSeoResponse(templateHtml);
+    }
+  }
+
   const recentArticles = await fetchRecentArticles(30);
 
   let pageTitle = 'Aidellex – Latest Tech Products, Reviews, Smartphones & AI News';
@@ -649,16 +673,15 @@ export async function renderSeoHtmlForPath(
     pageDescription =
       'Stay updated with the latest published tech product reviews, launches, smartphones, and digital guides on Aidellex.';
     canonicalPath = '/latest';
-  } else if (lowPath === '/company' || lowPath === '/category/mobile_tech') {
+  } else if (lowPath === '/company') {
     pageTitle = 'Tech Companies & Brands – Apple, Samsung, Xiaomi & More | Aidellex';
     pageHeading = 'Top Tech Companies';
     pageDescription =
       'Browse articles by top technology companies including Apple, Samsung, Google Pixel, Xiaomi, OnePlus, Vivo, OPPO, and Realme on Aidellex.';
     canonicalPath = '/company';
-  } else if (lowPath.startsWith('/company/') || lowPath.startsWith('/category/')) {
+  } else if (isCompanyBrandRoute) {
     const parts = cleanPath.split('/').filter(Boolean);
     const rawSegment = parts[parts.length - 1] || 'Tech';
-    const isCompanyRoute = lowPath.startsWith('/company/') || lowPath.startsWith('/category/mobile_tech/');
     const label = rawSegment
       .replace(/_Company$/i, '')
       .replace(/[-_]+/g, ' ')
@@ -666,7 +689,7 @@ export async function renderSeoHtmlForPath(
     pageTitle = `${label} Articles, Reviews & Latest News | Aidellex`;
     pageHeading = label;
     pageDescription = `Explore in-depth ${label} reviews, product launches, buying guides, and technology updates on Aidellex.`;
-    canonicalPath = isCompanyRoute ? `/company/${formatBrandUrl(rawSegment)}` : cleanPath;
+    canonicalPath = `/company/${formatBrandUrl(rawSegment)}`;
   }
 
   const canonicalUrl = `${SITE_URL}${canonicalPath === '/' ? '' : canonicalPath}`;
@@ -726,7 +749,15 @@ export async function renderSeoHtmlForPath(
     articles: listArticles,
   });
 
-  return injectIntoHtmlTemplate(templateHtml, head, ssrListHtml);
+  return { html: injectIntoHtmlTemplate(templateHtml, head, ssrListHtml), status: 200 };
+}
+
+export async function renderSeoHtmlForPath(
+  reqPath: string,
+  templateHtml: string
+): Promise<string> {
+  const { html } = await renderSeoResponseForPath(reqPath, templateHtml);
+  return html;
 }
 
 function escapeXml(unsafe: string): string {

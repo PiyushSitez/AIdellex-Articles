@@ -1,17 +1,5 @@
 {
   "buildCommand": "npm run build && rm -f dist/sitemap.xml",
-  "redirects": [
-    {
-      "source": "/category/Mobile_Tech",
-      "destination": "/company",
-      "permanent": true
-    },
-    {
-      "source": "/category/mobile_tech",
-      "destination": "/company",
-      "permanent": true
-    }
-  ],
   "rewrites": [
     {
       "source": "/sitemap.xml",

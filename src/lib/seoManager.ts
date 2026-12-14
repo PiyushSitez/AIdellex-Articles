@@ -171,15 +171,29 @@ export function syncRouteSEO(params: {
   selectedArticle: Article | null;
   articles: Article[];
   faqs?: Array<{ question: string; answer: string }>;
+  isNotFound?: boolean;
 }): void {
-  const { logicalPath, selectedArticle, articles, faqs } = params;
-  const lowPath = logicalPath.toLowerCase();
+  const { logicalPath, selectedArticle, articles, faqs, isNotFound } = params;
+  const cleanPath = (logicalPath || '/').replace(/\/+$/, '') || '/';
+  const lowPath = cleanPath.toLowerCase();
 
   // 1. Admin routes — strictly noindex
   if (lowPath.startsWith('/admin')) {
     applySeoConfig({
       title: 'Admin Console | Aidellex',
       description: 'Aidellex administration console.',
+      canonicalPath: '/',
+      noindex: true,
+      jsonLd: [],
+    });
+    return;
+  }
+
+  // 1b. Removed or unknown 404 routes — strictly noindex
+  if (isNotFound) {
+    applySeoConfig({
+      title: 'Page Not Found | Aidellex',
+      description: 'The requested page could not be found on Aidellex.',
       canonicalPath: '/',
       noindex: true,
       jsonLd: [],
@@ -286,8 +300,8 @@ export function syncRouteSEO(params: {
       breadcrumbItems.push({
         '@type': 'ListItem',
         position: 2,
-        name: sectionLabel,
-        item: `${SITE_URL}/category/${categorySlug}`,
+        name: 'Latest Articles',
+        item: `${SITE_URL}/latest`,
       });
       breadcrumbItems.push({
         '@type': 'ListItem',
@@ -317,7 +331,7 @@ export function syncRouteSEO(params: {
     return;
   }
 
-  // 3. Static & Listing pages
+  // 3. Static & Listing pages (strictly live routes only)
   const staticPages: Record<string, { title: string; description: string; canonicalPath: string }> = {
     '/about': {
       title: 'About Aidellex – Tech Reviews, AI & Innovation Media',
@@ -337,19 +351,7 @@ export function syncRouteSEO(params: {
         'Read the Aidellex Privacy Policy explaining how we handle data, cookies, Google Analytics, and advertising preferences safely.',
       canonicalPath: '/privacy',
     },
-    '/privacy-policy': {
-      title: 'Privacy Policy | Aidellex',
-      description:
-        'Read the Aidellex Privacy Policy explaining how we handle data, cookies, Google Analytics, and advertising preferences safely.',
-      canonicalPath: '/privacy',
-    },
     '/terms': {
-      title: 'Terms & Conditions | Aidellex',
-      description:
-        'Review the Aidellex Terms and Conditions governing content usage, editorial disclaimers, and website policies.',
-      canonicalPath: '/terms',
-    },
-    '/terms-and-conditions': {
       title: 'Terms & Conditions | Aidellex',
       description:
         'Review the Aidellex Terms and Conditions governing content usage, editorial disclaimers, and website policies.',
@@ -368,12 +370,6 @@ export function syncRouteSEO(params: {
       canonicalPath: '/latest',
     },
     '/company': {
-      title: 'Tech Companies & Brands – Apple, Samsung, Xiaomi & More | Aidellex',
-      description:
-        'Browse articles by top technology companies including Apple, Samsung, Google Pixel, Xiaomi, OnePlus, Vivo, OPPO, and Realme on Aidellex.',
-      canonicalPath: '/company',
-    },
-    '/category/mobile_tech': {
       title: 'Tech Companies & Brands – Apple, Samsung, Xiaomi & More | Aidellex',
       description:
         'Browse articles by top technology companies including Apple, Samsung, Google Pixel, Xiaomi, OnePlus, Vivo, OPPO, and Realme on Aidellex.',
@@ -402,14 +398,11 @@ export function syncRouteSEO(params: {
     return;
   }
 
-  // 4. Company / Category pages
-  if (lowPath.startsWith('/company/') || lowPath.startsWith('/category/')) {
-    const parts = logicalPath.split('/').filter(Boolean);
+  // 4. Company brand pages (/company/:brand)
+  if (/^\/company\/[^/]+$/i.test(cleanPath)) {
+    const parts = cleanPath.split('/').filter(Boolean);
     const rawSegment = parts[parts.length - 1] || 'Tech';
-    const isCompanyRoute = lowPath.startsWith('/company/') || lowPath.startsWith('/category/mobile_tech/');
-    const canonicalPath = isCompanyRoute
-      ? `/company/${formatBrandUrl(rawSegment)}`
-      : logicalPath;
+    const canonicalPath = `/company/${formatBrandUrl(rawSegment)}`;
     const label = rawSegment
       .replace(/_Company$/i, '')
       .replace(/[-_]+/g, ' ')
@@ -435,7 +428,19 @@ export function syncRouteSEO(params: {
     return;
   }
 
-  // 5. Homepage default — Organization + WebSite + FAQPage + Top Articles ItemList
+  // 5. Any unknown path that is not `/` -> 404 noindex
+  if (cleanPath !== '/') {
+    applySeoConfig({
+      title: 'Page Not Found | Aidellex',
+      description: 'The requested page could not be found on Aidellex.',
+      canonicalPath: '/',
+      noindex: true,
+      jsonLd: [],
+    });
+    return;
+  }
+
+  // 6. Homepage default — Organization + WebSite + FAQPage + Top Articles ItemList
   const homeSchemas: Record<string, unknown>[] = [ORGANIZATION_SCHEMA, WEBSITE_SCHEMA];
 
   if (faqs && faqs.length > 0) {
