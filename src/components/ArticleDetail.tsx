@@ -462,8 +462,8 @@ export function ArticleDetail({
 
             {/* 2. CENTERED 16:9 HERO MEDIA + EQUAL-WIDTH AUTHOR BAR */}
             <div className="w-full max-w-[680px] mx-auto flex flex-col gap-5">
-              <div className="relative group w-full aspect-video rounded-2xl overflow-hidden bg-black/5 dark:bg-black/30">
-                <div className="w-full h-full aspect-video transition-transform duration-500 ease-out group-hover:scale-[1.02]">
+              <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-black/5 dark:bg-black/30">
+                <div className="w-full h-full aspect-video">
                   {renderEditableNode('thumbnail', article.thumbnail, 'img', 'w-full h-full aspect-video object-cover object-center rounded-2xl')}
                 </div>
               </div>

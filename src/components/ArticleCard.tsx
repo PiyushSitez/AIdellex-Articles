@@ -58,7 +58,7 @@ export function ArticleCard({
           alt={article.title}
           loading="lazy"
           referrerPolicy="no-referrer"
-          className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+          className="w-full h-full object-cover"
         />
       </div>
 
@@ -117,7 +117,7 @@ export function ArticleCard({
                 alt={article.title}
                 loading="lazy"
                 referrerPolicy="no-referrer"
-                className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                className="w-full h-full object-cover"
               />
             </div>
 

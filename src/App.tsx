@@ -644,6 +644,12 @@ export default function App() {
     try {
       console.log("[Supabase] Modifying existing article:", updatedArt.slug);
       const saved = await updateSupabaseArticle(updatedArt);
+      // If owner explicitly unchecked Trending, remove any stale entry in trending_articles sorter table
+      if (!saved.trending) {
+        try {
+          await supabase.from('trending_articles').delete().eq('article_id', saved.id);
+        } catch {}
+      }
       // Immediately sync active full article cache in React state if currently viewing it
       setCurrentFullArticle((prev) =>
         prev && (prev.id === saved.id || prev.slug === saved.slug) ? saved : prev
@@ -661,6 +667,9 @@ export default function App() {
     try {
       console.log("[Supabase] Deleting article:", id);
       await deleteSupabaseArticle(id);
+      try {
+        await supabase.from('trending_articles').delete().eq('article_id', id);
+      } catch {}
       // Immediately refetch to guarantee the deleted article NEVER reappears
       await pullArticles();
     } catch (err: any) {
@@ -826,19 +835,28 @@ export default function App() {
     window.dispatchEvent(new Event('popstate'));
   };
 
-  // Sections filters for homepage elements
+  // Sections filters for homepage & /trending: include every article checked as Trending (+ any custom-ordered trending entries)
   const trendingArticles = React.useMemo(() => {
-    if (trendingOrder && trendingOrder.length > 0) {
-      const orderMap = new Map<string, number>(trendingOrder.map((id, index) => [id, index]));
-      return articles
-        .filter(a => orderMap.has(a.id))
-        .sort((a, b) => {
-          const idxA = orderMap.get(a.id) ?? 0;
-          const idxB = orderMap.get(b.id) ?? 0;
-          return idxA - idxB;
-        });
+    const orderMap = new Map<string, number>((trendingOrder || []).map((id, index) => [id, index]));
+    const indexByRecency = new Map<string, number>(articles.map((a, index) => [a.id, index]));
+
+    const matched = articles.filter(a => Boolean(a.trending) || orderMap.has(a.id));
+
+    if (orderMap.size === 0) {
+      return matched;
     }
-    return articles.filter(a => a.trending);
+
+    return [...matched].sort((a, b) => {
+      const hasOrderA = orderMap.has(a.id);
+      const hasOrderB = orderMap.has(b.id);
+      // Newly checked Trending articles not yet in Sorter table appear first (newest first)
+      if (!hasOrderA && hasOrderB) return -1;
+      if (hasOrderA && !hasOrderB) return 1;
+      if (hasOrderA && hasOrderB) {
+        return (orderMap.get(a.id) ?? 0) - (orderMap.get(b.id) ?? 0);
+      }
+      return (indexByRecency.get(a.id) ?? 0) - (indexByRecency.get(b.id) ?? 0);
+    });
   }, [articles, trendingOrder]);
 
   const latestArticles = articles.filter(a => a.latest);
@@ -1102,24 +1120,14 @@ export default function App() {
           
           {/* TRENDING TECH ARTICLES */}
           {(() => {
-            const rawBriefs = articles.filter(a => 
-              (trendingOrder.length > 0 ? trendingOrder.includes(a.id) : a.trending) ||
-              getCategoryId(a.category) === 'tech' ||
-              a.category === 'smart-phones'
-            );
-            
             const trendingTechBriefs = (() => {
-              const source = rawBriefs.length > 0 ? rawBriefs : articles;
-              if (trendingOrder && trendingOrder.length > 0) {
-                const orderMap = new Map(trendingOrder.map((id, index) => [id, index]));
-                return [...source].sort((a, b) => {
-                  const idxA = orderMap.has(a.id) ? orderMap.get(a.id)! : 9999 + articles.findIndex(x => x.id === a.id);
-                  const idxB = orderMap.has(b.id) ? orderMap.get(b.id)! : 9999 + articles.findIndex(x => x.id === b.id);
-                  return idxA - idxB;
-                });
+              if (trendingArticles.length >= 3) {
+                return trendingArticles.slice(0, 3);
               }
-              return source;
-            })().slice(0, 3);
+              const seenIds = new Set(trendingArticles.map(a => a.id));
+              const fallback = articles.filter(a => !seenIds.has(a.id));
+              return [...trendingArticles, ...fallback].slice(0, 3);
+            })();
 
             if (trendingTechBriefs.length === 0) {
               if (isLoadingArticles) {

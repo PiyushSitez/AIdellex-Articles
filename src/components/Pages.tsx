@@ -3148,7 +3148,7 @@ export function SmartPhonesPage({
                         src={thumbnailSrc}
                         alt={art.title}
                         loading="lazy"
-                        className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                        className="w-full h-full object-cover"
                         referrerPolicy="no-referrer"
                       />
                     </div>
