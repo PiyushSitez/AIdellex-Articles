@@ -845,9 +845,6 @@ export default function App() {
 
   const renderNotFound = () => (
     <div className="mx-auto max-w-2xl px-4 py-24 sm:py-32 text-center flex flex-col items-center justify-center min-h-[65vh]">
-      <span className="font-mono text-xs uppercase tracking-[0.22em] text-[#5F6368] dark:text-zinc-500 mb-3">
-        Error 404
-      </span>
       <h1 className="font-display font-bold text-4xl sm:text-5xl text-[#1F1F1F] dark:text-white tracking-tight">
         Page Not Found
       </h1>
