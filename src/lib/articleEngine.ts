@@ -825,9 +825,15 @@ function sanitizeDomTree(root: Element, doc: Document): void {
 
     // Performance & UX enhancements on media and links
     if (tag === 'img') {
+      const hasSource = Boolean(
+        (el.getAttribute('src') || '').trim() || (el.getAttribute('srcset') || '').trim()
+      );
       if (!el.getAttribute('loading')) el.setAttribute('loading', 'lazy');
       if (!el.getAttribute('decoding')) el.setAttribute('decoding', 'async');
       if (!el.getAttribute('referrerpolicy')) el.setAttribute('referrerpolicy', 'no-referrer');
+      if (hasSource) {
+        el.setAttribute('data-aidellex-img-reveal', 'pending');
+      }
     }
 
     if (tag === 'a') {
@@ -929,6 +935,17 @@ export function buildIsolatedArticleSrcDoc(options: {
 
       // 4. Sanitize body DOM tree safely while preserving HTML5 structure & CSS3 inline styles
       sanitizeDomTree(doc.body, doc);
+
+      // 4.5. Prioritize the first two article images so opening visuals fetch & decode immediately
+      const bodyImages = doc.body.querySelectorAll('img[data-aidellex-img-reveal="pending"]');
+      bodyImages.forEach((imgEl, idx) => {
+        if (idx < 2) {
+          imgEl.setAttribute('loading', 'eager');
+          if (!imgEl.getAttribute('fetchpriority')) {
+            imgEl.setAttribute('fetchpriority', 'high');
+          }
+        }
+      });
 
       // 5. Wrap bare <table> elements for horizontal scroll on mobile without altering their design
       const tables = doc.body.querySelectorAll('table');
@@ -1113,6 +1130,31 @@ export function buildIsolatedArticleSrcDoc(options: {
       margin: 1rem 0;
     }
     :where(summary) { cursor: pointer; font-weight: 600; }
+
+    /* Smooth GPU-composited reveal for article content images (zero pop-in / decode stutter) */
+    img[data-aidellex-img-reveal="pending"] {
+      opacity: 0 !important;
+      transform: translate3d(0, 22px, 0) scale(0.985) !important;
+      will-change: opacity, transform;
+    }
+    img[data-aidellex-img-reveal="showing"] {
+      transition:
+        opacity 660ms cubic-bezier(0.22, 1, 0.36, 1),
+        transform 760ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+      will-change: opacity, transform;
+    }
+    img[data-aidellex-img-reveal="showing-subtle"] {
+      transition: opacity 280ms ease-out !important;
+      will-change: opacity;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      img[data-aidellex-img-reveal="pending"] {
+        transform: none !important;
+      }
+      img[data-aidellex-img-reveal="showing"] {
+        transition: opacity 260ms ease-out !important;
+      }
+    }
   `;
 
   // Strict CSP: blocks ALL inline/external untrusted scripts, only allows our single nonce resize observer
@@ -1153,6 +1195,13 @@ export function buildIsolatedArticleSrcDoc(options: {
       var lastHeight = 0;
       var root = document.getElementById('aidellex-article-root');
 
+      // Parent viewport coordinates mapped into this full-height iframe
+      var vpSynced = false;
+      var vpTop = 0;
+      var vpBottom = 760;
+      var vpHeight = 760;
+      var evalRaf = null;
+
       function measureHeight() {
         var rootH = root ? Math.ceil(root.getBoundingClientRect().height) : 0;
         var rootScrollH = root ? root.scrollHeight : 0;
@@ -1167,47 +1216,286 @@ export function buildIsolatedArticleSrcDoc(options: {
         }
       }
 
+      // Smooth decode-gated & scroll-triggered image reveal controller
+      var trackedImgs = [];
+      var imgMeta = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
+
+      function getMeta(img) {
+        if (imgMeta) {
+          var m = imgMeta.get(img);
+          if (!m) {
+            m = { ready: false, decoding: false, revealed: false, done: false };
+            imgMeta.set(img, m);
+          }
+          return m;
+        }
+        if (!img.__aidellexRevealMeta) {
+          img.__aidellexRevealMeta = { ready: false, decoding: false, revealed: false, done: false };
+        }
+        return img.__aidellexRevealMeta;
+      }
+
+      function finishImage(img) {
+        var m = getMeta(img);
+        if (m.done) return;
+        m.done = true;
+        m.revealed = true;
+        img.style.transitionDelay = '';
+        img.setAttribute('data-aidellex-img-reveal', 'done');
+      }
+
+      function revealImage(img, delayMs) {
+        var m = getMeta(img);
+        if (m.revealed || m.done) return;
+        m.revealed = true;
+
+        var rect = img.getBoundingClientRect();
+        var isTiny =
+          (rect.width > 0 && rect.width <= 44 && rect.height > 0 && rect.height <= 44) ||
+          (img.naturalWidth > 0 && img.naturalWidth <= 44 && img.naturalHeight <= 44);
+
+        // Ensure browser has committed the pending transform/opacity frame before transitioning
+        window.requestAnimationFrame(function () {
+          if (m.done) return;
+          if (!isTiny && delayMs > 0) {
+            img.style.transitionDelay = delayMs + 'ms';
+          }
+          img.setAttribute('data-aidellex-img-reveal', isTiny ? 'showing-subtle' : 'showing');
+
+          var onEnd = function (ev) {
+            if (ev && ev.propertyName && ev.propertyName !== 'opacity') return;
+            img.removeEventListener('transitionend', onEnd);
+            finishImage(img);
+          };
+          img.addEventListener('transitionend', onEnd);
+          window.setTimeout(function () {
+            img.removeEventListener('transitionend', onEnd);
+            finishImage(img);
+          }, (isTiny ? 340 : 860) + delayMs);
+        });
+      }
+
+      function scheduleEvaluate() {
+        if (evalRaf !== null) return;
+        evalRaf = window.requestAnimationFrame(function () {
+          evalRaf = null;
+          evaluateImages();
+        });
+      }
+
+      function markImageDecoded(img) {
+        var m = getMeta(img);
+        if (m.ready || m.decoding || m.done) return;
+        m.decoding = true;
+
+        var onDecoded = function () {
+          if (m.ready) return;
+          m.ready = true;
+          m.decoding = false;
+          measureHeight();
+          // Wait one animation frame after GPU texture decode before revealing
+          window.requestAnimationFrame(scheduleEvaluate);
+        };
+
+        if (typeof img.decode === 'function') {
+          var settled = false;
+          var doneOnce = function () {
+            if (settled) return;
+            settled = true;
+            onDecoded();
+          };
+          var safetyTimer = window.setTimeout(doneOnce, 350);
+          try {
+            img.decode().then(
+              function () {
+                window.clearTimeout(safetyTimer);
+                doneOnce();
+              },
+              function () {
+                window.clearTimeout(safetyTimer);
+                doneOnce();
+              }
+            );
+          } catch (e) {
+            window.clearTimeout(safetyTimer);
+            doneOnce();
+          }
+        } else {
+          onDecoded();
+        }
+      }
+
+      function evaluateImages() {
+        if (!vpSynced) return;
+        var revealMargin = Math.min(44, Math.round(vpHeight * 0.055));
+        var prefetchAhead = Math.max(700, Math.round(vpHeight * 0.9));
+        var batchIndex = 0;
+
+        for (var i = 0; i < trackedImgs.length; i++) {
+          var img = trackedImgs[i];
+          var m = getMeta(img);
+          if (m.revealed || m.done) continue;
+
+          // Skip elements currently hidden inside display:none containers (e.g. closed <details>)
+          if (img.offsetParent === null) {
+            var pos = window.getComputedStyle(img).position;
+            if (pos !== 'fixed') continue;
+          }
+
+          var rect = img.getBoundingClientRect();
+
+          // Pre-fetch upcoming images smoothly before they enter the reader's viewport
+          if (rect.top <= vpBottom + prefetchAhead && img.getAttribute('loading') === 'lazy') {
+            img.setAttribute('loading', 'eager');
+            try { img.loading = 'eager'; } catch (e) {}
+          }
+
+          // If image already finished downloading before we checked, trigger off-thread decode
+          if (!m.ready && !m.decoding && img.complete && img.naturalWidth > 0) {
+            markImageDecoded(img);
+            continue;
+          }
+
+          if (!m.ready) continue;
+
+          // Already scrolled past above the current viewport -> reveal immediately with no delay
+          if (rect.bottom < vpTop) {
+            revealImage(img, 0);
+            continue;
+          }
+
+          // Entering or inside the visible parent viewport -> smooth staggered reveal
+          if (rect.top <= vpBottom - revealMargin && rect.bottom >= vpTop - 120) {
+            var stagger = Math.min(batchIndex * 75, 225);
+            batchIndex++;
+            revealImage(img, stagger);
+          }
+        }
+      }
+
+      function initImages() {
+        var imgs = document.querySelectorAll('img');
+        for (var i = 0; i < imgs.length; i++) {
+          (function (img) {
+            img.addEventListener('load', function () {
+              measureHeight();
+              markImageDecoded(img);
+            });
+            img.addEventListener('error', function () {
+              measureHeight();
+              finishImage(img);
+            });
+
+            if (img.getAttribute('data-aidellex-img-reveal') !== 'pending') return;
+            trackedImgs.push(img);
+
+            if (img.complete && img.naturalWidth > 0) {
+              markImageDecoded(img);
+            }
+          })(imgs[i]);
+        }
+        scheduleEvaluate();
+      }
+
       window.addEventListener('message', function (ev) {
         var d = ev && ev.data;
-        if (!d || typeof d !== 'object' || d.type !== 'aidellex-theme-change' || d.frameId !== frameId) return;
-        var nextTheme = d.theme === 'dark' ? 'dark' : 'light';
-        document.documentElement.className = nextTheme;
-        document.documentElement.setAttribute('data-theme', nextTheme);
-        measureHeight();
+        if (!d || typeof d !== 'object' || d.frameId !== frameId) return;
+
+        if (d.type === 'aidellex-theme-change') {
+          var nextTheme = d.theme === 'dark' ? 'dark' : 'light';
+          document.documentElement.className = nextTheme;
+          document.documentElement.setAttribute('data-theme', nextTheme);
+          measureHeight();
+          return;
+        }
+
+        if (d.type === 'aidellex-viewport-sync') {
+          vpSynced = true;
+          if (typeof d.visibleTop === 'number' && isFinite(d.visibleTop)) vpTop = d.visibleTop;
+          if (typeof d.visibleBottom === 'number' && isFinite(d.visibleBottom)) vpBottom = d.visibleBottom;
+          if (typeof d.viewportHeight === 'number' && isFinite(d.viewportHeight) && d.viewportHeight > 0) {
+            vpHeight = d.viewportHeight;
+          }
+          scheduleEvaluate();
+        }
       });
 
       measureHeight();
-      window.addEventListener('load', measureHeight);
-      window.addEventListener('resize', measureHeight);
+      initImages();
+      try {
+        window.parent.postMessage({ type: 'aidellex-viewport-request', frameId: frameId }, '*');
+      } catch (e) {}
+      // Standalone safety fallback in case parent viewport sync is unavailable
+      window.setTimeout(function () {
+        if (!vpSynced) {
+          vpSynced = true;
+          scheduleEvaluate();
+        }
+      }, 220);
+      window.addEventListener('load', function () {
+        measureHeight();
+        scheduleEvaluate();
+      });
+      window.addEventListener('resize', function () {
+        measureHeight();
+        scheduleEvaluate();
+      });
 
       if (document.fonts && document.fonts.ready) {
-        document.fonts.ready.then(measureHeight).catch(function () {});
+        document.fonts.ready.then(function () {
+          measureHeight();
+          scheduleEvaluate();
+        }).catch(function () {});
       }
 
       if (typeof ResizeObserver !== 'undefined') {
-        var ro = new ResizeObserver(measureHeight);
+        var ro = new ResizeObserver(function () {
+          measureHeight();
+          scheduleEvaluate();
+        });
         if (root) ro.observe(root);
         if (document.body) ro.observe(document.body);
       }
 
       if (typeof MutationObserver !== 'undefined' && root) {
-        var mo = new MutationObserver(measureHeight);
+        var mo = new MutationObserver(function (mutations) {
+          var onlyRevealAttr = true;
+          for (var k = 0; k < mutations.length; k++) {
+            var mut = mutations[k];
+            if (
+              mut.type !== 'attributes' ||
+              (mut.attributeName !== 'data-aidellex-img-reveal' && mut.attributeName !== 'style') ||
+              !mut.target ||
+              mut.target.tagName !== 'IMG'
+            ) {
+              onlyRevealAttr = false;
+              break;
+            }
+          }
+          if (!onlyRevealAttr) {
+            measureHeight();
+            scheduleEvaluate();
+          }
+        });
         mo.observe(root, { childList: true, subtree: true, attributes: true });
-      }
-
-      var imgs = document.querySelectorAll('img');
-      for (var i = 0; i < imgs.length; i++) {
-        imgs[i].addEventListener('load', measureHeight);
-        imgs[i].addEventListener('error', measureHeight);
       }
 
       var details = document.querySelectorAll('details');
       for (var j = 0; j < details.length; j++) {
-        details[j].addEventListener('toggle', measureHeight);
+        details[j].addEventListener('toggle', function () {
+          measureHeight();
+          window.requestAnimationFrame(scheduleEvaluate);
+        });
       }
 
-      setTimeout(measureHeight, 150);
-      setTimeout(measureHeight, 600);
+      setTimeout(function () {
+        measureHeight();
+        scheduleEvaluate();
+      }, 150);
+      setTimeout(function () {
+        measureHeight();
+        scheduleEvaluate();
+      }, 600);
     })();
   </script>
 </body>
