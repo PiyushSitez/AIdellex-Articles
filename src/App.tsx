@@ -14,7 +14,8 @@ import {
   trackSupabaseActiveSession, 
   logSupabasePageView,
   mapRowToArticle,
-  isRealArticle
+  isRealArticle,
+  sortArticlesByPublishDate
 } from './lib/supabaseBlog';
 import { supabase } from './lib/supabase';
 import { Article } from './types';
@@ -353,7 +354,7 @@ export default function App() {
       // 1. Process articles (filter out any mock test fixtures)
       if (articlesRes.status === 'fulfilled') {
         const rows = articlesRes.value;
-        const realRows = rows.filter(isRealArticle);
+        const realRows = sortArticlesByPublishDate(rows.filter(isRealArticle));
 
         setArticles(realRows);
         setIsLoadingArticles(false);
@@ -440,13 +441,13 @@ export default function App() {
         if (isRealArticle(item)) {
           setArticles(prev => {
             if (prev.some(a => a.id === item.id)) return prev;
-            return [item, ...prev];
+            return sortArticlesByPublishDate([item, ...prev]);
           });
         }
       } else if (payload.eventType === 'UPDATE') {
         const item = mapRowToArticle(payload.new);
         if (isRealArticle(item)) {
-          setArticles(prev => prev.map(a => a.id === item.id ? item : a));
+          setArticles(prev => sortArticlesByPublishDate(prev.map(a => a.id === item.id ? item : a)));
         }
       } else if (payload.eventType === 'DELETE') {
         const deletedId = payload.old?.id;
@@ -654,8 +655,8 @@ export default function App() {
       setCurrentFullArticle((prev) =>
         prev && (prev.id === saved.id || prev.slug === saved.slug) ? saved : prev
       );
-      // Optimistically update in-memory list and refetch from database to ensure fresh state
-      setArticles((prev) => prev.map((a) => (a.id === saved.id ? { ...a, ...saved } : a)));
+      // Optimistically update in-memory list sorted by publish date & refetch from database
+      setArticles((prev) => sortArticlesByPublishDate(prev.map((a) => (a.id === saved.id ? { ...a, ...saved } : a))));
       await pullArticles();
     } catch (err: any) {
       console.error("[Supabase Error] Editing article failed:", err.message);
@@ -859,7 +860,10 @@ export default function App() {
     });
   }, [articles, trendingOrder]);
 
-  const latestArticles = articles.filter(a => a.latest);
+  const latestArticles = React.useMemo(
+    () => sortArticlesByPublishDate(articles.filter(a => a.latest)),
+    [articles]
+  );
 
   const renderNotFound = () => (
     <div className="mx-auto max-w-2xl px-4 py-24 sm:py-32 text-center flex flex-col items-center justify-center min-h-[65vh]">

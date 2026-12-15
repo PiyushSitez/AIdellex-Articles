@@ -11,6 +11,7 @@ import emailjs from '@emailjs/browser';
 import { getCategorySlug, formatBrandUrl, getArticleBrand } from '../categories';
 import { checkAdultWords, playSafetyAlarmSound, getWordSimilarity, filterArticlesFuzzy } from '../lib/searchUtils';
 import { getArticleHeadingFontCss } from '../lib/articleEngine';
+import { sortArticlesByPublishDate } from '../lib/supabaseBlog';
 
 interface PageProps {
   isEditMode?: boolean;
@@ -2960,15 +2961,8 @@ export function SmartPhonesPage({
       return artBrand === brandLower;
     });
 
-    if (companyOrderList && companyOrderList.length > 0) {
-      const orderMap = new Map<string, number>(companyOrderList.map((id, index) => [id, index]));
-      return [...unfiltered].sort((a, b) => {
-        const indexA = orderMap.has(a.id) ? (orderMap.get(a.id) ?? 0) : 9999 + articles.findIndex(x => x.id === a.id);
-        const indexB = orderMap.has(b.id) ? (orderMap.get(b.id) ?? 0) : 9999 + articles.findIndex(x => x.id === b.id);
-        return indexA - indexB;
-      });
-    }
-    return unfiltered;
+    // Always sort company articles chronologically by Publish Date & Time (newest date first, older products lower down)
+    return sortArticlesByPublishDate(unfiltered);
   };
 
   // Find current brand details if a brand is selected

@@ -38,6 +38,7 @@ interface RawSupabaseArticleRow {
   thumbnail?: string;
   author?: { name?: string; role?: string } | string | null;
   publish_date?: string;
+  published_at?: string;
   read_time?: string;
   seo_title?: string;
   seo_description?: string;
@@ -198,20 +199,50 @@ async function fetchRecentArticles(limit = 30): Promise<RawSupabaseArticleRow[]>
   }
 
   const sb = getServerSupabase();
-  const res = await withTimeout(
+  let res = await withTimeout(
     sb
       .from('articles')
       .select(
-        'id, slug, title, summary, category, thumbnail, author, publish_date, read_time, seo_title, seo_description, seo_keywords, trending, latest, product_type, created_at'
+        'id, slug, title, summary, category, thumbnail, author, publish_date, published_at, read_time, seo_title, seo_description, seo_keywords, trending, latest, product_type, created_at'
       )
+      .order('published_at', { ascending: false, nullsFirst: false })
       .order('created_at', { ascending: false })
       .limit(100),
     QUERY_TIMEOUT_MS,
     { data: [], error: null } as any
   );
 
+  // Fallback if published_at column has not been migrated yet
+  if (res?.error && (res.error.code === '42703' || String(res.error.message || '').includes('column'))) {
+    res = await withTimeout(
+      sb
+        .from('articles')
+        .select(
+          'id, slug, title, summary, category, thumbnail, author, publish_date, read_time, seo_title, seo_description, seo_keywords, trending, latest, product_type, created_at'
+        )
+        .order('created_at', { ascending: false })
+        .limit(100),
+      QUERY_TIMEOUT_MS,
+      { data: [], error: null } as any
+    );
+  }
+
+  const getRowPublishTs = (row: RawSupabaseArticleRow): number => {
+    const authorPublishedAt =
+      typeof row.author === 'string' && row.author.startsWith('{')
+        ? (() => { try { return JSON.parse(row.author)?.publishedAt; } catch { return undefined; } })()
+        : (row.author && typeof row.author === 'object' ? (row.author as any).publishedAt : undefined);
+    for (const candidate of [row.published_at, authorPublishedAt, row.publish_date, row.created_at]) {
+      if (candidate) {
+        const ts = Date.parse(candidate);
+        if (!Number.isNaN(ts)) return ts;
+      }
+    }
+    return 0;
+  };
+
   const rows: RawSupabaseArticleRow[] = Array.isArray(res?.data)
-    ? res.data.filter(isRealRow)
+    ? [...res.data.filter(isRealRow)].sort((a, b) => getRowPublishTs(b) - getRowPublishTs(a))
     : [];
 
   recentArticlesCache = {
@@ -447,8 +478,8 @@ export async function renderSeoResponseForPath(
       const description = buildCleanDescription(row.seo_description, row.summary, row.content);
       const publicKeywords = sanitizePublicKeywords(row.seo_keywords);
       const authorName = extractAuthorName(row.author);
-      const isoDate = toIsoDate(row.publish_date, row.created_at);
-      const isoModified = toIsoDate(row.updated_at || row.publish_date, row.updated_at || row.created_at);
+      const isoDate = toIsoDate(row.published_at || row.publish_date, row.created_at);
+      const isoModified = toIsoDate(row.updated_at || row.published_at || row.publish_date, row.updated_at || row.created_at);
       const imageUrl = resolveAbsoluteImage(row.thumbnail);
       const categorySlug = getCategorySlug(row.category || 'tech');
       const brand = categorySlug === 'Mobile_Tech' ? getArticleBrand(artLike) : '';

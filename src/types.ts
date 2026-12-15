@@ -17,6 +17,8 @@ export interface Article {
     profileLayout?: string;
   };
   publishDate: string;
+  publishedAt?: string; // Exact ISO-8601 publish date & time used for chronological sorting
+  createdAt?: string;
   readTime: string; // e.g. "5 min read"
   views: number;
   seoTitle: string;

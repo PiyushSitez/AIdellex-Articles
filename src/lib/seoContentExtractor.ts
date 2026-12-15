@@ -253,7 +253,7 @@ export function toIsoDate(publishDate?: string, createdAt?: string): string {
     return null;
   };
 
-  return tryParse(createdAt) || tryParse(publishDate) || new Date().toISOString();
+  return tryParse(publishDate) || tryParse(createdAt) || new Date().toISOString();
 }
 
 /**

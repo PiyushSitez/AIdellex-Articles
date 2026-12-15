@@ -81,7 +81,7 @@ try {
  * Returns currently available articles synchronously from cache (for 0ms instant initial render)
  */
 export function getInitialCachedArticles(): Article[] {
-  return memoryArticlesCache.filter(isRealArticle);
+  return sortArticlesByPublishDate(memoryArticlesCache.filter(isRealArticle));
 }
 
 function getLocalArticles(): Article[] {
@@ -115,12 +115,179 @@ function saveLocalArticles(articles: Article[], emitEvent: boolean = false) {
 }
 
 /**
+ * Formats a Date into local YYYY-MM-DD for <input type="date"> without UTC day-shift bugs.
+ */
+export function formatDateInputLocal(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+/**
+ * Formats a Date into local HH:mm for <input type="time">.
+ */
+export function formatTimeInputLocal(date: Date): string {
+  const hh = String(date.getHours()).padStart(2, '0');
+  const mm = String(date.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+/**
+ * Formats a Date into human-readable display date string (e.g. "September 22, 2023").
+ */
+export function formatDisplayPublishDate(date: Date): string {
+  return date.toLocaleDateString('en-US', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+  });
+}
+
+/**
+ * Builds both the human-readable `publishDate` and exact ISO `publishedAt` from date/time inputs.
+ * Falls back cleanly to the current date & time when inputs are empty.
+ */
+export function buildPublishDateFields(
+  dateStr?: string,
+  timeStr?: string
+): { publishedAt: string; publishDate: string } {
+  const now = new Date();
+  const cleanDate = (dateStr || '').trim();
+  const cleanTime = (timeStr || '').trim();
+
+  if (/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) {
+    const [year, month, day] = cleanDate.split('-').map(Number);
+    let hours = now.getHours();
+    let minutes = now.getMinutes();
+
+    if (/^\d{2}:\d{2}/.test(cleanTime)) {
+      const [h, m] = cleanTime.split(':').map(Number);
+      if (!Number.isNaN(h) && !Number.isNaN(m)) {
+        hours = h;
+        minutes = m;
+      }
+    }
+
+    const dt = new Date(year, month - 1, day, hours, minutes, 0, 0);
+    if (!Number.isNaN(dt.getTime())) {
+      return {
+        publishedAt: dt.toISOString(),
+        publishDate: formatDisplayPublishDate(dt),
+      };
+    }
+  }
+
+  return {
+    publishedAt: now.toISOString(),
+    publishDate: formatDisplayPublishDate(now),
+  };
+}
+
+/**
+ * Parses an existing Article's stored publish timestamp or display date into local date/time input values.
+ */
+export function parseArticleDateTimeForInput(
+  article: Partial<Article>
+): { date: string; time: string } {
+  if (article.publishedAt) {
+    const parsed = new Date(article.publishedAt);
+    if (!Number.isNaN(parsed.getTime())) {
+      return {
+        date: formatDateInputLocal(parsed),
+        time: formatTimeInputLocal(parsed),
+      };
+    }
+  }
+
+  if (article.publishDate) {
+    const parsedDisplay = new Date(article.publishDate);
+    if (!Number.isNaN(parsedDisplay.getTime())) {
+      let time = '12:00';
+      if (article.createdAt) {
+        const created = new Date(article.createdAt);
+        if (!Number.isNaN(created.getTime())) {
+          time = formatTimeInputLocal(created);
+        }
+      }
+      return {
+        date: formatDateInputLocal(parsedDisplay),
+        time,
+      };
+    }
+  }
+
+  if (article.createdAt) {
+    const created = new Date(article.createdAt);
+    if (!Number.isNaN(created.getTime())) {
+      return {
+        date: formatDateInputLocal(created),
+        time: formatTimeInputLocal(created),
+      };
+    }
+  }
+
+  const now = new Date();
+  return {
+    date: formatDateInputLocal(now),
+    time: formatTimeInputLocal(now),
+  };
+}
+
+/**
+ * Resolves a numeric timestamp for chronological sorting (newest publish date & time first).
+ */
+export function getArticlePublishTimestamp(article: Partial<Article>): number {
+  if (article?.publishedAt) {
+    const ts = Date.parse(article.publishedAt);
+    if (!Number.isNaN(ts)) return ts;
+  }
+  if (article?.publishDate) {
+    const ts = Date.parse(article.publishDate);
+    if (!Number.isNaN(ts)) return ts;
+  }
+  if (article?.createdAt) {
+    const ts = Date.parse(article.createdAt);
+    if (!Number.isNaN(ts)) return ts;
+  }
+  return 0;
+}
+
+/**
+ * Sorts articles chronologically by publish date & time (newest first, older products lower down).
+ */
+export function sortArticlesByPublishDate<T extends Partial<Article>>(items: T[]): T[] {
+  return [...items].sort((a, b) => {
+    const diff = getArticlePublishTimestamp(b) - getArticlePublishTimestamp(a);
+    if (diff !== 0) return diff;
+    const createdA = a?.createdAt ? Date.parse(a.createdAt) || 0 : 0;
+    const createdB = b?.createdAt ? Date.parse(b.createdAt) || 0 : 0;
+    return createdB - createdA;
+  });
+}
+
+/**
  * UTILITY METHOD: Maps Supabase row formats to the strictly typed Article schema of Aidellex website
  */
 export function mapRowToArticle(row: any): Article {
   const authorObj = typeof row.author === 'string' 
     ? (row.author.startsWith('{') ? JSON.parse(row.author) : { name: row.author, avatar: '', role: 'Author' })
     : (row.author || { name: 'Admin', avatar: '', role: 'Author' });
+
+  const resolvedPublishedAt: string | undefined =
+    row.published_at ||
+    authorObj?.publishedAt ||
+    (row.publish_date && !Number.isNaN(Date.parse(row.publish_date))
+      ? new Date(row.publish_date).toISOString()
+      : undefined) ||
+    row.created_at ||
+    undefined;
+
+  const resolvedPublishDate: string =
+    row.publish_date ||
+    (resolvedPublishedAt && !Number.isNaN(Date.parse(resolvedPublishedAt))
+      ? formatDisplayPublishDate(new Date(resolvedPublishedAt))
+      : 'Recent');
 
   return {
     id: row.id,
@@ -132,7 +299,9 @@ export function mapRowToArticle(row: any): Article {
     thumbnail: row.thumbnail || 'https://images.unsplash.com/photo-1620712943543-bcc4688e7485?w=600&auto=format&fit=crop',
     author: authorObj,
     productType: authorObj?.productType || row.product_type || row.productType || '',
-    publishDate: row.publish_date || (row.created_at ? new Date(row.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'Recent'),
+    publishDate: resolvedPublishDate,
+    publishedAt: resolvedPublishedAt,
+    createdAt: row.created_at || undefined,
     readTime: row.read_time || '5 min read',
     views: row.views || 0,
     seoTitle: row.seo_title || row.title,
@@ -159,9 +328,16 @@ export function mapRowToArticle(row: any): Article {
  * UTILITY METHOD: Maps strict Article model to database schema fields
  */
 export function mapArticleToRow(article: Article): any {
+  const resolvedPublishedAt =
+    article.publishedAt ||
+    (article.publishDate && !Number.isNaN(Date.parse(article.publishDate))
+      ? new Date(article.publishDate).toISOString()
+      : new Date().toISOString());
+
   const authorObj = {
     ...(article.author || { name: 'Admin', avatar: '', role: 'Author' }),
-    productType: article.productType || ''
+    productType: article.productType || '',
+    publishedAt: resolvedPublishedAt,
   };
 
   return {
@@ -174,6 +350,7 @@ export function mapArticleToRow(article: Article): any {
     thumbnail: article.thumbnail,
     author: JSON.stringify(authorObj),
     publish_date: article.publishDate,
+    published_at: resolvedPublishedAt,
     read_time: article.readTime,
     views: article.views,
     seo_title: article.seoTitle,
@@ -192,25 +369,26 @@ export function mapArticleToRow(article: Article): any {
    ========================================================================= */
 
 // Lightweight listing projection: omits heavy full HTML/Markdown body `content`
-export const ARTICLE_LIST_COLUMNS = 'id, slug, title, summary, category, thumbnail, author, publish_date, read_time, views, seo_title, seo_description, seo_keywords, trending, latest, highlights, navbar_categories, product_type, created_at';
+export const ARTICLE_LIST_COLUMNS = 'id, slug, title, summary, category, thumbnail, author, publish_date, published_at, read_time, views, seo_title, seo_description, seo_keywords, trending, latest, highlights, navbar_categories, product_type, created_at';
 
 /**
- * Fetches lightweight Article metadata from Supabase with limit and pagination.
+ * Fetches lightweight Article metadata from Supabase sorted by published_at (newest publish date first).
  * Notice: Omits heavy `content` body to dramatically boost load speed from 4-7s to ~200ms.
  */
 export async function getSupabaseArticles(options: { limit?: number } = {}): Promise<Article[]> {
   const limit = options.limit || 60;
   try {
-    // 1. Attempt lightweight listing query
+    // 1. Attempt lightweight listing query ordered by published_at DESC
     let { data, error } = await supabase
       .from('articles')
       .select(ARTICLE_LIST_COLUMNS)
+      .order('published_at', { ascending: false, nullsFirst: false })
       .order('created_at', { ascending: false })
       .limit(limit);
 
-    // Fallback if specific column is not yet present on legacy table
+    // Fallback if published_at or another column is not yet migrated on legacy table
     if (error && (error.code === '42703' || error.message?.includes('column'))) {
-      console.warn('[Supabase Column Fallback] Retrying with select(*)...');
+      console.warn('[Supabase Column Fallback] Retrying with select(*) ordered by created_at...');
       const retryResult = await supabase
         .from('articles')
         .select('*')
@@ -222,19 +400,19 @@ export async function getSupabaseArticles(options: { limit?: number } = {}): Pro
 
     if (error) {
       console.warn('Supabase query failed or table articles does not exist yet. Using LocalStorage fallback.', error.message);
-      return getLocalArticles();
+      return sortArticlesByPublishDate(getLocalArticles());
     }
 
     if (data && data.length > 0) {
-      const items = data.map(mapRowToArticle).filter(isRealArticle);
+      const items = sortArticlesByPublishDate(data.map(mapRowToArticle).filter(isRealArticle));
       saveLocalArticles(items, false);
       return items;
     }
 
-    return getLocalArticles();
+    return sortArticlesByPublishDate(getLocalArticles());
   } catch (err: any) {
     console.warn('[Supabase Connection Failed] Pulling from local cache:', err.message || err);
-    return getLocalArticles();
+    return sortArticlesByPublishDate(getLocalArticles());
   }
 }
 
@@ -374,26 +552,26 @@ export async function insertSupabaseArticle(article: Article): Promise<Article> 
     if (error && error.message && (error.message.includes('column') || error.message.includes('exist') || error.code === '42703')) {
       console.warn('Suppressing columns row insertion mismatch, retrying incrementally. Error details:', error.message);
       const fallbackRow = { ...row };
-      
-      // Strategy 1: Delete navbar_categories
-      delete fallbackRow.navbar_categories;
-      let retryResult = await supabase
-        .from('articles')
-        .insert([fallbackRow])
-        .select()
-        .single();
-      
-      // Strategy 2: If it still fails, delete product_type too
-      if (retryResult.error && retryResult.error.message && (retryResult.error.message.includes('column') || retryResult.error.message.includes('exist') || retryResult.error.code === '42703')) {
-        console.warn('Strategy 2: Deleting product_type from payload due to database column absence:', retryResult.error.message);
-        delete fallbackRow.product_type;
-        retryResult = await supabase
-          .from('articles')
-          .insert([fallbackRow])
-          .select()
-          .single();
+      const optionalCols = ['published_at', 'navbar_categories', 'product_type'];
+      let retryResult: { data: any; error: any } = { data: null, error };
+
+      for (const col of optionalCols) {
+        if (!retryResult.error) break;
+        const msg = retryResult.error.message || '';
+        if (msg.includes('column') || msg.includes('exist') || retryResult.error.code === '42703') {
+          if (col in fallbackRow) {
+            delete fallbackRow[col];
+            retryResult = await supabase
+              .from('articles')
+              .insert([fallbackRow])
+              .select()
+              .single();
+          }
+        } else {
+          break;
+        }
       }
-      
+
       if (retryResult.error) {
         throw retryResult.error;
       }
@@ -406,7 +584,7 @@ export async function insertSupabaseArticle(article: Article): Promise<Article> 
     syncArticleDetailCaches(saved);
     const locals = getLocalArticles();
     if (!locals.some(a => a.id === saved.id)) {
-      saveLocalArticles([saved, ...locals]);
+      saveLocalArticles(sortArticlesByPublishDate([saved, ...locals]));
     }
     notifySitemapRefresh();
     return saved;
@@ -415,7 +593,7 @@ export async function insertSupabaseArticle(article: Article): Promise<Article> 
     syncArticleDetailCaches(article);
     const locals = getLocalArticles();
     if (!locals.some(a => a.id === article.id)) {
-      const updated = [article, ...locals];
+      const updated = sortArticlesByPublishDate([article, ...locals]);
       saveLocalArticles(updated);
     }
     return article;
@@ -440,28 +618,27 @@ export async function updateSupabaseArticle(article: Article): Promise<Article> 
     if (error && error.message && (error.message.includes('column') || error.message.includes('exist') || error.code === '42703')) {
       console.warn('Suppressing columns row update mismatch, retrying incrementally. Error details:', error.message);
       const fallbackRow = { ...updateFields };
-      
-      // Strategy 1: Delete navbar_categories
-      delete fallbackRow.navbar_categories;
-      let retryResult = await supabase
-        .from('articles')
-        .update(fallbackRow)
-        .eq('id', article.id)
-        .select()
-        .maybeSingle();
-      
-      // Strategy 2: If it still fails, delete product_type too
-      if (retryResult.error && retryResult.error.message && (retryResult.error.message.includes('column') || retryResult.error.message.includes('exist') || retryResult.error.code === '42703')) {
-        console.warn('Strategy 2 Update: Deleting product_type from payload due to database column absence:', retryResult.error.message);
-        delete fallbackRow.product_type;
-        retryResult = await supabase
-          .from('articles')
-          .update(fallbackRow)
-          .eq('id', article.id)
-          .select()
-          .maybeSingle();
+      const optionalCols = ['published_at', 'navbar_categories', 'product_type'];
+      let retryResult: { data: any; error: any } = { data: null, error };
+
+      for (const col of optionalCols) {
+        if (!retryResult.error) break;
+        const msg = retryResult.error.message || '';
+        if (msg.includes('column') || msg.includes('exist') || retryResult.error.code === '42703') {
+          if (col in fallbackRow) {
+            delete fallbackRow[col];
+            retryResult = await supabase
+              .from('articles')
+              .update(fallbackRow)
+              .eq('id', article.id)
+              .select()
+              .maybeSingle();
+          }
+        } else {
+          break;
+        }
       }
-      
+
       if (retryResult.error) {
         throw retryResult.error;
       }
@@ -502,9 +679,9 @@ export async function updateSupabaseArticle(article: Article): Promise<Article> 
     const idx = locals.findIndex(a => a.id === saved.id || a.id === article.id);
     if (idx !== -1) {
       locals[idx] = saved;
-      saveLocalArticles(locals);
+      saveLocalArticles(sortArticlesByPublishDate(locals));
     } else {
-      saveLocalArticles([saved, ...locals]);
+      saveLocalArticles(sortArticlesByPublishDate([saved, ...locals]));
     }
     notifySitemapRefresh();
     return saved;
@@ -515,7 +692,7 @@ export async function updateSupabaseArticle(article: Article): Promise<Article> 
     const idx = locals.findIndex(a => a.id === article.id);
     if (idx !== -1) {
       locals[idx] = article;
-      saveLocalArticles(locals);
+      saveLocalArticles(sortArticlesByPublishDate(locals));
     }
     throw err;
   }

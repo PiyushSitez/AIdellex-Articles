@@ -10,7 +10,15 @@ import {
 } from 'lucide-react';
 import { Article } from '../types';
 import { getSecurityState, saveSecurityState, getAdminSession, terminateAdminSession } from '../data';
-import { uploadSupabaseImage, mapArticleToRow, getSupabaseArticleById } from '../lib/supabaseBlog';
+import {
+  uploadSupabaseImage,
+  mapArticleToRow,
+  getSupabaseArticleById,
+  formatDateInputLocal,
+  formatTimeInputLocal,
+  buildPublishDateFields,
+  parseArticleDateTimeForInput
+} from '../lib/supabaseBlog';
 import { getSmartphones, insertSmartphone, updateSmartphone, deleteSmartphone, saveSmartphonesOrder } from '../lib/supabaseSmartphones';
 import { supabase } from '../lib/supabase';
 import { Smartphone as SmartphoneType } from '../types';
@@ -107,6 +115,9 @@ export default function AdminPanel({
   const [formAuthorAvatar, setFormAuthorAvatar] = useState('https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop');
   const [formAuthorRole, setFormAuthorRole] = useState('Tech Specialist');
   const [formReadTime, setFormReadTime] = useState('5 min read');
+  const [formPublishDate, setFormPublishDate] = useState<string>(() => formatDateInputLocal(new Date()));
+  const [formPublishTime, setFormPublishTime] = useState<string>(() => formatTimeInputLocal(new Date()));
+  const [hasCustomPublishDateTime, setHasCustomPublishDateTime] = useState<boolean>(false);
   
   // Custom futuristic states
   const [dragActive, setDragActive] = useState(false);
@@ -634,6 +645,10 @@ export default function AdminPanel({
     setFormAuthorAvatar(article.author?.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop');
     setFormAuthorRole(article.author?.role || 'Tech Specialist');
     setFormReadTime(article.readTime || '5 min read');
+    const parsedDt = parseArticleDateTimeForInput(article);
+    setFormPublishDate(parsedDt.date);
+    setFormPublishTime(parsedDt.time);
+    setHasCustomPublishDateTime(true);
     setFormTrending(article.trending || false);
     setFormLatest(article.latest || false);
     setFormDraft(false);
@@ -682,8 +697,13 @@ export default function AdminPanel({
       try {
         const fullArticle = await getSupabaseArticleById(article.id);
         if (editFetchTokenRef.current !== fetchToken) return;
-        if (fullArticle && fullArticle.content) {
-          applyLoadedContentToEditor(fullArticle.content, fullArticle.seoKeywords || article.seoKeywords);
+        if (fullArticle) {
+          const fullDt = parseArticleDateTimeForInput(fullArticle);
+          setFormPublishDate(fullDt.date);
+          setFormPublishTime(fullDt.time);
+          if (fullArticle.content) {
+            applyLoadedContentToEditor(fullArticle.content, fullArticle.seoKeywords || article.seoKeywords);
+          }
         }
       } catch (err) {
         console.warn('[Admin Edit] Failed to fetch full article content:', err);
@@ -1483,6 +1503,10 @@ export default function AdminPanel({
     setFormAuthorAvatar('https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop');
     setFormAuthorRole('Tech Specialist');
     setFormReadTime('5 min read');
+    const nowDt = new Date();
+    setFormPublishDate(formatDateInputLocal(nowDt));
+    setFormPublishTime(formatTimeInputLocal(nowDt));
+    setHasCustomPublishDateTime(false);
     setFormTrending(false);
     setFormLatest(true);
     setFormNavbarCategories([]);
@@ -1571,6 +1595,13 @@ export default function AdminPanel({
         .replace(/\s+/g, '-') ||
       `article-${Date.now()}`;
 
+    // Auto-stamp live current date & time for new articles unless user customized date/time;
+    // when customized or editing, apply the exact selected date & time to both publishDate & publishedAt.
+    const resolvedDateFields =
+      !selectedArticleId && !hasCustomPublishDateTime
+        ? buildPublishDateFields()
+        : buildPublishDateFields(formPublishDate, formPublishTime);
+
     const payload: Article = {
       id: selectedArticleId || `art-${Date.now()}`,
       slug: resolvedSlug,
@@ -1579,9 +1610,9 @@ export default function AdminPanel({
       content: composedContent,
       category: formCategory || 'smart-phones',
       thumbnail: formThumbnail,
-      publishDate:
-        existingArticle?.publishDate ||
-        new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }),
+      publishDate: resolvedDateFields.publishDate,
+      publishedAt: resolvedDateFields.publishedAt,
+      createdAt: existingArticle?.createdAt,
       readTime: formReadTime || '5 min read',
       views: existingArticle?.views || 24,
       trending: formTrending,
@@ -3136,9 +3167,25 @@ export default function AdminPanel({
 
                   {/* Author */}
                   <div className="space-y-3 rounded-2xl bg-white dark:bg-[#0B0C10] border border-gray-200/80 dark:border-white/10 p-4">
-                    <span className="block font-display font-semibold text-sm text-[#1F1F1F] dark:text-white">
-                      Author
-                    </span>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="block font-display font-semibold text-sm text-[#1F1F1F] dark:text-white">
+                        Author
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const now = new Date();
+                          setFormPublishDate(formatDateInputLocal(now));
+                          setFormPublishTime(formatTimeInputLocal(now));
+                          setHasCustomPublishDateTime(false);
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F4F6F9] hover:bg-[#E8F0FE] dark:bg-white/[0.06] dark:hover:bg-white/10 text-[11px] font-sans font-medium text-[#174EA6] dark:text-[#8AB4F8] transition-colors cursor-pointer"
+                        title="Reset publish date and time to current time"
+                      >
+                        <RotateCcw className="h-3 w-3" />
+                        <span>Use Today</span>
+                      </button>
+                    </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                       <div className="space-y-1">
@@ -3169,6 +3216,51 @@ export default function AdminPanel({
                           onChange={(e) => setFormReadTime(e.target.value)}
                           placeholder="5 min read"
                           className="w-full text-sm font-sans rounded-xl bg-[#F4F6F9] dark:bg-[#111217] border border-gray-200 dark:border-white/10 focus:border-[#1967D2] dark:focus:border-[#8AB4F8] outline-none px-3 py-2 text-[#1F1F1F] dark:text-white"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Publish Date & Time (controls displayed date and chronological sorting order) */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                      <div className="space-y-1">
+                        <label className="flex items-center justify-between text-xs font-sans font-medium text-[#5F6368] dark:text-zinc-400">
+                          <span className="inline-flex items-center gap-1.5">
+                            <Calendar className="h-3.5 w-3.5 text-[#1967D2] dark:text-[#8AB4F8]" />
+                            <span>Publish Date</span>
+                          </span>
+                          {!selectedArticleId && !hasCustomPublishDateTime && (
+                            <span className="text-[10px] text-[#5F6368]/80 dark:text-zinc-500">Auto today</span>
+                          )}
+                        </label>
+                        <input
+                          type="date"
+                          value={formPublishDate}
+                          onChange={(e) => {
+                            setFormPublishDate(e.target.value);
+                            setHasCustomPublishDateTime(Boolean(e.target.value));
+                          }}
+                          className="w-full text-sm font-sans rounded-xl bg-[#F4F6F9] dark:bg-[#111217] border border-gray-200 dark:border-white/10 focus:border-[#1967D2] dark:focus:border-[#8AB4F8] outline-none px-3 py-2 text-[#1F1F1F] dark:text-white dark:[color-scheme:dark]"
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="flex items-center justify-between text-xs font-sans font-medium text-[#5F6368] dark:text-zinc-400">
+                          <span className="inline-flex items-center gap-1.5">
+                            <Clock className="h-3.5 w-3.5 text-[#1967D2] dark:text-[#8AB4F8]" />
+                            <span>Publish Time</span>
+                          </span>
+                          {!selectedArticleId && !hasCustomPublishDateTime && (
+                            <span className="text-[10px] text-[#5F6368]/80 dark:text-zinc-500">Auto now</span>
+                          )}
+                        </label>
+                        <input
+                          type="time"
+                          value={formPublishTime}
+                          onChange={(e) => {
+                            setFormPublishTime(e.target.value);
+                            setHasCustomPublishDateTime(true);
+                          }}
+                          className="w-full text-sm font-sans rounded-xl bg-[#F4F6F9] dark:bg-[#111217] border border-gray-200 dark:border-white/10 focus:border-[#1967D2] dark:focus:border-[#8AB4F8] outline-none px-3 py-2 text-[#1F1F1F] dark:text-white dark:[color-scheme:dark]"
                         />
                       </div>
                     </div>
@@ -3936,7 +4028,7 @@ export default function AdminPanel({
                       <div className="flex items-center gap-3 text-[11px] font-sans text-[#5F6368] dark:text-zinc-400">
                         <span className="flex items-center gap-1">
                           <Calendar className="h-3 w-3 text-[#1967D2] dark:text-[#8AB4F8]" />
-                          {new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}
+                          {buildPublishDateFields(formPublishDate, formPublishTime).publishDate}
                         </span>
                         <span className="flex items-center gap-1 text-[#174EA6] dark:text-[#8AB4F8] font-medium">
                           <Clock className="h-3 w-3" />

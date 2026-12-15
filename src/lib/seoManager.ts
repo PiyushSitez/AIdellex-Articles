@@ -212,7 +212,7 @@ export function syncRouteSEO(params: {
       selectedArticle.content
     );
     const publicKeywords = sanitizePublicKeywords(selectedArticle.seoKeywords);
-    const isoDate = toIsoDate(selectedArticle.publishDate);
+    const isoDate = toIsoDate(selectedArticle.publishedAt || selectedArticle.publishDate, selectedArticle.createdAt);
     const imageUrl = resolveAbsoluteImageUrl(selectedArticle.thumbnail);
     const categorySlug = getCategorySlug(selectedArticle.category);
     const brand = categorySlug === 'Mobile_Tech' ? getArticleBrand(selectedArticle) : '';
