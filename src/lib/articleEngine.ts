@@ -14,6 +14,14 @@ import {
   IPHONE_18_PRO_ARTICLE_THEME_CSS,
   tagIPhone18ProSemanticRegions,
 } from './iphone18ProArticleTheme';
+import {
+  compileArticleScriptBlock,
+  CompiledScriptResult,
+  decodeScriptTagContent,
+  encodeScriptTagContent,
+  isReactOrJsxCode,
+  looksLikeStandaloneReactModule,
+} from './articleCodeCompiler';
 
 export interface GoogleFontOption {
   name: string;
@@ -31,7 +39,7 @@ export interface ArticleTypographySettings {
 
 export interface ValidationIssue {
   severity: 'error' | 'warning';
-  source: 'html' | 'css' | 'security';
+  source: 'html' | 'css' | 'js' | 'jsx' | 'security';
   message: string;
   line?: number;
 }
@@ -42,11 +50,15 @@ export interface ArticleValidationResult {
   warnings: ValidationIssue[];
   detectedFonts: string[];
   hasCustomCss: boolean;
+  hasCustomJs?: boolean;
+  isReactArticle?: boolean;
 }
 
 export interface ExtractedEditorParts {
   html: string;
   css: string;
+  js: string;
+  sectionImages: Record<string, string[]>;
   typography: ArticleTypographySettings;
 }
 
@@ -104,16 +116,18 @@ const ALLOWED_HTML_TAGS = new Set([
   // Inline formatting & links
   'a', 'strong', 'b', 'em', 'i', 'u', 's', 'del', 'ins', 'mark', 'small', 'sub', 'sup',
   'code', 'kbd', 'samp', 'var', 'abbr', 'cite', 'dfn', 'q', 'time', 'data', 'bdi', 'bdo',
-  // Interactive HTML5 (script-free)
+  // Interactive HTML5 UI elements & media
   'details', 'summary', 'meter', 'progress',
+  'button', 'input', 'select', 'option', 'optgroup', 'textarea', 'label', 'form', 'fieldset', 'legend', 'output', 'datalist',
+  'canvas', 'video', 'audio', 'track', 'dialog',
   // Safe static SVG primitives (for icons/diagrams inside AI articles)
   'svg', 'g', 'path', 'circle', 'ellipse', 'rect', 'line', 'polyline', 'polygon', 'defs',
   'lineargradient', 'radialgradient', 'stop', 'title', 'desc', 'text', 'tspan', 'clippath', 'mask',
 ]);
 
 const STRIP_ENTIRE_TAGS = new Set([
-  'script', 'iframe', 'object', 'embed', 'applet', 'base', 'meta', 'link', 'title',
-  'noscript', 'template', 'foreignobject', 'animate', 'animatemotion', 'animatetransform', 'set',
+  'iframe', 'object', 'embed', 'applet', 'base', 'meta', 'link', 'title',
+  'noscript', 'foreignobject',
 ]);
 
 const URL_ATTRIBUTES = new Set(['href', 'src', 'srcset', 'poster', 'xlink:href', 'action', 'formaction']);
@@ -404,16 +418,19 @@ export function stripLegacyIPhone18ProHeroMarkup(rawHtml: string): string {
 }
 
 /**
- * Combines HTML, Custom CSS, and optional Typography overrides into a single
- * Supabase-compatible content string without altering database schema.
+ * Combines HTML, Custom CSS, Custom JS/JSX, Section Images, and optional Typography overrides
+ * into a single Supabase-compatible content string without altering database schema.
  */
 export function composeArticleContent(
   html: string,
   customCss: string,
-  typography: ArticleTypographySettings
+  typography: ArticleTypographySettings,
+  customJs: string = '',
+  sectionImages: Record<string, string[]> = {}
 ): string {
   const cleanHtml = stripLegacyIPhone18ProHeroMarkup(html || '');
   const cleanCss = (customCss || '').trim();
+  const cleanJs = (customJs || '').trim();
 
   const parts: string[] = [];
 
@@ -464,17 +481,40 @@ export function composeArticleContent(
     parts.push(cleanHtml);
   }
 
+  const normalizedSectionImages: Record<string, string[]> = {};
+  if (sectionImages && typeof sectionImages === 'object') {
+    for (const [k, urls] of Object.entries(sectionImages)) {
+      if (Array.isArray(urls) && urls.length > 0) {
+        normalizedSectionImages[k] = urls.filter((u) => typeof u === 'string' && u.trim().length > 0);
+      }
+    }
+  }
+  if (Object.keys(normalizedSectionImages).length > 0) {
+    parts.push(
+      `<script type="application/json" data-aidellex-section-images="true">\n${JSON.stringify(normalizedSectionImages).replace(/</g, '\\u003c')}\n</script>`
+    );
+  }
+
+  if (cleanJs) {
+    const lang = isReactOrJsxCode(cleanJs) ? 'jsx' : 'js';
+    parts.push(
+      `<script type="text/aidellex-code" data-aidellex-custom-js="true" data-aidellex-lang="${lang}">\n${encodeScriptTagContent(cleanJs)}\n</script>`
+    );
+  }
+
   return parts.join('\n\n');
 }
 
 /**
- * Extracts separate HTML, Custom CSS, and Typography settings from stored article.content
- * when opening an article in the Admin Editor.
+ * Extracts separate HTML, Custom CSS, Custom JS/React, Section Images, and Typography settings
+ * from stored article.content when opening an article in the Admin Editor.
  */
 export function extractEditorParts(storedContent: string): ExtractedEditorParts {
   const result: ExtractedEditorParts = {
     html: storedContent || '',
     css: '',
+    js: '',
+    sectionImages: {},
     typography: { ...DEFAULT_TYPOGRAPHY_SETTINGS },
   };
 
@@ -512,7 +552,37 @@ export function extractEditorParts(storedContent: string): ExtractedEditorParts 
     }
   );
 
+  // 3. Extract Aidellex dynamic section images map
+  working = working.replace(
+    /<script\b[^>]*data-aidellex-section-images="true"[^>]*>([\s\S]*?)<\/script>\s*/gi,
+    (_full, innerJson: string) => {
+      try {
+        const parsed = JSON.parse((innerJson || '').trim());
+        if (parsed && typeof parsed === 'object') {
+          result.sectionImages = parsed;
+        }
+      } catch {
+        // Ignore malformed section image metadata safely
+      }
+      return '';
+    }
+  );
+
+  // 4. Extract Aidellex custom JS / React JSX code block
+  const extractedJsBlocks: string[] = [];
+  working = working.replace(
+    /<script\b[^>]*data-aidellex-custom-js="true"[^>]*>([\s\S]*?)<\/script>\s*/gi,
+    (_full, innerJs: string) => {
+      const decoded = decodeScriptTagContent(innerJs || '').trim();
+      if (decoded) {
+        extractedJsBlocks.push(decoded);
+      }
+      return '';
+    }
+  );
+
   result.css = extractedCssBlocks.join('\n\n');
+  result.js = extractedJsBlocks.join('\n\n');
   result.html = stripLegacyIPhone18ProHeroMarkup(working);
   return result;
 }
@@ -523,37 +593,52 @@ export interface DetectedArticleSection {
 }
 
 /**
- * Detects major article sections marked with `data-aidellex-section` (e.g. `<section class="aidellex-section" data-aidellex-section="Introduction">`).
+ * Detects major article sections marked with `data-aidellex-section` or `.aidellex-section`
+ * (supporting both HTML `class="..."` and JSX `className="..."`), falling back cleanly to `<section>` or `<h2>`.
  */
-export function detectArticleSections(rawHtml: string): DetectedArticleSection[] {
-  if (!rawHtml || !rawHtml.trim()) return [];
+export function detectArticleSections(rawSource: string): DetectedArticleSection[] {
+  if (!rawSource || !rawSource.trim()) return [];
 
-  if (typeof DOMParser !== 'undefined') {
+  if (typeof DOMParser !== 'undefined' && !looksLikeStandaloneReactModule(rawSource)) {
     try {
       const parser = new DOMParser();
-      const doc = parser.parseFromString(rawHtml, 'text/html');
-      const matched = doc.body.querySelectorAll('.aidellex-section[data-aidellex-section], [data-aidellex-section]');
-      const sections: DetectedArticleSection[] = [];
-      matched.forEach((el, idx) => {
+      const doc = parser.parseFromString(rawSource, 'text/html');
+      const primary = doc.body.querySelectorAll('.aidellex-section[data-aidellex-section], [data-aidellex-section], .aidellex-section');
+      const candidates =
+        primary.length > 0
+          ? Array.from(primary)
+          : (() => {
+              const sections = Array.from(doc.body.querySelectorAll('section')).filter(
+                (el) => !el.parentElement?.closest('section')
+              );
+              if (sections.length > 0) return sections;
+              return Array.from(doc.body.querySelectorAll('h2')).slice(0, 12);
+            })();
+
+      return candidates.map((el, idx) => {
         const attrName = (el.getAttribute('data-aidellex-section') || '').trim();
-        const headingText = (el.querySelector('h1, h2, h3, h4, h5, h6')?.textContent || '').trim();
-        sections.push({
+        const headingText = (
+          el.matches('h1, h2, h3, h4, h5, h6')
+            ? el.textContent
+            : el.querySelector('h1, h2, h3, h4, h5, h6')?.textContent || ''
+        ).trim();
+        return {
           index: idx,
           name: attrName || headingText || `Section ${idx + 1}`,
-        });
+        };
       });
-      return sections;
     } catch {
       // Fallback to regex scan below
     }
   }
 
   const sections: DetectedArticleSection[] = [];
-  const openTagRegex = /<([a-zA-Z][a-zA-Z0-9-]*)\b[^>]*\bdata-aidellex-section\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))[^>]*>/gi;
+  const primaryRegex =
+    /<([a-zA-Z][a-zA-Z0-9-]*)\b[^>]*(?:\bdata-aidellex-section\s*=\s*(?:"([^"]*)"|'([^']*)'|\{["']([^"']*)["']\}|([^\s>]+))|\b(?:class|className)\s*=\s*(?:"[^"]*\baidellex-section\b[^"]*"|'[^']*\baidellex-section\b[^']*'))[^>]*>/gi;
   let match: RegExpExecArray | null;
   let idx = 0;
-  while ((match = openTagRegex.exec(rawHtml)) !== null) {
-    const rawName = (match[2] ?? match[3] ?? match[4] ?? '').trim();
+  while ((match = primaryRegex.exec(rawSource)) !== null) {
+    const rawName = (match[2] ?? match[3] ?? match[4] ?? match[5] ?? '').trim();
     sections.push({
       index: idx,
       name: rawName || `Section ${idx + 1}`,
@@ -563,45 +648,17 @@ export function detectArticleSections(rawHtml: string): DetectedArticleSection[]
   return sections;
 }
 
-/**
- * Inserts a `<figure>` HTML block immediately below the target section's heading
- * (or at the top of the section if it has no heading), leaving cursor position and
- * all other sections untouched.
- */
-export function insertFigureIntoSectionHtml(
-  rawHtml: string,
-  sectionIndex: number,
-  figureHtml: string
-): { html: string; inserted: boolean; sectionName: string } {
-  const source = rawHtml || '';
-  if (!source || sectionIndex < 0) {
-    return { html: source, inserted: false, sectionName: '' };
-  }
+function escapeRegExpLiteral(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
 
-  const openTagRegex = /<([a-zA-Z][a-zA-Z0-9-]*)\b[^>]*\bdata-aidellex-section\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))[^>]*>/gi;
-  let match: RegExpExecArray | null;
-  let currentIdx = 0;
-  let targetMatch: RegExpExecArray | null = null;
-
-  while ((match = openTagRegex.exec(source)) !== null) {
-    if (currentIdx === sectionIndex) {
-      targetMatch = match;
-      break;
-    }
-    currentIdx++;
-  }
-
-  if (!targetMatch) {
-    return { html: source, inserted: false, sectionName: '' };
-  }
-
-  const tagName = targetMatch[1].toLowerCase();
-  const sectionName = (targetMatch[2] ?? targetMatch[3] ?? targetMatch[4] ?? '').trim() || `Section ${sectionIndex + 1}`;
-  const openEndIdx = targetMatch.index + targetMatch[0].length;
-
-  // Locate matching closing tag for this exact section element (respecting nested tags of same name)
+function findMatchingClosingTagIndex(
+  source: string,
+  tagName: string,
+  openEndIdx: number
+): number {
   let sectionEndIdx = source.length;
-  const tagScanner = new RegExp(`<(\\/)?${tagName}\\b[^>]*>`, 'gi');
+  const tagScanner = new RegExp(`<(\\/)?${escapeRegExpLiteral(tagName)}\\b[^>]*>`, 'gi');
   tagScanner.lastIndex = openEndIdx;
   let depth = 1;
   let tagScanMatch: RegExpExecArray | null;
@@ -619,13 +676,132 @@ export function insertFigureIntoSectionHtml(
       depth++;
     }
   }
+  return sectionEndIdx;
+}
 
+/**
+ * Inserts a `<figure>` HTML or JSX block immediately below the exact selected section's heading
+ * (supporting `data-aidellex-section`, `.aidellex-section`, `className="aidellex-section"`, fallback `<section>`,
+ * and fallback `<h2>`), preserving cursor position and all other sections untouched.
+ */
+export function insertFigureIntoSectionHtml(
+  rawSource: string,
+  sectionIndex: number,
+  figureMarkup: string,
+  expectedSectionName?: string
+): { html: string; inserted: boolean; sectionName: string } {
+  const source = rawSource || '';
+  if (!source || sectionIndex < 0) {
+    return { html: source, inserted: false, sectionName: '' };
+  }
+
+  type MatchedOpenTag = {
+    index: number;
+    length: number;
+    tagName: string;
+    name: string;
+    isHeadingOnly: boolean;
+  };
+
+  const collectMatches = (regex: RegExp, isHeadingOnly: boolean): MatchedOpenTag[] => {
+    const list: MatchedOpenTag[] = [];
+    let m: RegExpExecArray | null;
+    while ((m = regex.exec(source)) !== null) {
+      // Skip self-closing JSX tags like <Section data-aidellex-section="Intro" />
+      if (!isHeadingOnly && m[0].trimEnd().endsWith('/>')) continue;
+      const attrName = (m[2] ?? m[3] ?? m[4] ?? m[5] ?? '').trim();
+      list.push({
+        index: m.index,
+        length: m[0].length,
+        tagName: (m[1] || 'section').toLowerCase(),
+        name: attrName,
+        isHeadingOnly,
+      });
+    }
+    return list;
+  };
+
+  // Tier 1: Explicit [data-aidellex-section] or .aidellex-section (class or className)
+  const primaryRegex =
+    /<([a-zA-Z][a-zA-Z0-9-]*)\b[^>]*(?:\bdata-aidellex-section\s*=\s*(?:"([^"]*)"|'([^']*)'|\{["']([^"']*)["']\}|([^\s>]+))|\b(?:class|className)\s*=\s*(?:"[^"]*\baidellex-section\b[^"]*"|'[^']*\baidellex-section\b[^']*'))[^>]*>/gi;
+  let matches = collectMatches(primaryRegex, false);
+
+  // Tier 2: Plain <section> wrappers (only when Tier 1 has none)
+  if (matches.length === 0) {
+    const sectionTagRegex = /<(section)\b[^>]*>/gi;
+    matches = collectMatches(sectionTagRegex, false);
+  }
+
+  // Tier 3: Top-level <h2> headings (only when Tier 1 and Tier 2 have none)
+  if (matches.length === 0) {
+    const h2TagRegex = /<(h2)\b[^>]*>/gi;
+    matches = collectMatches(h2TagRegex, true);
+  }
+
+  if (matches.length === 0) {
+    return { html: source, inserted: false, sectionName: '' };
+  }
+
+  // Prefer exact section name match when available (handles conditionally rendered sections cleanly)
+  let targetMatch: MatchedOpenTag | undefined;
+  const cleanExpected = (expectedSectionName || '').trim().toLowerCase();
+  if (cleanExpected) {
+    targetMatch = matches.find((m) => m.name.toLowerCase() === cleanExpected);
+    if (!targetMatch) {
+      // Also check inner heading text inside each candidate section
+      targetMatch = matches.find((m) => {
+        const start = m.index + m.length;
+        const end = m.isHeadingOnly ? source.indexOf('</h2', start) : findMatchingClosingTagIndex(source, m.tagName, start);
+        const snippet = source.slice(start, end > start ? Math.min(end, start + 600) : start + 600);
+        const plain = snippet.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+        return plain === cleanExpected || plain.startsWith(cleanExpected);
+      });
+    }
+  }
+
+  if (!targetMatch && sectionIndex < matches.length) {
+    targetMatch = matches[sectionIndex];
+  }
+
+  if (!targetMatch) {
+    return { html: source, inserted: false, sectionName: '' };
+  }
+
+  const resolvedName = targetMatch.name || expectedSectionName || `Section ${sectionIndex + 1}`;
+  const openEndIdx = targetMatch.index + targetMatch.length;
+
+  if (targetMatch.isHeadingOnly) {
+    const closeMatch = /<\/h2\s*>/i.exec(source.slice(openEndIdx));
+    if (!closeMatch) {
+      return { html: source, inserted: false, sectionName: '' };
+    }
+    let insertAbsPos = openEndIdx + closeMatch.index + closeMatch[0].length;
+    const afterHeading = source.slice(insertAbsPos);
+    const existingFigMatch = afterHeading.match(
+      /^(\s*<figure\b[^>]*(?:class|className)\s*=\s*["'][^"']*aidellex-article-figure[^"']*["'][^>]*>[\s\S]*?<\/figure>)+/i
+    );
+    if (existingFigMatch) {
+      insertAbsPos += existingFigMatch[0].length;
+    }
+
+    const beforeTarget = source.slice(0, insertAbsPos);
+    const afterTarget = source.slice(insertAbsPos);
+    const prefix = beforeTarget.endsWith('\n') ? '' : '\n';
+    const suffix = afterTarget.startsWith('\n') ? '' : '\n';
+    return {
+      html: `${beforeTarget}${prefix}${figureMarkup}${suffix}${afterTarget}`,
+      inserted: true,
+      sectionName: resolvedName,
+    };
+  }
+
+  const sectionEndIdx = findMatchingClosingTagIndex(source, targetMatch.tagName, openEndIdx);
   const sectionInner = source.slice(openEndIdx, sectionEndIdx);
 
   // Match the indentation of content inside this section
   const indentMatch = sectionInner.match(/\n([ \t]+)<\S/);
   const baseIndent = indentMatch ? indentMatch[1] : '  ';
-  const indentedFigure = figureHtml
+  const indentedFigure = figureMarkup
     .split('\n')
     .map((line) => `${baseIndent}${line}`)
     .join('\n');
@@ -644,6 +820,15 @@ export function insertFigureIntoSectionHtml(
     }
   }
 
+  // If images were already added right below this heading, append after them inside the same section
+  const afterAnchorSlice = sectionInner.slice(relativeInsertPos);
+  const consecutiveFigures = afterAnchorSlice.match(
+    /^(\s*<figure\b[^>]*(?:class|className)\s*=\s*["'][^"']*aidellex-article-figure[^"']*["'][^>]*>[\s\S]*?<\/figure>)+/i
+  );
+  if (consecutiveFigures) {
+    relativeInsertPos += consecutiveFigures[0].length;
+  }
+
   const beforeTarget = source.slice(0, openEndIdx + relativeInsertPos);
   const afterTarget = source.slice(openEndIdx + relativeInsertPos);
   const prefix = beforeTarget.endsWith('\n') ? '' : '\n';
@@ -652,7 +837,7 @@ export function insertFigureIntoSectionHtml(
   return {
     html: `${beforeTarget}${prefix}${indentedFigure}${suffix}${afterTarget}`,
     inserted: true,
-    sectionName,
+    sectionName: resolvedName,
   };
 }
 
@@ -681,16 +866,22 @@ export function extractPlainTextExcerpt(rawContent: string, maxLength: number = 
 }
 
 /**
- * Validates HTML5 structure, CSS3 syntax, and security hygiene for clear editor error reporting.
+ * Validates HTML5 structure, CSS3 syntax, JavaScript/JSX syntax, and security hygiene
+ * for clear editor error reporting.
  */
-export function validateArticleContent(rawHtml: string, rawCss: string = ''): ArticleValidationResult {
+export function validateArticleContent(
+  rawHtml: string,
+  rawCss: string = '',
+  rawJs: string = ''
+): ArticleValidationResult {
   const errors: ValidationIssue[] = [];
   const warnings: ValidationIssue[] = [];
 
   const html = rawHtml || '';
   const css = rawCss || '';
+  const js = rawJs || '';
 
-  if (!html.trim()) {
+  if (!html.trim() && !js.trim()) {
     warnings.push({
       severity: 'warning',
       source: 'html',
@@ -698,98 +889,97 @@ export function validateArticleContent(rawHtml: string, rawCss: string = ''): Ar
     });
   }
 
-  // 1. Check security patterns in HTML
-  if (/<script\b/i.test(html)) {
-    warnings.push({
-      severity: 'warning',
-      source: 'security',
-      message: '<script> tags are automatically removed for security. Pure HTML & CSS interactions are supported.',
-    });
-  }
-  if (/\son[a-z]+\s*=\s*['"]/i.test(html)) {
-    warnings.push({
-      severity: 'warning',
-      source: 'security',
-      message: 'Inline JavaScript event handlers (e.g. onclick, onerror) are automatically stripped for security.',
-    });
-  }
-  if (/(?:href|src)\s*=\s*['"]\s*javascript:/i.test(html)) {
+  const standaloneReactInHtml = looksLikeStandaloneReactModule(html);
+
+  // 1. Check URL hygiene in HTML
+  if (!standaloneReactInHtml && /(?:href|src|action|formaction)\s*=\s*['"]\s*javascript:/i.test(html)) {
     errors.push({
       severity: 'error',
       source: 'security',
-      message: 'Blocked unsafe javascript: URL detected in href or src attribute.',
+      message: 'Blocked unsafe javascript: URL detected in href, src, or action attribute.',
     });
   }
 
-  // 2. Check HTML tag balance (ignoring <style>, <script>, HTML comments, DOCTYPE, and void tags)
-  const strippedForTagCheck = html
-    .replace(/<!--[\s\S]*?-->/g, (m) => '\n'.repeat((m.match(/\n/g) || []).length))
-    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, (m) => '\n'.repeat((m.match(/\n/g) || []).length))
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, (m) => '\n'.repeat((m.match(/\n/g) || []).length))
-    .replace(/<!DOCTYPE[^>]*>/gi, '');
+  // 2. Check HTML tag balance OR compile if standalone JSX/React was pasted in HTML tab
+  if (standaloneReactInHtml) {
+    const htmlJsxCheck = compileArticleScriptBlock(html, 'jsx');
+    if (!htmlJsxCheck.ok && htmlJsxCheck.error) {
+      errors.push({
+        severity: 'error',
+        source: 'jsx',
+        line: htmlJsxCheck.error.line,
+        message: htmlJsxCheck.error.message,
+      });
+    }
+  } else if (html.trim()) {
+    const strippedForTagCheck = html
+      .replace(/<!--[\s\S]*?-->/g, (m) => '\n'.repeat((m.match(/\n/g) || []).length))
+      .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, (m) => '\n'.repeat((m.match(/\n/g) || []).length))
+      .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, (m) => '\n'.repeat((m.match(/\n/g) || []).length))
+      .replace(/<!DOCTYPE[^>]*>/gi, '');
 
-  const tagRegex = /<\/?([a-zA-Z][a-zA-Z0-9-]*)(?:\s+[^<>]*?)?\/?>/g;
-  const stack: Array<{ tag: string; line: number }> = [];
-  let match: RegExpExecArray | null;
+    const tagRegex = /<\/?([a-zA-Z][a-zA-Z0-9-]*)(?:\s+[^<>]*?)?\/?>/g;
+    const stack: Array<{ tag: string; line: number }> = [];
+    let match: RegExpExecArray | null;
 
-  while ((match = tagRegex.exec(strippedForTagCheck)) !== null) {
-    const full = match[0];
-    const tag = match[1].toLowerCase();
-    const isClosing = full.startsWith('</');
-    const isSelfClosing = full.endsWith('/>') || VOID_HTML_TAGS.has(tag);
-    const line = strippedForTagCheck.slice(0, match.index).split('\n').length;
+    while ((match = tagRegex.exec(strippedForTagCheck)) !== null) {
+      const full = match[0];
+      const tag = match[1].toLowerCase();
+      const isClosing = full.startsWith('</');
+      const isSelfClosing = full.endsWith('/>') || VOID_HTML_TAGS.has(tag);
+      const line = strippedForTagCheck.slice(0, match.index).split('\n').length;
 
-    if (isSelfClosing) continue;
+      if (isSelfClosing) continue;
 
-    if (!isClosing) {
-      stack.push({ tag, line });
-    } else {
-      if (stack.length === 0) {
-        errors.push({
-          severity: 'error',
-          source: 'html',
-          line,
-          message: `Unexpected closing tag </${tag}> on line ${line}.`,
-        });
+      if (!isClosing) {
+        stack.push({ tag, line });
       } else {
-        const top = stack[stack.length - 1];
-        if (top.tag === tag) {
-          stack.pop();
+        if (stack.length === 0) {
+          errors.push({
+            severity: 'error',
+            source: 'html',
+            line,
+            message: `Unexpected closing tag </${tag}> on line ${line}.`,
+          });
         } else {
-          // Search slightly up the stack to recover cleanly
-          const foundIdx = stack.map((s) => s.tag).lastIndexOf(tag);
-          if (foundIdx !== -1) {
-            const unclosed = stack.slice(foundIdx + 1);
-            for (const u of unclosed) {
+          const top = stack[stack.length - 1];
+          if (top.tag === tag) {
+            stack.pop();
+          } else {
+            const foundIdx = stack.map((s) => s.tag).lastIndexOf(tag);
+            if (foundIdx !== -1) {
+              const unclosed = stack.slice(foundIdx + 1);
+              for (const u of unclosed) {
+                errors.push({
+                  severity: 'error',
+                  source: 'html',
+                  line: u.line,
+                  message: `Unclosed <${u.tag}> tag opened on line ${u.line} (closed by </${tag}> on line ${line}).`,
+                });
+              }
+              stack.splice(foundIdx);
+            } else {
               errors.push({
                 severity: 'error',
                 source: 'html',
-                line: u.line,
-                message: `Unclosed <${u.tag}> tag opened on line ${u.line} (closed by </${tag}> on line ${line}).`,
+                line,
+                message: `Mismatched closing tag </${tag}> on line ${line} (expected </${top.tag}>).`,
               });
             }
-            stack.splice(foundIdx);
-          } else {
-            errors.push({
-              severity: 'error',
-              source: 'html',
-              line,
-              message: `Mismatched closing tag </${tag}> on line ${line} (expected </${top.tag}>).`,
-            });
           }
         }
       }
     }
-  }
 
-  for (const unclosed of stack) {
-    if (unclosed.tag === 'html' || unclosed.tag === 'head' || unclosed.tag === 'body') continue;
-    errors.push({
-      severity: 'error',
-      source: 'html',
-      line: unclosed.line,
-      message: `Unclosed <${unclosed.tag}> tag opened on line ${unclosed.line}.`,
-    });
+    for (const unclosed of stack) {
+      if (unclosed.tag === 'html' || unclosed.tag === 'head' || unclosed.tag === 'body') continue;
+      errors.push({
+        severity: 'error',
+        source: 'html',
+        line: unclosed.line,
+        message: `Unclosed <${unclosed.tag}> tag opened on line ${unclosed.line}.`,
+      });
+    }
   }
 
   // 3. Collect all CSS (inline <style> blocks inside HTML + Custom CSS tab) and validate braces/comments/imports
@@ -805,7 +995,6 @@ export function validateArticleContent(rawHtml: string, rawCss: string = ''): Ar
   const hasCustomCss = combinedCss.trim().length > 0;
 
   if (hasCustomCss) {
-    // Check unclosed CSS block comments
     const commentOpens = (combinedCss.match(/\/\*/g) || []).length;
     const commentCloses = (combinedCss.match(/\*\//g) || []).length;
     if (commentOpens > commentCloses) {
@@ -816,7 +1005,6 @@ export function validateArticleContent(rawHtml: string, rawCss: string = ''): Ar
       });
     }
 
-    // Check brace balance (ignoring comments and quoted strings)
     const cssClean = combinedCss
       .replace(/\/\*[\s\S]*?\*\//g, '')
       .replace(/'(?:\\.|[^'\\])*'/g, '""')
@@ -862,8 +1050,49 @@ export function validateArticleContent(rawHtml: string, rawCss: string = ''): Ar
     }
   }
 
-  // 4. Detect Google Fonts referenced across HTML & CSS
-  const detectedCatalog = detectCatalogFontsFromText(`${html}\n${css}`).map((f) => f.name);
+  // 4. Compile & validate JavaScript / JSX / React blocks (inline <script> in HTML + JS/React tab)
+  let hasCustomJs = js.trim().length > 0 || standaloneReactInHtml;
+  let isReactArticle = standaloneReactInHtml || isReactOrJsxCode(js);
+
+  if (!standaloneReactInHtml && html.trim()) {
+    const scriptBlockRegex = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
+    let sMatch: RegExpExecArray | null;
+    while ((sMatch = scriptBlockRegex.exec(html)) !== null) {
+      const attrs = (sMatch[1] || '').toLowerCase();
+      if (attrs.includes('application/ld+json') || attrs.includes('application/json')) continue;
+      if (/\bsrc\s*=/.test(attrs)) continue;
+      const body = (sMatch[2] || '').trim();
+      if (!body) continue;
+      hasCustomJs = true;
+      const explicitLang = attrs.includes('babel') || attrs.includes('jsx') || attrs.includes('tsx') ? 'jsx' : 'auto';
+      const compiled = compileArticleScriptBlock(body, explicitLang);
+      if (compiled.isReactOrJsx) isReactArticle = true;
+      if (!compiled.ok && compiled.error) {
+        errors.push({
+          severity: 'error',
+          source: compiled.isReactOrJsx ? 'jsx' : 'js',
+          line: compiled.error.line,
+          message: compiled.error.message,
+        });
+      }
+    }
+  }
+
+  if (js.trim()) {
+    const jsCompiled = compileArticleScriptBlock(js, 'auto');
+    if (jsCompiled.isReactOrJsx) isReactArticle = true;
+    if (!jsCompiled.ok && jsCompiled.error) {
+      errors.push({
+        severity: 'error',
+        source: jsCompiled.isReactOrJsx ? 'jsx' : 'js',
+        line: jsCompiled.error.line,
+        message: jsCompiled.error.message,
+      });
+    }
+  }
+
+  // 5. Detect Google Fonts referenced across HTML, CSS & JS/JSX
+  const detectedCatalog = detectCatalogFontsFromText(`${html}\n${css}\n${js}`).map((f) => f.name);
 
   return {
     valid: errors.length === 0,
@@ -871,6 +1100,8 @@ export function validateArticleContent(rawHtml: string, rawCss: string = ''): Ar
     warnings: warnings.slice(0, 6),
     detectedFonts: detectedCatalog,
     hasCustomCss,
+    hasCustomJs,
+    isReactArticle,
   };
 }
 
@@ -878,7 +1109,11 @@ export function validateArticleContent(rawHtml: string, rawCss: string = ''): Ar
  * Sanitizes DOM nodes recursively while preserving full HTML5 semantic structure,
  * classes, IDs, data-* attributes, and safe inline CSS3 styles.
  */
-function sanitizeDomTree(root: Element, doc: Document): void {
+function sanitizeDomTree(
+  root: Element,
+  doc: Document,
+  stateTrack: { hasInlineHandlers: boolean } = { hasInlineHandlers: false }
+): void {
   const children = Array.from(root.childNodes);
 
   for (const node of children) {
@@ -897,8 +1132,8 @@ function sanitizeDomTree(root: Element, doc: Document): void {
       continue;
     }
 
-    if (tag === 'style') {
-      // Handled separately during extraction
+    if (tag === 'style' || tag === 'script') {
+      // Handled separately during extraction/compilation
       el.parentNode?.removeChild(el);
       continue;
     }
@@ -913,15 +1148,19 @@ function sanitizeDomTree(root: Element, doc: Document): void {
       continue;
     }
 
-    // Sanitize attributes
+    // Sanitize attributes (preserve interactive UI handlers inside the sandboxed opaque iframe)
     const attrs = Array.from(el.attributes);
     for (const attr of attrs) {
       const nameLower = attr.name.toLowerCase();
       const val = attr.value || '';
 
-      // Strip all inline JS event handlers and srcdoc
-      if (nameLower.startsWith('on') || nameLower === 'srcdoc') {
+      if (nameLower === 'srcdoc') {
         el.removeAttribute(attr.name);
+        continue;
+      }
+
+      if (nameLower.startsWith('on')) {
+        stateTrack.hasInlineHandlers = true;
         continue;
       }
 
@@ -984,7 +1223,7 @@ function sanitizeDomTree(root: Element, doc: Document): void {
     }
 
     // Recurse into children
-    sanitizeDomTree(el, doc);
+    sanitizeDomTree(el, doc, stateTrack);
   }
 }
 
@@ -995,35 +1234,73 @@ function sanitizeDomTree(root: Element, doc: Document): void {
 export function buildIsolatedArticleSrcDoc(options: {
   rawHtml: string;
   customCss?: string;
+  customJs?: string;
+  sectionImages?: Record<string, string[]>;
   typography?: ArticleTypographySettings;
   theme: 'dark' | 'light';
   frameId: string;
   articleVariant?: 'iphone-18-pro';
   enableSectionImageButtons?: boolean;
+  runtimeOrigin?: string;
 }): string {
   const {
     rawHtml,
     customCss = '',
+    customJs = '',
+    sectionImages = {},
     typography,
     theme,
     frameId,
     articleVariant,
     enableSectionImageButtons = false,
+    runtimeOrigin,
   } = options;
   const isIPhone18ProVariant = articleVariant === 'iphone-18-pro';
   const nonce = generateSecureToken(16);
 
+  const resolvedOrigin =
+    runtimeOrigin ||
+    (typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '');
+
   const approvedFontLinks = new Set<string>();
   const styleBlocks: string[] = [];
   const typographyStyleBlocks: string[] = [];
+  const rawScriptBlocks: Array<{ code: string; lang: 'auto' | 'jsx' | 'js' }> = [];
+  let mergedSectionImages: Record<string, string[]> = { ...sectionImages };
   let sanitizedBodyHtml = '';
   let bodyClassAttr = '';
   let bodyStyleAttr = '';
+  let hasInlineHandlers = false;
+
+  // Support both separated fields (Editor) and pre-composed DB content (Published Article)
+  const preExtracted = extractEditorParts(rawHtml || '');
+  const effectiveHtmlRaw = preExtracted.html || '';
+  const effectiveCss = [preExtracted.css, customCss || ''].filter((s) => s && s.trim()).join('\n\n');
+  const effectiveJs = [preExtracted.js, customJs || ''].filter((s) => s && s.trim()).join('\n\n');
+  const effectiveTypography =
+    typography && (typography.headingFont || typography.bodyFont || typography.fontWeight || typography.fontSize)
+      ? typography
+      : preExtracted.typography;
+
+  if (preExtracted.sectionImages && typeof preExtracted.sectionImages === 'object') {
+    for (const [k, urls] of Object.entries(preExtracted.sectionImages)) {
+      if (Array.isArray(urls) && urls.length > 0 && !mergedSectionImages[k]) {
+        mergedSectionImages[k] = urls;
+      }
+    }
+  }
+
+  // If author pasted standalone JSX/React directly into the HTML field, compile it cleanly
+  const standaloneReactInHtml = looksLikeStandaloneReactModule(effectiveHtmlRaw);
+  const htmlToParse = standaloneReactInHtml ? '' : effectiveHtmlRaw;
+  if (standaloneReactInHtml && effectiveHtmlRaw.trim()) {
+    rawScriptBlocks.push({ code: effectiveHtmlRaw.trim(), lang: 'jsx' });
+  }
 
   const combinedInput = composeArticleContent(
-    rawHtml || '',
-    customCss || '',
-    typography || DEFAULT_TYPOGRAPHY_SETTINGS
+    htmlToParse,
+    effectiveCss,
+    effectiveTypography || DEFAULT_TYPOGRAPHY_SETTINGS
   );
 
   if (typeof window !== 'undefined' && typeof DOMParser !== 'undefined') {
@@ -1064,6 +1341,28 @@ export function buildIsolatedArticleSrcDoc(options: {
       styleEl.parentNode?.removeChild(styleEl);
     });
 
+    // 2.5 Collect inline <script> blocks inside HTML (skipping JSON-LD & external CDN React/Babel tags)
+    const allScripts = doc.querySelectorAll('script');
+    allScripts.forEach((scriptEl) => {
+      const typeAttr = (scriptEl.getAttribute('type') || '').toLowerCase();
+      const srcAttr = (scriptEl.getAttribute('src') || '').trim();
+      if (typeAttr.includes('ld+json') || typeAttr === 'application/json') {
+        scriptEl.parentNode?.removeChild(scriptEl);
+        return;
+      }
+      if (!srcAttr) {
+        const code = (scriptEl.textContent || '').trim();
+        if (code) {
+          const explicitLang: 'auto' | 'jsx' | 'js' =
+            typeAttr.includes('babel') || typeAttr.includes('jsx') || typeAttr.includes('tsx')
+              ? 'jsx'
+              : 'auto';
+          rawScriptBlocks.push({ code, lang: explicitLang });
+        }
+      }
+      scriptEl.parentNode?.removeChild(scriptEl);
+    });
+
     // 3. Preserve body classes & inline styles if author pasted a full HTML document
     if (doc.body) {
       // Remove any legacy/broken iPhone 18 Pro burgundy banner nodes from article DOM
@@ -1081,8 +1380,10 @@ export function buildIsolatedArticleSrcDoc(options: {
         bodyStyleAttr = m ? m[1].trim() : '';
       }
 
-      // 4. Sanitize body DOM tree safely while preserving HTML5 structure & CSS3 inline styles
-      sanitizeDomTree(doc.body, doc);
+      // 4. Sanitize body DOM tree safely while preserving HTML5 structure, CSS3 inline styles, and interactive elements
+      const sanitizeTrack = { hasInlineHandlers: false };
+      sanitizeDomTree(doc.body, doc, sanitizeTrack);
+      hasInlineHandlers = sanitizeTrack.hasInlineHandlers;
 
       // 4.5. Prioritize the first two article images so opening visuals fetch & decode immediately
       const bodyImages = doc.body.querySelectorAll('img[data-aidellex-img-reveal="pending"]');
@@ -1127,14 +1428,49 @@ export function buildIsolatedArticleSrcDoc(options: {
       sanitizedBodyHtml = doc.body.innerHTML;
     }
   } else {
-    sanitizedBodyHtml = rawHtml || '';
+    hasInlineHandlers = /\bon[a-z]+\s*=/i.test(htmlToParse);
+    sanitizedBodyHtml = htmlToParse.replace(
+      /<script\b([^>]*)>([\s\S]*?)<\/script>/gi,
+      (_full, attrs: string, innerCode: string) => {
+        const typeAttr = (attrs || '').toLowerCase();
+        const srcAttrMatch = (attrs || '').match(/\bsrc\s*=\s*["']([^"']+)["']/i);
+        if (typeAttr.includes('ld+json') || typeAttr.includes('application/json')) {
+          return '';
+        }
+        if (!srcAttrMatch && innerCode && innerCode.trim()) {
+          const explicitLang: 'auto' | 'jsx' | 'js' =
+            typeAttr.includes('babel') || typeAttr.includes('jsx') || typeAttr.includes('tsx')
+              ? 'jsx'
+              : 'auto';
+          rawScriptBlocks.push({ code: innerCode.trim(), lang: explicitLang });
+        }
+        return '';
+      }
+    );
   }
+
+  if (effectiveJs.trim()) {
+    rawScriptBlocks.push({ code: effectiveJs.trim(), lang: 'auto' });
+  }
+
+  // Compile all JavaScript / JSX / React blocks via Sucrase
+  const compiledScripts: CompiledScriptResult[] = rawScriptBlocks.map((entry) =>
+    compileArticleScriptBlock(entry.code, entry.lang)
+  );
+  const compileErrors = compiledScripts
+    .filter((c) => !c.ok && c.error)
+    .map((c) => (c.error?.line ? `Line ${c.error.line}: ${c.error.message}` : c.error?.message || 'Compilation error'));
+  const validCompiledScripts = compiledScripts.filter((c) => c.ok && c.compiledJs.trim().length > 0);
+  const usesReactRuntime = compiledScripts.some((c) => c.isReactOrJsx);
+  const hasExecutableCode = compiledScripts.length > 0 || hasInlineHandlers;
 
   const authorCss = styleBlocks.join('\n\n');
   const typographyCss = typographyStyleBlocks.join('\n\n');
 
-  // 6. Auto-detect any catalog Google Fonts referenced in author CSS, typography overrides, or inline styles
-  const detectedFonts = detectCatalogFontsFromText(`${authorCss}\n${typographyCss}\n${sanitizedBodyHtml}\n${bodyStyleAttr}`);
+  // 6. Auto-detect any catalog Google Fonts referenced in author CSS, HTML, or JS/JSX
+  const detectedFonts = detectCatalogFontsFromText(
+    `${authorCss}\n${typographyCss}\n${sanitizedBodyHtml}\n${bodyStyleAttr}\n${effectiveJs}`
+  );
   const ensureCatalogFont = (fontKey: string) => {
     const opt = GOOGLE_FONTS_BY_LOWER.get(fontKey);
     if (opt && !detectedFonts.some((f) => f.name === opt.name)) {
@@ -1328,32 +1664,48 @@ export function buildIsolatedArticleSrcDoc(options: {
     }
     ${
       enableSectionImageButtons
-        ? `.aidellex-preview-section-slot {
-      display: block;
-      width: 100%;
-      height: 46px;
-      margin: 14px 0 8px 0;
-      pointer-events: none;
+        ? `#aidellex-article-root [data-aidellex-section],
+    #aidellex-article-root .aidellex-section,
+    #aidellex-article-root [data-aidellex-auto-section="true"] {
+      margin-top: 60px !important;
     }`
         : ''
     }
   `;
 
-  // Strict CSP: blocks ALL inline/external untrusted scripts, only allows our single nonce resize observer
+  // CSP inside opaque-origin sandboxed iframe:
+  // Static articles enforce nonce-only scripts; interactive JS/React articles allow compiled script & inline button handlers cleanly
+  const scriptSrcDirective = hasExecutableCode
+    ? `script-src 'unsafe-inline'${resolvedOrigin ? ` ${resolvedOrigin}` : ''}`
+    : `script-src 'nonce-${nonce}'`;
+
   const cspContent = [
     "default-src 'none'",
     "style-src 'unsafe-inline' https://fonts.googleapis.com",
     "font-src https://fonts.gstatic.com data:",
-    "img-src https: http: data:",
-    `script-src 'nonce-${nonce}'`,
+    "img-src https: http: data: blob:",
+    "media-src https: http: data: blob:",
+    scriptSrcDirective,
     "connect-src 'none'",
     "frame-src 'none'",
     "object-src 'none'",
     "base-uri 'none'",
+    "form-action 'none'",
   ].join('; ');
 
   const safeClassAttr = bodyClassAttr ? ` class="${bodyClassAttr.replace(/"/g, '&quot;')}"` : '';
   const safeStyleAttr = bodyStyleAttr ? ` style="${bodyStyleAttr.replace(/"/g, '&quot;')}"` : '';
+  const reactRuntimeScriptTag =
+    usesReactRuntime && resolvedOrigin
+      ? `<script src="${resolvedOrigin.replace(/"/g, '&quot;')}/aidellex-react-runtime.js"></script>`
+      : '';
+
+  const userScriptPayload = validCompiledScripts.map((entry) => ({
+    code: entry.compiledJs,
+    isReactOrJsx: entry.isReactOrJsx,
+    candidateComponents: entry.candidateComponents,
+    manualMount: entry.manualMount,
+  }));
 
   return `<!DOCTYPE html>
 <html lang="en" class="${isDark ? 'dark' : 'light'}" data-theme="${isDark ? 'dark' : 'light'}">
@@ -1368,9 +1720,13 @@ export function buildIsolatedArticleSrcDoc(options: {
   ${authorCss ? `<style data-aidellex-author="true">${authorCss}</style>` : ''}
   ${isIPhone18ProVariant ? `<style data-aidellex-variant="iphone-18-pro">${IPHONE_18_PRO_ARTICLE_THEME_CSS}</style>` : ''}
   ${typographyCss ? `<style data-aidellex-typography="true">${typographyCss}</style>` : ''}
+  ${reactRuntimeScriptTag}
 </head>
 <body${safeClassAttr}${safeStyleAttr}>
-  <div id="aidellex-article-root"${isIPhone18ProVariant ? ' data-article-theme="iphone-18-pro"' : ''} style="display:flow-root;width:100%;max-width:100%;overflow-x:clip;">${sanitizedBodyHtml}</div>
+  <div id="aidellex-article-root"${isIPhone18ProVariant ? ' data-article-theme="iphone-18-pro"' : ''} style="display:flow-root;width:100%;max-width:100%;overflow-x:clip;">
+    <div id="aidellex-article-html">${sanitizedBodyHtml}</div>
+    <div id="aidellex-react-mount"></div>
+  </div>
   <script nonce="${nonce}">
     (function () {
       var frameId = ${JSON.stringify(frameId)};
@@ -1603,35 +1959,130 @@ export function buildIsolatedArticleSrcDoc(options: {
       });
 
       var enableSectionButtons = ${JSON.stringify(Boolean(enableSectionImageButtons))};
-      var sectionSlotEls = [];
+      var sectionImagesMap = ${JSON.stringify(mergedSectionImages).replace(/</g, '\\u003c')};
+      var compileErrors = ${JSON.stringify(compileErrors).replace(/</g, '\\u003c')};
+      var userScripts = ${JSON.stringify(userScriptPayload).replace(/</g, '\\u003c')};
+      var sectionTargets = [];
       var lastSectionsKey = '';
+
+      function reportRuntimeError(msg) {
+        if (!msg) return;
+        try {
+          window.parent.postMessage({
+            type: 'aidellex-runtime-error',
+            frameId: frameId,
+            message: String(msg)
+          }, '*');
+        } catch (e) {}
+      }
+
+      if (compileErrors.length > 0) {
+        reportRuntimeError(compileErrors[0]);
+      }
+
+      window.addEventListener('error', function (ev) {
+        if (ev && ev.message) {
+          reportRuntimeError(ev.message);
+        }
+      });
+      window.addEventListener('unhandledrejection', function (ev) {
+        var r = ev && ev.reason;
+        if (r) reportRuntimeError(r.message || String(r));
+      });
+
+      function getOrderedSections() {
+        if (!root) return [];
+        var primary = root.querySelectorAll('[data-aidellex-section], .aidellex-section');
+        var list = [];
+        if (primary.length > 0) {
+          for (var i = 0; i < primary.length; i++) {
+            list.push(primary[i]);
+          }
+          return list;
+        }
+        var rawSections = root.querySelectorAll('section');
+        for (var j = 0; j < rawSections.length; j++) {
+          var s = rawSections[j];
+          if (s.parentElement && s.parentElement.closest && s.parentElement.closest('section')) continue;
+          list.push(s);
+        }
+        if (list.length > 0) return list;
+
+        var headings = root.querySelectorAll('h2');
+        for (var h = 0; h < headings.length && h < 12; h++) {
+          list.push(headings[h]);
+        }
+        return list;
+      }
+
+      function applyDynamicSectionImages() {
+        if (!root || !sectionImagesMap || typeof sectionImagesMap !== 'object') return;
+        var keys = Object.keys(sectionImagesMap);
+        if (keys.length === 0) return;
+
+        var secs = getOrderedSections();
+        for (var i = 0; i < secs.length; i++) {
+          var sec = secs[i];
+          var attrName = (sec.getAttribute('data-aidellex-section') || '').trim();
+          var headingEl = sec.matches('h1, h2, h3, h4, h5, h6')
+            ? sec
+            : sec.querySelector('h1, h2, h3, h4, h5, h6');
+          var headingText = headingEl ? (headingEl.textContent || '').trim() : '';
+          var secName = attrName || headingText || ('Section ' + (i + 1));
+
+          var urls = sectionImagesMap[secName] || sectionImagesMap['__idx_' + i];
+          if (!urls || !urls.length) continue;
+
+          for (var u = 0; u < urls.length; u++) {
+            var imgUrl = urls[u];
+            if (!imgUrl) continue;
+            var marker = secName + '::' + u;
+            if (root.querySelector('figure[data-aidellex-dyn-img="' + marker.replace(/"/g, '\\"') + '"]')) {
+              continue;
+            }
+            var fig = document.createElement('figure');
+            fig.className = 'aidellex-article-figure';
+            fig.setAttribute('data-aidellex-dyn-img', marker);
+            var im = document.createElement('img');
+            im.src = imgUrl;
+            im.alt = secName;
+            im.loading = 'lazy';
+            im.decoding = 'async';
+            fig.appendChild(im);
+
+            if (headingEl && headingEl.parentNode) {
+              var hp = headingEl.parentElement;
+              if (hp && hp.tagName === 'HEADER' && hp.parentElement === sec) {
+                hp.parentNode.insertBefore(fig, hp.nextSibling);
+              } else {
+                headingEl.parentNode.insertBefore(fig, headingEl.nextSibling);
+              }
+            } else if (!sec.matches('h1, h2, h3, h4, h5, h6')) {
+              sec.insertBefore(fig, sec.firstChild);
+            }
+          }
+        }
+      }
 
       function initSectionSlots() {
         if (!enableSectionButtons || !root) return;
-        sectionSlotEls = [];
-        var matched = root.querySelectorAll('.aidellex-section[data-aidellex-section], [data-aidellex-section]');
+        sectionTargets = [];
+        var matched = getOrderedSections();
         for (var s = 0; s < matched.length; s++) {
           var sec = matched[s];
           var attrName = (sec.getAttribute('data-aidellex-section') || '').trim();
-          var headingEl = sec.querySelector('h1, h2, h3, h4, h5, h6');
+          var headingEl = sec.matches('h1, h2, h3, h4, h5, h6')
+            ? sec
+            : sec.querySelector('h1, h2, h3, h4, h5, h6');
           var headingText = headingEl ? (headingEl.textContent || '').trim() : '';
           var secName = attrName || headingText || ('Section ' + (s + 1));
 
-          var prev = sec.previousElementSibling;
-          var slotEl = prev && prev.classList && prev.classList.contains('aidellex-preview-section-slot')
-            ? prev
-            : null;
-          if (!slotEl && sec.parentNode) {
-            slotEl = document.createElement('div');
-            slotEl.className = 'aidellex-preview-section-slot';
-            slotEl.setAttribute('aria-hidden', 'true');
-            sec.parentNode.insertBefore(slotEl, sec);
+          if (!sec.hasAttribute('data-aidellex-section') && !(sec.classList && sec.classList.contains('aidellex-section'))) {
+            if (sec.getAttribute('data-aidellex-auto-section') !== 'true') {
+              sec.setAttribute('data-aidellex-auto-section', 'true');
+            }
           }
-          if (slotEl) {
-            slotEl.setAttribute('data-aidellex-slot-index', String(s));
-            slotEl.setAttribute('data-aidellex-slot-name', secName);
-            sectionSlotEls.push({ el: slotEl, index: s, name: secName });
-          }
+          sectionTargets.push({ el: sec, index: s, name: secName });
         }
       }
 
@@ -1639,11 +2090,12 @@ export function buildIsolatedArticleSrcDoc(options: {
         if (!enableSectionButtons) return;
         var out = [];
         var parts = [];
-        for (var s = 0; s < sectionSlotEls.length; s++) {
-          var item = sectionSlotEls[s];
+        for (var s = 0; s < sectionTargets.length; s++) {
+          var item = sectionTargets[s];
           if (!item.el || !document.body.contains(item.el)) continue;
           var r = item.el.getBoundingClientRect();
-          var topPx = Math.round(r.top);
+          if (r.width === 0 && r.height === 0) continue;
+          var topPx = Math.max(2, Math.round(r.top - 50));
           var leftPx = Math.round(r.left);
           var widthPx = Math.round(r.width);
           out.push({
@@ -1668,11 +2120,146 @@ export function buildIsolatedArticleSrcDoc(options: {
         }
       }
 
+      function executeUserScripts() {
+        if (!userScripts || userScripts.length === 0) return;
+        var mountEl = document.getElementById('root') || document.getElementById('app') || document.getElementById('aidellex-react-mount');
+
+        var R = window.React;
+        var RD = window.ReactDOMClient || window.ReactDOM;
+        var Lucide = window.__AIDELLEX_LUCIDE__ || {};
+
+        var ErrorBoundary = null;
+        if (R && R.Component) {
+          ErrorBoundary = function AidellexArticleErrorBoundary(props) {
+            R.Component.call(this, props);
+            this.state = { error: null };
+          };
+          ErrorBoundary.prototype = Object.create(R.Component.prototype);
+          ErrorBoundary.prototype.constructor = ErrorBoundary;
+          ErrorBoundary.getDerivedStateFromError = function (error) {
+            return { error: error };
+          };
+          ErrorBoundary.prototype.componentDidCatch = function (error) {
+            reportRuntimeError((error && error.message) || String(error));
+          };
+          ErrorBoundary.prototype.render = function () {
+            if (this.state.error) {
+              return R.createElement(
+                'div',
+                {
+                  style: {
+                    padding: '14px 16px',
+                    borderRadius: '12px',
+                    border: '1px solid rgba(239,68,68,0.4)',
+                    background: 'rgba(239,68,68,0.08)',
+                    color: '#ef4444',
+                    fontFamily: 'ui-monospace, monospace',
+                    fontSize: '12px'
+                  }
+                },
+                'React Runtime Error: ' + ((this.state.error && this.state.error.message) || String(this.state.error))
+              );
+            }
+            return this.props.children;
+          };
+        }
+
+        function createSandboxRequire() {
+          return function (id) {
+            if (id === 'react' || id === 'react/jsx-runtime' || id === 'react/jsx-dev-runtime') {
+              if (id === 'react' && R) return Object.assign({}, R, { default: R });
+              if (window.__AIDELLEX_JSX_RUNTIME__) return window.__AIDELLEX_JSX_RUNTIME__;
+              return R || {};
+            }
+            if (id === 'react-dom' || id === 'react-dom/client') {
+              return Object.assign({}, RD || {}, { default: RD || {} });
+            }
+            if (id === 'lucide-react') {
+              return Lucide;
+            }
+            throw new Error('Unsupported import "' + id + '" in article sandbox.');
+          };
+        }
+
+        for (var idx = 0; idx < userScripts.length; idx++) {
+          var item = userScripts[idx];
+          try {
+            var exportsObj = {};
+            var moduleObj = { exports: exportsObj };
+            var req = createSandboxRequire();
+
+            var prelude =
+              'var exports = module.exports;\n' +
+              (R
+                ? 'var React = window.React;\n' +
+                  'var useState = React.useState, useEffect = React.useEffect, useLayoutEffect = React.useLayoutEffect, ' +
+                  'useRef = React.useRef, useMemo = React.useMemo, useCallback = React.useCallback, ' +
+                  'useReducer = React.useReducer, useContext = React.useContext, createContext = React.createContext, ' +
+                  'Fragment = React.Fragment, memo = React.memo, forwardRef = React.forwardRef, createElement = React.createElement;\n'
+                : '') +
+              (RD
+                ? 'var ReactDOM = window.ReactDOM || window.ReactDOMClient;\n' +
+                  'var createRoot = (window.ReactDOMClient && window.ReactDOMClient.createRoot) || (window.ReactDOM && window.ReactDOM.createRoot);\n'
+                : '');
+
+            var candidateReturn = '';
+            if (item.isReactOrJsx && !item.manualMount && item.candidateComponents && item.candidateComponents.length > 0) {
+              candidateReturn =
+                '\n;if (!exports.default && !(typeof module.exports === "function")) {\n' +
+                item.candidateComponents
+                  .map(function (cName) {
+                    return '  if (typeof ' + cName + ' === "function") { exports.default = ' + cName + '; }';
+                  })
+                  .join(' else \n') +
+                '\n}\n';
+            }
+
+            var fn = new Function('module', 'exports', 'require', prelude + item.code + candidateReturn);
+            fn(moduleObj, exportsObj, req);
+
+            if (item.isReactOrJsx && !item.manualMount && R && RD && mountEl) {
+              var Exported =
+                (moduleObj.exports && moduleObj.exports.default) ||
+                exportsObj.default ||
+                (typeof moduleObj.exports === 'function' ? moduleObj.exports : null);
+
+              if (Exported) {
+                var targetEl = mountEl;
+                if (idx > 0 && mountEl.childNodes.length > 0) {
+                  targetEl = document.createElement('div');
+                  root.appendChild(targetEl);
+                }
+                var element = typeof Exported === 'function' ? R.createElement(Exported) : Exported;
+                var wrapped = ErrorBoundary ? R.createElement(ErrorBoundary, null, element) : element;
+                if (typeof RD.createRoot === 'function') {
+                  var reactRoot = RD.createRoot(targetEl);
+                  reactRoot.render(wrapped);
+                } else if (typeof RD.render === 'function') {
+                  RD.render(wrapped, targetEl);
+                }
+              }
+            }
+          } catch (execErr) {
+            var errMsg = (execErr && execErr.message) || String(execErr);
+            reportRuntimeError(errMsg);
+            if (root) {
+              var errBox = document.createElement('div');
+              errBox.style.cssText =
+                'margin:12px 0;padding:12px 14px;border-radius:12px;border:1px solid rgba(239,68,68,0.45);background:rgba(239,68,68,0.08);color:#ef4444;font-family:ui-monospace,monospace;font-size:12px;';
+              errBox.textContent = 'Article Script Error: ' + errMsg;
+              root.appendChild(errBox);
+            }
+          }
+        }
+      }
+
       function measureAll() {
         measureHeight();
         measureSections();
       }
 
+      executeUserScripts();
+      applyDynamicSectionImages();
       initSectionSlots();
       measureAll();
       initImages();
@@ -1687,6 +2274,8 @@ export function buildIsolatedArticleSrcDoc(options: {
         }
       }, 220);
       window.addEventListener('load', function () {
+        applyDynamicSectionImages();
+        initSectionSlots();
         measureAll();
         scheduleEvaluate();
       });
@@ -1712,6 +2301,7 @@ export function buildIsolatedArticleSrcDoc(options: {
       }
 
       if (typeof MutationObserver !== 'undefined' && root) {
+        var refreshRaf = null;
         var mo = new MutationObserver(function (mutations) {
           var onlyInternalAttr = true;
           for (var k = 0; k < mutations.length; k++) {
@@ -1721,18 +2311,22 @@ export function buildIsolatedArticleSrcDoc(options: {
               (mut.attributeName === 'data-aidellex-img-reveal' || mut.attributeName === 'style') &&
               mut.target &&
               mut.target.tagName === 'IMG';
-            var isSlotNodeMut =
-              mut.type === 'childList' &&
-              ((mut.addedNodes && mut.addedNodes.length === 1 && mut.addedNodes[0].nodeType === 1 && mut.addedNodes[0].classList && mut.addedNodes[0].classList.contains('aidellex-preview-section-slot')) ||
-               (mut.removedNodes && mut.removedNodes.length === 1 && mut.removedNodes[0].nodeType === 1 && mut.removedNodes[0].classList && mut.removedNodes[0].classList.contains('aidellex-preview-section-slot')));
-            if (!isImgRevealMut && !isSlotNodeMut) {
+            var isAutoSecAttr =
+              mut.type === 'attributes' &&
+              mut.attributeName === 'data-aidellex-auto-section';
+            if (!isImgRevealMut && !isAutoSecAttr) {
               onlyInternalAttr = false;
               break;
             }
           }
-          if (!onlyInternalAttr) {
-            measureAll();
-            scheduleEvaluate();
+          if (!onlyInternalAttr && refreshRaf === null) {
+            refreshRaf = window.requestAnimationFrame(function () {
+              refreshRaf = null;
+              applyDynamicSectionImages();
+              initSectionSlots();
+              measureAll();
+              scheduleEvaluate();
+            });
           }
         });
         mo.observe(root, { childList: true, subtree: true, attributes: true });
@@ -1747,13 +2341,21 @@ export function buildIsolatedArticleSrcDoc(options: {
       }
 
       setTimeout(function () {
+        applyDynamicSectionImages();
+        initSectionSlots();
         measureAll();
         scheduleEvaluate();
-      }, 150);
+      }, 80);
+      setTimeout(function () {
+        applyDynamicSectionImages();
+        initSectionSlots();
+        measureAll();
+        scheduleEvaluate();
+      }, 320);
       setTimeout(function () {
         measureAll();
         scheduleEvaluate();
-      }, 600);
+      }, 750);
     })();
   </script>
 </body>

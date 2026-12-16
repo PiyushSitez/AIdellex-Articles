@@ -17,6 +17,8 @@ export interface PreviewSectionSlot {
 interface IsolatedArticleRendererProps {
   html: string;
   customCss?: string;
+  customJs?: string;
+  sectionImages?: Record<string, string[]>;
   typography?: ArticleTypographySettings;
   className?: string;
   minHeight?: number;
@@ -29,22 +31,26 @@ interface IsolatedArticleRendererProps {
   uploadingSectionProgress?: number;
   sectionUploadError?: { index: number; message: string } | null;
   onDismissSectionUploadError?: () => void;
+  onRuntimeError?: (message: string | null) => void;
 }
 
 /**
  * IsolatedArticleRenderer
  *
- * Renders HTML5 & CSS3 articles inside strictly sandboxed iframes (opaque origin —
- * no `allow-same-origin` — paired with strict CSP and nonce-only resize/theme script).
+ * Renders HTML5, CSS3, JavaScript, JSX, and React articles inside strictly sandboxed
+ * iframes (opaque origin — no `allow-same-origin` — paired with CSP and isolated
+ * local React 19 runtime execution).
  *
  * - Theme switching (Light <-> Dark) happens instantaneously (0ms) via validated postMessage
  *   without reloading the iframe or flashing.
- * - Content / CSS / Font updates use double-buffered crossfade swapping so live preview
+ * - Content / CSS / JS / Font updates use double-buffered crossfade swapping so live preview
  *   edits glide smoothly without flashing or height jumps.
  */
 const IsolatedArticleRendererComponent: React.FC<IsolatedArticleRendererProps> = ({
   html,
   customCss = '',
+  customJs = '',
+  sectionImages,
   typography,
   className = '',
   minHeight = 140,
@@ -57,6 +63,7 @@ const IsolatedArticleRendererComponent: React.FC<IsolatedArticleRendererProps> =
   uploadingSectionProgress = 0,
   sectionUploadError = null,
   onDismissSectionUploadError,
+  onRuntimeError,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const iframeRef0 = useRef<HTMLIFrameElement>(null);
@@ -100,12 +107,25 @@ const IsolatedArticleRendererComponent: React.FC<IsolatedArticleRendererProps> =
   const bodyFont = typography?.bodyFont || '';
   const fontWeight = typography?.fontWeight || '';
   const fontSize = typography?.fontSize || '';
+  const sectionImagesKey =
+    sectionImages && Object.keys(sectionImages).length > 0 ? JSON.stringify(sectionImages) : '';
+  const runtimeOrigin = typeof window !== 'undefined' ? window.location.origin : '';
 
   const buildDocForSlot = useCallback(
-    (slot: 0 | 1) =>
-      buildIsolatedArticleSrcDoc({
+    (slot: 0 | 1) => {
+      let parsedSectionImages: Record<string, string[]> | undefined;
+      if (sectionImagesKey) {
+        try {
+          parsedSectionImages = JSON.parse(sectionImagesKey);
+        } catch {
+          parsedSectionImages = sectionImages;
+        }
+      }
+      return buildIsolatedArticleSrcDoc({
         rawHtml: html || '',
         customCss,
+        customJs,
+        sectionImages: parsedSectionImages,
         typography: {
           headingFont,
           bodyFont,
@@ -116,16 +136,21 @@ const IsolatedArticleRendererComponent: React.FC<IsolatedArticleRendererProps> =
         frameId: frameIdsRef.current[slot],
         articleVariant,
         enableSectionImageButtons,
-      }),
+        runtimeOrigin,
+      });
+    },
     [
       html,
       customCss,
+      customJs,
+      sectionImagesKey,
       headingFont,
       bodyFont,
       fontWeight,
       fontSize,
       articleVariant,
       enableSectionImageButtons,
+      runtimeOrigin,
     ]
   );
 
@@ -214,6 +239,8 @@ const IsolatedArticleRendererComponent: React.FC<IsolatedArticleRendererProps> =
     buildIsolatedArticleSrcDoc({
       rawHtml: html || '',
       customCss,
+      customJs,
+      sectionImages,
       typography: {
         headingFont,
         bodyFont,
@@ -224,6 +251,7 @@ const IsolatedArticleRendererComponent: React.FC<IsolatedArticleRendererProps> =
       frameId: frameIdsRef.current[0],
       articleVariant,
       enableSectionImageButtons,
+      runtimeOrigin,
     }),
     '',
   ]);
@@ -233,6 +261,7 @@ const IsolatedArticleRendererComponent: React.FC<IsolatedArticleRendererProps> =
     [],
     [],
   ]);
+  const [runtimeErrors, setRuntimeErrors] = useState<[string | null, string | null]>([null, null]);
   const pendingSlotRef = useRef<0 | 1 | null>(null);
   const swapTimerRef = useRef<number | null>(null);
   const fallbackTimerRef = useRef<number | null>(null);
@@ -277,6 +306,7 @@ const IsolatedArticleRendererComponent: React.FC<IsolatedArticleRendererProps> =
     pendingSlotRef.current = nextSlot;
 
     setSectionSlots((prev) => (nextSlot === 0 ? [[], prev[1]] : [prev[0], []]));
+    setRuntimeErrors((prev) => (nextSlot === 0 ? [null, prev[1]] : [prev[0], null]));
     setSlotDocs((prev) =>
       nextSlot === 0 ? [nextDoc, prev[1]] : [prev[0], nextDoc]
     );
@@ -309,6 +339,17 @@ const IsolatedArticleRendererComponent: React.FC<IsolatedArticleRendererProps> =
 
       if (data.type === 'aidellex-viewport-request') {
         pushViewportToSlot(matchedSlot);
+        return;
+      }
+
+      if (data.type === 'aidellex-runtime-error') {
+        const errMessage =
+          typeof data.message === 'string' && data.message.trim()
+            ? data.message.trim()
+            : 'Script runtime error inside article preview.';
+        setRuntimeErrors((prev) =>
+          matchedSlot === 0 ? [errMessage, prev[1]] : [prev[0], errMessage]
+        );
         return;
       }
 
@@ -472,7 +513,12 @@ const IsolatedArticleRendererComponent: React.FC<IsolatedArticleRendererProps> =
 
   const visibleHeight = Math.max(minHeight, slotHeights[activeSlot]);
   const activeSectionSlots = enableSectionImageButtons ? sectionSlots[activeSlot] : [];
+  const activeRuntimeError = runtimeErrors[activeSlot];
   const isAnySectionUploading = uploadingSectionIndex !== null && uploadingSectionIndex !== undefined;
+
+  useEffect(() => {
+    onRuntimeError?.(activeRuntimeError || null);
+  }, [activeRuntimeError, onRuntimeError]);
 
   return (
     <div
@@ -605,6 +651,8 @@ export const IsolatedArticleRenderer = React.memo(
   (prev, next) =>
     prev.html === next.html &&
     prev.customCss === next.customCss &&
+    prev.customJs === next.customJs &&
+    JSON.stringify(prev.sectionImages || {}) === JSON.stringify(next.sectionImages || {}) &&
     prev.className === next.className &&
     prev.minHeight === next.minHeight &&
     prev.title === next.title &&
@@ -617,6 +665,7 @@ export const IsolatedArticleRenderer = React.memo(
     prev.sectionUploadError?.message === next.sectionUploadError?.message &&
     prev.onSectionAddImage === next.onSectionAddImage &&
     prev.onDismissSectionUploadError === next.onDismissSectionUploadError &&
+    prev.onRuntimeError === next.onRuntimeError &&
     prev.typography?.headingFont === next.typography?.headingFont &&
     prev.typography?.bodyFont === next.typography?.bodyFont &&
     prev.typography?.fontWeight === next.typography?.fontWeight &&
