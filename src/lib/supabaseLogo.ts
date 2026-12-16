@@ -1,4 +1,4 @@
-import { supabase, requireAuthorizedAdminSession } from './supabase';
+import { supabase } from './supabase';
 
 const DEFAULT_LOGO_URL = 'https://xftdvhmuzylwzdcmrefk.supabase.co/storage/v1/object/public/site-assets/logo.png';
 const LOGO_CACHE_KEY = 'aidellex_custom_logo_url';
@@ -71,7 +71,6 @@ export async function fetchCustomLogoUrl(): Promise<string | null> {
  * and updates public.platform_settings.
  */
 export async function uploadLogoToSupabase(file: File): Promise<string> {
-  await requireAuthorizedAdminSession();
   const bucketName = 'site-assets';
 
   const cleanExt = (file.name.split('.').pop() || 'png').toLowerCase();
@@ -109,7 +108,6 @@ export async function uploadLogoToSupabase(file: File): Promise<string> {
  */
 export async function saveCustomLogoUrl(url: string): Promise<boolean> {
   try {
-    await requireAuthorizedAdminSession();
     const { error } = await supabase
       .from('platform_settings')
       .upsert({

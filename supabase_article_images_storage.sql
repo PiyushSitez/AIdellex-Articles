@@ -1,5 +1,5 @@
 -- ============================================================================
--- Aidellex: Article Images Storage Bucket & Admin-Restricted RLS Policies
+-- Aidellex: Article Images Storage Bucket & RLS Policies
 -- Non-destructive migration: inspects first, never overwrites existing bucket
 -- settings, and never drops existing Storage policies.
 -- Run in Supabase Dashboard -> SQL Editor -> New Query
@@ -41,7 +41,7 @@ BEGIN
   END IF;
 END $$;
 
--- STEP 3: Public Read Access (ONLY for published article images inside 'article-images')
+-- STEP 3: Public Read Access (for published article images inside 'article-images')
 DO $$
 BEGIN
   IF NOT EXISTS (
@@ -59,9 +59,7 @@ BEGIN
   END IF;
 END $$;
 
--- STEP 4: Restrict Uploads (INSERT) strictly to authenticated admin JWTs
--- Blocks unrestricted anonymous (`anon`) uploads completely.
--- Authorizes admin email OR `app_metadata.role = 'admin'` on valid raster image paths only.
+-- STEP 4: Upload Access (INSERT) for 'article-images' on valid raster image paths
 DO $$
 BEGIN
   IF NOT EXISTS (
@@ -69,84 +67,16 @@ BEGIN
     FROM pg_policies
     WHERE schemaname = 'storage'
       AND tablename = 'objects'
-      AND policyname = 'Article Images Admin Insert'
+      AND policyname = 'Article Images Upload Access'
   ) THEN
-    CREATE POLICY "Article Images Admin Insert"
+    CREATE POLICY "Article Images Upload Access"
     ON storage.objects
     FOR INSERT
-    TO authenticated
+    TO anon, authenticated
     WITH CHECK (
       bucket_id = 'article-images'
-      AND (
-        lower(coalesce(auth.jwt() ->> 'email', '')) = 'usearningofficial@gmail.com'
-        OR coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '') = 'admin'
-      )
       AND lower(storage.extension(name)) IN ('jpg', 'jpeg', 'png', 'webp', 'avif', 'gif')
       AND name ~ '^(inline\/)?[0-9]+-[a-z0-9]+\.(jpg|jpeg|png|webp|avif|gif)$'
     );
   END IF;
 END $$;
-
--- STEP 5: Restrict UPDATE & DELETE strictly to authorized admins & valid bucket paths
-DO $$
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1
-    FROM pg_policies
-    WHERE schemaname = 'storage'
-      AND tablename = 'objects'
-      AND policyname = 'Article Images Admin Update'
-  ) THEN
-    CREATE POLICY "Article Images Admin Update"
-    ON storage.objects
-    FOR UPDATE
-    TO authenticated
-    USING (
-      bucket_id = 'article-images'
-      AND (
-        lower(coalesce(auth.jwt() ->> 'email', '')) = 'usearningofficial@gmail.com'
-        OR coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '') = 'admin'
-      )
-      AND name ~ '^(inline\/)?[0-9]+-[a-z0-9]+\.(jpg|jpeg|png|webp|avif|gif)$'
-    )
-    WITH CHECK (
-      bucket_id = 'article-images'
-      AND (
-        lower(coalesce(auth.jwt() ->> 'email', '')) = 'usearningofficial@gmail.com'
-        OR coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '') = 'admin'
-      )
-      AND lower(storage.extension(name)) IN ('jpg', 'jpeg', 'png', 'webp', 'avif', 'gif')
-      AND name ~ '^(inline\/)?[0-9]+-[a-z0-9]+\.(jpg|jpeg|png|webp|avif|gif)$'
-    );
-  END IF;
-END $$;
-
-DO $$
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1
-    FROM pg_policies
-    WHERE schemaname = 'storage'
-      AND tablename = 'objects'
-      AND policyname = 'Article Images Admin Delete'
-  ) THEN
-    CREATE POLICY "Article Images Admin Delete"
-    ON storage.objects
-    FOR DELETE
-    TO authenticated
-    USING (
-      bucket_id = 'article-images'
-      AND (
-        lower(coalesce(auth.jwt() ->> 'email', '')) = 'usearningofficial@gmail.com'
-        OR coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '') = 'admin'
-      )
-      AND name ~ '^(inline\/)?[0-9]+-[a-z0-9]+\.(jpg|jpeg|png|webp|avif|gif)$'
-    );
-  END IF;
-END $$;
-
--- OPTIONAL AUDIT NOTE:
--- Review the Step 1 `pg_policies` output before removing anything.
--- If an older permissive policy such as "Article Images Upload Access" (allowing `anon` or `public` INSERT)
--- still exists from a prior run, review it first and drop ONLY that verified legacy policy manually:
---   DROP POLICY "Article Images Upload Access" ON storage.objects;

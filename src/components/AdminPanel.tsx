@@ -20,7 +20,7 @@ import {
   parseArticleDateTimeForInput
 } from '../lib/supabaseBlog';
 import { getSmartphones, insertSmartphone, updateSmartphone, deleteSmartphone, saveSmartphonesOrder } from '../lib/supabaseSmartphones';
-import { supabase, subscribeToAdminAuth, waitForAdminAuthReady } from '../lib/supabase';
+import { supabase } from '../lib/supabase';
 import { Smartphone as SmartphoneType } from '../types';
 import { AdminGuard } from './AdminGuard';
 import { CATEGORIES_LIST, getArticleBrand } from '../categories';
@@ -62,25 +62,10 @@ export default function AdminPanel({
   onNavigate,
   activeVisitorsCount: activeVisitorsCountProp
 }: AdminPanelProps) {
-  // Guard access states (backed strictly by verified Supabase Auth session)
-  const [isAuthInitialized, setIsAuthInitialized] = useState<boolean>(() => {
-    return getAdminSession().initialized;
-  });
+  // Guard access state (PIN sessionStorage gate)
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
     return getAdminSession().authenticated;
   });
-
-  useEffect(() => {
-    const syncAuth = () => {
-      const s = getAdminSession();
-      setIsAuthenticated(s.authenticated);
-      setIsAuthInitialized(s.initialized);
-    };
-    syncAuth();
-    const unsub = subscribeToAdminAuth(syncAuth);
-    void waitForAdminAuthReady().then(syncAuth);
-    return unsub;
-  }, []);
 
   // Editor states
   const [activeTab, setActiveTab] = useState<'overview' | 'manage' | 'editor' | 'logs' | 'smartphones' | 'data-center' | 'sorter-control' | 'branding'>('overview');
@@ -621,9 +606,8 @@ export default function AdminPanel({
     return CATEGORIES_LIST.find(c => c.id === catId.toLowerCase());
   };
 
-  // Auto-redirect unauthorized visits or path mappings once Supabase Auth hydrates
+  // Auto-redirect unauthorized visits or path mappings
   useEffect(() => {
-    if (!isAuthInitialized) return;
     const isDashboardPath = currentPath === '/admin-financerevealex/PiyushSharma-Dashboard' || currentPath === '/admin-financerevealex/piyushsharma';
     
     if (isDashboardPath && !isAuthenticated) {
@@ -633,7 +617,7 @@ export default function AdminPanel({
       // Smooth redirect directly into the Website Visual Editor Dashboard
       onNavigate('/admin-financerevealex/piyushsharma');
     }
-  }, [currentPath, isAuthenticated, isAuthInitialized]);
+  }, [currentPath, isAuthenticated]);
 
   const triggerNotify = (text: string) => {
     setNotification(text);
@@ -2573,8 +2557,8 @@ export default function AdminPanel({
     }
   };
 
-  const handleLogout = async () => {
-    await terminateAdminSession();
+  const handleLogout = () => {
+    terminateAdminSession();
     setIsAuthenticated(false);
     onNavigate('/');
   };
@@ -2598,18 +2582,7 @@ export default function AdminPanel({
     }, 50);
   };
 
-  if (!isAuthInitialized) {
-    return (
-      <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#050507] flex items-center justify-center p-6">
-        <div className="flex items-center gap-2.5 text-xs font-sans font-medium text-[#5F6368] dark:text-zinc-400">
-          <Loader2 className="h-4 w-4 animate-spin text-[#1967D2] dark:text-[#8AB4F8]" />
-          <span>Verifying Supabase admin session...</span>
-        </div>
-      </div>
-    );
-  }
-
-  // Render Lock Screen if route doesn't have active verified Supabase Auth session
+  // Render Lock Screen if route doesn't have active authenticated admin session
   if (!isAuthenticated) {
     if (currentPath === '/admin-financerevealex') {
       return (

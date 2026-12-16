@@ -1,5 +1,4 @@
 import { Article } from './types';
-import { getAdminAuthSnapshot, signOutAdminSession } from './lib/supabase';
 
 export const INITIAL_ARTICLES: Article[] = [
   {
@@ -945,39 +944,61 @@ export function saveSecurityState(state: any) {
 
 export interface AdminSession {
   authenticated: boolean;
-  initialized?: boolean;
+  token: string;
+  createdAt: number;
+  lastActivity: number;
 }
 
-/**
- * Returns admin session status strictly from the verified Supabase Auth session.
- * Does NOT trust sessionStorage PIN flags for authorization.
- */
-export function getAdminSession(): { authenticated: boolean; initialized: boolean } {
-  if (typeof window === 'undefined') return { authenticated: false, initialized: true };
-  const snapshot = getAdminAuthSnapshot();
-  return {
-    authenticated: snapshot.authenticated,
-    initialized: snapshot.initialized,
-  };
+export function getAdminSession(): { authenticated: boolean } {
+  if (typeof window === 'undefined') return { authenticated: false };
+  try {
+    const raw = sessionStorage.getItem('aidellex_admin_session') || sessionStorage.getItem('textain_admin_session');
+    if (!raw) return { authenticated: false };
+    const session: AdminSession = JSON.parse(raw);
+
+    if (!session || !session.authenticated || session.token !== 'secure_piyush_token_f8a9e2') {
+      return { authenticated: false };
+    }
+
+    // Auto-expire session after 45 minutes of inactivity
+    const now = Date.now();
+    const fortyFiveMinsMs = 45 * 60 * 1000;
+    if (now - session.lastActivity > fortyFiveMinsMs) {
+      sessionStorage.removeItem('aidellex_admin_session');
+      sessionStorage.removeItem('aidellex_admin_token');
+      sessionStorage.removeItem('textain_admin_session');
+      sessionStorage.removeItem('textain_admin_token');
+      return { authenticated: false };
+    }
+
+    // Update inactivity timer on active validation check (sliding window)
+    session.lastActivity = now;
+    sessionStorage.setItem('aidellex_admin_session', JSON.stringify(session));
+    return { authenticated: true };
+  } catch (e) {
+    return { authenticated: false };
+  }
 }
 
-/**
- * Legacy helper retained only to purge obsolete sessionStorage tokens;
- * real admin sessions are created exclusively by Supabase Auth sign-in.
- */
 export function createAdminSession() {
   if (typeof window === 'undefined') return;
-  sessionStorage.removeItem('aidellex_admin_session');
-  sessionStorage.removeItem('aidellex_admin_token');
-  sessionStorage.removeItem('textain_admin_session');
-  sessionStorage.removeItem('textain_admin_token');
+  const now = Date.now();
+  const session: AdminSession = {
+    authenticated: true,
+    token: 'secure_piyush_token_f8a9e2',
+    createdAt: now,
+    lastActivity: now
+  };
+  sessionStorage.setItem('aidellex_admin_session', JSON.stringify(session));
+  sessionStorage.setItem('aidellex_admin_token', 'authorized_session_v1');
+  sessionStorage.setItem('textain_admin_session', JSON.stringify(session));
+  sessionStorage.setItem('textain_admin_token', 'authorized_session_v1');
 }
 
-export async function terminateAdminSession(): Promise<void> {
+export function terminateAdminSession() {
   if (typeof window === 'undefined') return;
   sessionStorage.removeItem('aidellex_admin_session');
   sessionStorage.removeItem('aidellex_admin_token');
   sessionStorage.removeItem('textain_admin_session');
   sessionStorage.removeItem('textain_admin_token');
-  await signOutAdminSession();
 }

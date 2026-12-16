@@ -17,7 +17,7 @@ import {
   isRealArticle,
   sortArticlesByPublishDate
 } from './lib/supabaseBlog';
-import { supabase, subscribeToAdminAuth, waitForAdminAuthReady } from './lib/supabase';
+import { supabase } from './lib/supabase';
 import { Article } from './types';
 import { SplashScreen } from './components/SplashScreen';
 import { Navbar } from './components/Navbar';
@@ -261,12 +261,6 @@ export default function App() {
     }
     return false;
   });
-  const [isAuthInitialized, setIsAuthInitialized] = useState<boolean>(() => {
-    if (typeof window !== 'undefined') {
-      return getAdminSession().initialized;
-    }
-    return true;
-  });
 
   const [isEditMode, setIsEditMode] = useState<boolean>(false);
   const [activeElementId, setActiveElementId] = useState<string | null>(null);
@@ -331,17 +325,14 @@ export default function App() {
     };
   }, []);
 
-  // Synchronize with persisted, auto-refreshed Supabase Auth admin session
+  // Keep authorization synchronized in real-time (handles inactivity timer expiry automatically)
   useEffect(() => {
     const handleCheckAuth = () => {
       const session = getAdminSession();
       setIsAdminAuthorized(session.authenticated);
-      setIsAuthInitialized(session.initialized);
     };
-    handleCheckAuth();
-    const unsub = subscribeToAdminAuth(handleCheckAuth);
-    void waitForAdminAuthReady().then(handleCheckAuth);
-    return unsub;
+    const interval = setInterval(handleCheckAuth, 1000);
+    return () => clearInterval(interval);
   }, []);
 
   const [activeSessionCount, setActiveSessionCount] = useState<number>(1);
@@ -528,7 +519,6 @@ export default function App() {
     const lowPath = currentPath.toLowerCase();
     const isInsideAdminSpace = lowPath.startsWith('/admin-financerevealex');
     const session = getAdminSession();
-    if (!session.initialized) return;
 
     if (session.authenticated) {
       // If owner is logged in, they should always stay inside the admin path prefix
@@ -549,7 +539,7 @@ export default function App() {
         }
       }
     }
-  }, [currentPath, isAdminAuthorized, isAuthInitialized]);
+  }, [currentPath, isAdminAuthorized]);
 
   // Auto toggle edit mode on visual editor path check
   useEffect(() => {
@@ -1295,7 +1285,7 @@ export default function App() {
           onSelectCategory={handleSelectCategory}
           isAdminAuthorized={isAdminAuthorized}
           onTerminateSession={() => {
-            void terminateAdminSession();
+            terminateAdminSession();
             setIsAdminAuthorized(false);
             setIsEditMode(false);
             setActiveElementId(null);
