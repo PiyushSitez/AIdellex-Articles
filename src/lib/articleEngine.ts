@@ -517,6 +517,145 @@ export function extractEditorParts(storedContent: string): ExtractedEditorParts 
   return result;
 }
 
+export interface DetectedArticleSection {
+  index: number;
+  name: string;
+}
+
+/**
+ * Detects major article sections marked with `data-aidellex-section` (e.g. `<section class="aidellex-section" data-aidellex-section="Introduction">`).
+ */
+export function detectArticleSections(rawHtml: string): DetectedArticleSection[] {
+  if (!rawHtml || !rawHtml.trim()) return [];
+
+  if (typeof DOMParser !== 'undefined') {
+    try {
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(rawHtml, 'text/html');
+      const matched = doc.body.querySelectorAll('.aidellex-section[data-aidellex-section], [data-aidellex-section]');
+      const sections: DetectedArticleSection[] = [];
+      matched.forEach((el, idx) => {
+        const attrName = (el.getAttribute('data-aidellex-section') || '').trim();
+        const headingText = (el.querySelector('h1, h2, h3, h4, h5, h6')?.textContent || '').trim();
+        sections.push({
+          index: idx,
+          name: attrName || headingText || `Section ${idx + 1}`,
+        });
+      });
+      return sections;
+    } catch {
+      // Fallback to regex scan below
+    }
+  }
+
+  const sections: DetectedArticleSection[] = [];
+  const openTagRegex = /<([a-zA-Z][a-zA-Z0-9-]*)\b[^>]*\bdata-aidellex-section\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))[^>]*>/gi;
+  let match: RegExpExecArray | null;
+  let idx = 0;
+  while ((match = openTagRegex.exec(rawHtml)) !== null) {
+    const rawName = (match[2] ?? match[3] ?? match[4] ?? '').trim();
+    sections.push({
+      index: idx,
+      name: rawName || `Section ${idx + 1}`,
+    });
+    idx++;
+  }
+  return sections;
+}
+
+/**
+ * Inserts a `<figure>` HTML block immediately below the target section's heading
+ * (or at the top of the section if it has no heading), leaving cursor position and
+ * all other sections untouched.
+ */
+export function insertFigureIntoSectionHtml(
+  rawHtml: string,
+  sectionIndex: number,
+  figureHtml: string
+): { html: string; inserted: boolean; sectionName: string } {
+  const source = rawHtml || '';
+  if (!source || sectionIndex < 0) {
+    return { html: source, inserted: false, sectionName: '' };
+  }
+
+  const openTagRegex = /<([a-zA-Z][a-zA-Z0-9-]*)\b[^>]*\bdata-aidellex-section\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))[^>]*>/gi;
+  let match: RegExpExecArray | null;
+  let currentIdx = 0;
+  let targetMatch: RegExpExecArray | null = null;
+
+  while ((match = openTagRegex.exec(source)) !== null) {
+    if (currentIdx === sectionIndex) {
+      targetMatch = match;
+      break;
+    }
+    currentIdx++;
+  }
+
+  if (!targetMatch) {
+    return { html: source, inserted: false, sectionName: '' };
+  }
+
+  const tagName = targetMatch[1].toLowerCase();
+  const sectionName = (targetMatch[2] ?? targetMatch[3] ?? targetMatch[4] ?? '').trim() || `Section ${sectionIndex + 1}`;
+  const openEndIdx = targetMatch.index + targetMatch[0].length;
+
+  // Locate matching closing tag for this exact section element (respecting nested tags of same name)
+  let sectionEndIdx = source.length;
+  const tagScanner = new RegExp(`<(\\/)?${tagName}\\b[^>]*>`, 'gi');
+  tagScanner.lastIndex = openEndIdx;
+  let depth = 1;
+  let tagScanMatch: RegExpExecArray | null;
+  while ((tagScanMatch = tagScanner.exec(source)) !== null) {
+    const isClose = Boolean(tagScanMatch[1]);
+    const isSelfClose = tagScanMatch[0].endsWith('/>');
+    if (isSelfClose) continue;
+    if (isClose) {
+      depth--;
+      if (depth === 0) {
+        sectionEndIdx = tagScanMatch.index;
+        break;
+      }
+    } else {
+      depth++;
+    }
+  }
+
+  const sectionInner = source.slice(openEndIdx, sectionEndIdx);
+
+  // Match the indentation of content inside this section
+  const indentMatch = sectionInner.match(/\n([ \t]+)<\S/);
+  const baseIndent = indentMatch ? indentMatch[1] : '  ';
+  const indentedFigure = figureHtml
+    .split('\n')
+    .map((line) => `${baseIndent}${line}`)
+    .join('\n');
+
+  // Find the first heading closing tag (`</h1>`..`</h6>`) inside this section
+  const headingCloseMatch = /<\/h[1-6]\s*>/i.exec(sectionInner);
+  let relativeInsertPos = 0;
+
+  if (headingCloseMatch) {
+    relativeInsertPos = headingCloseMatch.index + headingCloseMatch[0].length;
+    // If heading is immediately closed by `</header>`, insert after `</header>` so header layout stays intact
+    const trailingSlice = sectionInner.slice(relativeInsertPos);
+    const headerCloseMatch = /^(\s*<\/header\s*>)/i.exec(trailingSlice);
+    if (headerCloseMatch) {
+      relativeInsertPos += headerCloseMatch[1].length;
+    }
+  }
+
+  const beforeTarget = source.slice(0, openEndIdx + relativeInsertPos);
+  const afterTarget = source.slice(openEndIdx + relativeInsertPos);
+  const prefix = beforeTarget.endsWith('\n') ? '' : '\n';
+  const suffix = afterTarget.startsWith('\n') ? '' : '\n';
+
+  return {
+    html: `${beforeTarget}${prefix}${indentedFigure}${suffix}${afterTarget}`,
+    inserted: true,
+    sectionName,
+  };
+}
+
 /**
  * Extracts clean plain text from an HTML/CSS article (ignoring <style>, <head>, and tags)
  * for safe article card summaries and search snippets.
@@ -860,8 +999,17 @@ export function buildIsolatedArticleSrcDoc(options: {
   theme: 'dark' | 'light';
   frameId: string;
   articleVariant?: 'iphone-18-pro';
+  enableSectionImageButtons?: boolean;
 }): string {
-  const { rawHtml, customCss = '', typography, theme, frameId, articleVariant } = options;
+  const {
+    rawHtml,
+    customCss = '',
+    typography,
+    theme,
+    frameId,
+    articleVariant,
+    enableSectionImageButtons = false,
+  } = options;
   const isIPhone18ProVariant = articleVariant === 'iphone-18-pro';
   const nonce = generateSecureToken(16);
 
@@ -1178,6 +1326,17 @@ export function buildIsolatedArticleSrcDoc(options: {
         transition: opacity 260ms ease-out !important;
       }
     }
+    ${
+      enableSectionImageButtons
+        ? `.aidellex-preview-section-slot {
+      display: block;
+      width: 100%;
+      height: 46px;
+      margin: 14px 0 8px 0;
+      pointer-events: none;
+    }`
+        : ''
+    }
   `;
 
   // Strict CSP: blocks ALL inline/external untrusted scripts, only allows our single nonce resize observer
@@ -1443,7 +1602,79 @@ export function buildIsolatedArticleSrcDoc(options: {
         }
       });
 
-      measureHeight();
+      var enableSectionButtons = ${JSON.stringify(Boolean(enableSectionImageButtons))};
+      var sectionSlotEls = [];
+      var lastSectionsKey = '';
+
+      function initSectionSlots() {
+        if (!enableSectionButtons || !root) return;
+        sectionSlotEls = [];
+        var matched = root.querySelectorAll('.aidellex-section[data-aidellex-section], [data-aidellex-section]');
+        for (var s = 0; s < matched.length; s++) {
+          var sec = matched[s];
+          var attrName = (sec.getAttribute('data-aidellex-section') || '').trim();
+          var headingEl = sec.querySelector('h1, h2, h3, h4, h5, h6');
+          var headingText = headingEl ? (headingEl.textContent || '').trim() : '';
+          var secName = attrName || headingText || ('Section ' + (s + 1));
+
+          var prev = sec.previousElementSibling;
+          var slotEl = prev && prev.classList && prev.classList.contains('aidellex-preview-section-slot')
+            ? prev
+            : null;
+          if (!slotEl && sec.parentNode) {
+            slotEl = document.createElement('div');
+            slotEl.className = 'aidellex-preview-section-slot';
+            slotEl.setAttribute('aria-hidden', 'true');
+            sec.parentNode.insertBefore(slotEl, sec);
+          }
+          if (slotEl) {
+            slotEl.setAttribute('data-aidellex-slot-index', String(s));
+            slotEl.setAttribute('data-aidellex-slot-name', secName);
+            sectionSlotEls.push({ el: slotEl, index: s, name: secName });
+          }
+        }
+      }
+
+      function measureSections() {
+        if (!enableSectionButtons) return;
+        var out = [];
+        var parts = [];
+        for (var s = 0; s < sectionSlotEls.length; s++) {
+          var item = sectionSlotEls[s];
+          if (!item.el || !document.body.contains(item.el)) continue;
+          var r = item.el.getBoundingClientRect();
+          var topPx = Math.round(r.top);
+          var leftPx = Math.round(r.left);
+          var widthPx = Math.round(r.width);
+          out.push({
+            index: item.index,
+            name: item.name,
+            top: topPx,
+            left: leftPx,
+            width: widthPx
+          });
+          parts.push(item.index + ':' + topPx + ':' + leftPx + ':' + widthPx);
+        }
+        var key = parts.join('|');
+        if (key !== lastSectionsKey) {
+          lastSectionsKey = key;
+          try {
+            window.parent.postMessage({
+              type: 'aidellex-preview-sections',
+              frameId: frameId,
+              sections: out
+            }, '*');
+          } catch (e) {}
+        }
+      }
+
+      function measureAll() {
+        measureHeight();
+        measureSections();
+      }
+
+      initSectionSlots();
+      measureAll();
       initImages();
       try {
         window.parent.postMessage({ type: 'aidellex-viewport-request', frameId: frameId }, '*');
@@ -1456,24 +1687,24 @@ export function buildIsolatedArticleSrcDoc(options: {
         }
       }, 220);
       window.addEventListener('load', function () {
-        measureHeight();
+        measureAll();
         scheduleEvaluate();
       });
       window.addEventListener('resize', function () {
-        measureHeight();
+        measureAll();
         scheduleEvaluate();
       });
 
       if (document.fonts && document.fonts.ready) {
         document.fonts.ready.then(function () {
-          measureHeight();
+          measureAll();
           scheduleEvaluate();
         }).catch(function () {});
       }
 
       if (typeof ResizeObserver !== 'undefined') {
         var ro = new ResizeObserver(function () {
-          measureHeight();
+          measureAll();
           scheduleEvaluate();
         });
         if (root) ro.observe(root);
@@ -1482,21 +1713,25 @@ export function buildIsolatedArticleSrcDoc(options: {
 
       if (typeof MutationObserver !== 'undefined' && root) {
         var mo = new MutationObserver(function (mutations) {
-          var onlyRevealAttr = true;
+          var onlyInternalAttr = true;
           for (var k = 0; k < mutations.length; k++) {
             var mut = mutations[k];
-            if (
-              mut.type !== 'attributes' ||
-              (mut.attributeName !== 'data-aidellex-img-reveal' && mut.attributeName !== 'style') ||
-              !mut.target ||
-              mut.target.tagName !== 'IMG'
-            ) {
-              onlyRevealAttr = false;
+            var isImgRevealMut =
+              mut.type === 'attributes' &&
+              (mut.attributeName === 'data-aidellex-img-reveal' || mut.attributeName === 'style') &&
+              mut.target &&
+              mut.target.tagName === 'IMG';
+            var isSlotNodeMut =
+              mut.type === 'childList' &&
+              ((mut.addedNodes && mut.addedNodes.length === 1 && mut.addedNodes[0].nodeType === 1 && mut.addedNodes[0].classList && mut.addedNodes[0].classList.contains('aidellex-preview-section-slot')) ||
+               (mut.removedNodes && mut.removedNodes.length === 1 && mut.removedNodes[0].nodeType === 1 && mut.removedNodes[0].classList && mut.removedNodes[0].classList.contains('aidellex-preview-section-slot')));
+            if (!isImgRevealMut && !isSlotNodeMut) {
+              onlyInternalAttr = false;
               break;
             }
           }
-          if (!onlyRevealAttr) {
-            measureHeight();
+          if (!onlyInternalAttr) {
+            measureAll();
             scheduleEvaluate();
           }
         });
@@ -1506,17 +1741,17 @@ export function buildIsolatedArticleSrcDoc(options: {
       var details = document.querySelectorAll('details');
       for (var j = 0; j < details.length; j++) {
         details[j].addEventListener('toggle', function () {
-          measureHeight();
+          measureAll();
           window.requestAnimationFrame(scheduleEvaluate);
         });
       }
 
       setTimeout(function () {
-        measureHeight();
+        measureAll();
         scheduleEvaluate();
       }, 150);
       setTimeout(function () {
-        measureHeight();
+        measureAll();
         scheduleEvaluate();
       }, 600);
     })();

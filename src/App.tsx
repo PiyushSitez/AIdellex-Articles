@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
-import { getAdminSession, createAdminSession, terminateAdminSession } from './data';
+import { getAdminSession, terminateAdminSession } from './data';
 import { 
   getSupabaseArticles, 
   getInitialCachedArticles,
@@ -17,7 +17,7 @@ import {
   isRealArticle,
   sortArticlesByPublishDate
 } from './lib/supabaseBlog';
-import { supabase } from './lib/supabase';
+import { supabase, subscribeToAdminAuth, waitForAdminAuthReady } from './lib/supabase';
 import { Article } from './types';
 import { SplashScreen } from './components/SplashScreen';
 import { Navbar } from './components/Navbar';
@@ -261,6 +261,12 @@ export default function App() {
     }
     return false;
   });
+  const [isAuthInitialized, setIsAuthInitialized] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      return getAdminSession().initialized;
+    }
+    return true;
+  });
 
   const [isEditMode, setIsEditMode] = useState<boolean>(false);
   const [activeElementId, setActiveElementId] = useState<string | null>(null);
@@ -325,14 +331,17 @@ export default function App() {
     };
   }, []);
 
-  // Periodically check sessions so navbar responds to auth states instantly
+  // Synchronize with persisted, auto-refreshed Supabase Auth admin session
   useEffect(() => {
     const handleCheckAuth = () => {
-      setIsAdminAuthorized(getAdminSession().authenticated);
+      const session = getAdminSession();
+      setIsAdminAuthorized(session.authenticated);
+      setIsAuthInitialized(session.initialized);
     };
     handleCheckAuth();
-    const interval = setInterval(handleCheckAuth, 1000);
-    return () => clearInterval(interval);
+    const unsub = subscribeToAdminAuth(handleCheckAuth);
+    void waitForAdminAuthReady().then(handleCheckAuth);
+    return unsub;
   }, []);
 
   const [activeSessionCount, setActiveSessionCount] = useState<number>(1);
@@ -519,7 +528,8 @@ export default function App() {
     const lowPath = currentPath.toLowerCase();
     const isInsideAdminSpace = lowPath.startsWith('/admin-financerevealex');
     const session = getAdminSession();
-    
+    if (!session.initialized) return;
+
     if (session.authenticated) {
       // If owner is logged in, they should always stay inside the admin path prefix
       if (!isInsideAdminSpace) {
@@ -539,7 +549,7 @@ export default function App() {
         }
       }
     }
-  }, [currentPath, isAdminAuthorized]);
+  }, [currentPath, isAdminAuthorized, isAuthInitialized]);
 
   // Auto toggle edit mode on visual editor path check
   useEffect(() => {
@@ -1285,7 +1295,7 @@ export default function App() {
           onSelectCategory={handleSelectCategory}
           isAdminAuthorized={isAdminAuthorized}
           onTerminateSession={() => {
-            terminateAdminSession();
+            void terminateAdminSession();
             setIsAdminAuthorized(false);
             setIsEditMode(false);
             setActiveElementId(null);

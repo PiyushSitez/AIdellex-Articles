@@ -1,7 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { CheckCircle2, Clock, Delete, ShieldAlert } from 'lucide-react';
-import { createAdminSession } from '../data';
+import { ArrowLeft, CheckCircle2, Clock, Delete, KeyRound, Loader2, Mail, ShieldAlert } from 'lucide-react';
+import {
+  AUTHORIZED_ADMIN_EMAIL,
+  isAuthorizedAdminUser,
+  setVerifiedAdminSession,
+  supabase,
+  waitForAdminAuthReady,
+} from '../lib/supabase';
 import { Logo } from './Logo';
 
 interface AdminGuardProps {
@@ -11,11 +17,28 @@ interface AdminGuardProps {
 // Security storage limits
 const ATTEMPTS_LIMIT = 5;
 const LOCKOUT_SHORT_MS = 5 * 60 * 1000; // 5 minutes
-const CYCLES_LIMIT = 3;
 const LOCKOUT_LONG_MS = 60 * 60 * 1000; // 1 hour
+const CYCLES_LIMIT = 3;
 
-// Core Passcodes
-const VALID_PINS = ['937032', '202605', '882026', '202626'];
+// SHA-256 digests for the existing 6-digit PIN UI gate (never authorizes Storage without Supabase Auth)
+const PIN_DIGESTS = [
+  'c63a57a88ccd6b668803e9c853996e74d71276cc15f36dc1ed00d9a04d475da0',
+  'dc091e2936acae646078be694deac4d22a533e19cdd67be2efa6d812fcc41184',
+  '4cc3e12daae8b68d83dfe17c16c3c533c5d56fd9974b123cf589f019eeceffd3',
+  '0db607b275f1bd36f77a3a974082e850765df9014671bbc0801f7bcb83e09a40',
+];
+
+async function verifyPinDigest(pin: string): Promise<boolean> {
+  if (typeof window === 'undefined' || !window.crypto?.subtle) {
+    return false;
+  }
+  const encoded = new TextEncoder().encode(pin);
+  const hashBuffer = await window.crypto.subtle.digest('SHA-256', encoded);
+  const hex = Array.from(new Uint8Array(hashBuffer))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+  return PIN_DIGESTS.includes(hex);
+}
 
 // Smooth 60fps Motion Graphics Background Canvas
 const AdminMotionBackdrop = React.memo(function AdminMotionBackdrop() {
@@ -177,6 +200,14 @@ const AdminMotionBackdrop = React.memo(function AdminMotionBackdrop() {
 export function AdminGuard({ onAccessGranted }: AdminGuardProps) {
   const [pinValues, setPinValues] = useState<string[]>(['', '', '', '', '', '']);
   const [status, setStatus] = useState<'idle' | 'invalid' | 'granted'>('idle');
+  const [authStage, setAuthStage] = useState<'pin' | 'supabase'>('pin');
+  const [authMethod, setAuthMethod] = useState<'password' | 'otp'>('password');
+  const [adminEmail, setAdminEmail] = useState<string>(AUTHORIZED_ADMIN_EMAIL);
+  const [adminPassword, setAdminPassword] = useState<string>('');
+  const [otpCode, setOtpCode] = useState<string>('');
+  const [otpSent, setOtpSent] = useState<boolean>(false);
+  const [authSubmitting, setAuthSubmitting] = useState<boolean>(false);
+  const [authError, setAuthError] = useState<string | null>(null);
   const [attempts, setAttempts] = useState(0);
   const [cycles, setCycles] = useState(0);
   const [lockedUntil, setLockedUntil] = useState<number | null>(null);
@@ -409,17 +440,17 @@ export function AdminGuard({ onAccessGranted }: AdminGuardProps) {
     playBeep(329.63, 0.04, 'sine');
   };
 
-  // Validate 6-digit PIN automatically when filled
+  // Validate 6-digit PIN automatically when filled, then ensure real Supabase Auth admin session
   useEffect(() => {
     const joined = pinValues.join('');
-    if (joined.length === 6) {
-      const pinSuccess = VALID_PINS.includes(joined);
+    if (joined.length !== 6 || authStage !== 'pin') return;
+
+    let cancelled = false;
+    (async () => {
+      const pinSuccess = await verifyPinDigest(joined);
+      if (cancelled) return;
 
       if (pinSuccess) {
-        setStatus('granted');
-        playSuccessSound();
-        triggerVibrate();
-
         setAttempts(0);
         setCycles(0);
         localStorage.setItem('aidellex_guard_attempts', '0');
@@ -427,11 +458,21 @@ export function AdminGuard({ onAccessGranted }: AdminGuardProps) {
         localStorage.setItem('textain_guard_attempts', '0');
         localStorage.setItem('textain_guard_cycles', '0');
 
-        createAdminSession();
+        const existingAuth = await waitForAdminAuthReady();
+        if (cancelled) return;
 
-        setTimeout(() => {
-          onAccessGranted();
-        }, 1200);
+        if (existingAuth.authenticated) {
+          setStatus('granted');
+          playSuccessSound();
+          triggerVibrate();
+          setTimeout(() => {
+            onAccessGranted();
+          }, 950);
+        } else {
+          playBeep(660, 0.1, 'sine');
+          setAuthError(null);
+          setAuthStage('supabase');
+        }
       } else {
         setStatus('invalid');
         playErrorSound();
@@ -469,8 +510,131 @@ export function AdminGuard({ onAccessGranted }: AdminGuardProps) {
           }
         }
       }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [pinValues, authStage]);
+
+  const completeSupabaseAdminGrant = (session: any, user: any) => {
+    if (!session?.access_token || !isAuthorizedAdminUser(user)) {
+      void supabase.auth.signOut();
+      setAuthError('Access denied: this account does not have authorized admin privileges.');
+      playErrorSound();
+      return;
     }
-  }, [pinValues]);
+
+    const ok = setVerifiedAdminSession(session, user);
+    if (!ok) {
+      void supabase.auth.signOut();
+      setAuthError('Could not establish a verified admin session.');
+      playErrorSound();
+      return;
+    }
+
+    setAuthError(null);
+    setStatus('granted');
+    playSuccessSound();
+    triggerVibrate();
+    setTimeout(() => {
+      onAccessGranted();
+    }, 950);
+  };
+
+  const handleSupabasePasswordSignIn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (authSubmitting) return;
+    const cleanEmail = adminEmail.trim().toLowerCase();
+    if (!cleanEmail || !adminPassword) {
+      setAuthError('Enter your Supabase admin email and password.');
+      return;
+    }
+
+    setAuthSubmitting(true);
+    setAuthError(null);
+    try {
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: cleanEmail,
+        password: adminPassword,
+      });
+      if (error) {
+        setAuthError(error.message || 'Invalid Supabase admin credentials.');
+        playErrorSound();
+        return;
+      }
+      completeSupabaseAdminGrant(data.session, data.user);
+    } catch (err: any) {
+      setAuthError(err?.message || 'Authentication failed.');
+      playErrorSound();
+    } finally {
+      setAuthSubmitting(false);
+    }
+  };
+
+  const handleSendAdminOtp = async () => {
+    if (authSubmitting) return;
+    const cleanEmail = adminEmail.trim().toLowerCase();
+    if (!cleanEmail) {
+      setAuthError('Enter your authorized admin email address.');
+      return;
+    }
+
+    setAuthSubmitting(true);
+    setAuthError(null);
+    try {
+      const { error } = await supabase.auth.signInWithOtp({
+        email: cleanEmail,
+        options: {
+          shouldCreateUser: false,
+        },
+      });
+      if (error) {
+        setAuthError(error.message || 'Unable to send verification code.');
+        playErrorSound();
+        return;
+      }
+      setOtpSent(true);
+      playBeep(660, 0.08, 'sine');
+    } catch (err: any) {
+      setAuthError(err?.message || 'Unable to send verification code.');
+      playErrorSound();
+    } finally {
+      setAuthSubmitting(false);
+    }
+  };
+
+  const handleVerifyAdminOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (authSubmitting) return;
+    const cleanEmail = adminEmail.trim().toLowerCase();
+    const cleanToken = otpCode.trim();
+    if (!cleanEmail || cleanToken.length < 6) {
+      setAuthError('Enter the 6-digit verification code sent to your email.');
+      return;
+    }
+
+    setAuthSubmitting(true);
+    setAuthError(null);
+    try {
+      const { data, error } = await supabase.auth.verifyOtp({
+        email: cleanEmail,
+        token: cleanToken,
+        type: 'email',
+      });
+      if (error) {
+        setAuthError(error.message || 'Invalid or expired verification code.');
+        playErrorSound();
+        return;
+      }
+      completeSupabaseAdminGrant(data.session, data.user);
+    } catch (err: any) {
+      setAuthError(err?.message || 'Code verification failed.');
+      playErrorSound();
+    } finally {
+      setAuthSubmitting(false);
+    }
+  };
 
   // Master lockout screen
   if (masterLockedUntil) {
@@ -576,6 +740,180 @@ export function AdminGuard({ onAccessGranted }: AdminGuardProps) {
                   className="h-full bg-emerald-500 rounded-full"
                 />
               </div>
+            </div>
+          ) : authStage === 'supabase' ? (
+            <div className="space-y-5 select-text">
+              <div className="flex flex-col items-center text-center space-y-3">
+                <Logo size="md" hasRing={true} />
+                <div className="space-y-1">
+                  <h2 className="font-display font-bold text-2xl text-[#1F1F1F] dark:text-white tracking-tight">
+                    Admin Authentication
+                  </h2>
+                  <p className="font-sans text-xs sm:text-sm text-[#5F6368] dark:text-zinc-400">
+                    Sign in to create your authenticated Supabase session
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-1.5 rounded-2xl bg-[#F4F6F9] dark:bg-white/[0.05] p-1 border border-gray-200/80 dark:border-white/10">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMethod('password');
+                    setAuthError(null);
+                  }}
+                  className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-sans font-semibold transition-all cursor-pointer ${
+                    authMethod === 'password'
+                      ? 'bg-white dark:bg-[#1967D2] text-[#1F1F1F] dark:text-white shadow-sm'
+                      : 'text-[#5F6368] dark:text-zinc-400 hover:text-[#1F1F1F] dark:hover:text-white'
+                  }`}
+                >
+                  <KeyRound className="h-3.5 w-3.5" />
+                  <span>Password</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMethod('otp');
+                    setAuthError(null);
+                  }}
+                  className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-sans font-semibold transition-all cursor-pointer ${
+                    authMethod === 'otp'
+                      ? 'bg-white dark:bg-[#1967D2] text-[#1F1F1F] dark:text-white shadow-sm'
+                      : 'text-[#5F6368] dark:text-zinc-400 hover:text-[#1F1F1F] dark:hover:text-white'
+                  }`}
+                >
+                  <Mail className="h-3.5 w-3.5" />
+                  <span>Email Code</span>
+                </button>
+              </div>
+
+              {authMethod === 'password' ? (
+                <form onSubmit={handleSupabasePasswordSignIn} className="space-y-3.5 text-left">
+                  <div className="space-y-1">
+                    <label htmlFor="admin-auth-email" className="block text-xs font-sans font-medium text-[#5F6368] dark:text-zinc-400">
+                      Admin Email
+                    </label>
+                    <input
+                      id="admin-auth-email"
+                      type="email"
+                      required
+                      autoComplete="email"
+                      value={adminEmail}
+                      onChange={(e) => setAdminEmail(e.target.value)}
+                      placeholder="admin@aidellex.in"
+                      className="w-full h-11 rounded-xl bg-[#F4F6F9] dark:bg-white/[0.06] border border-gray-300/80 dark:border-white/15 focus:border-[#1967D2] dark:focus:border-[#8AB4F8] px-3.5 text-sm font-sans text-[#1F1F1F] dark:text-white outline-none transition-colors"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label htmlFor="admin-auth-password" className="block text-xs font-sans font-medium text-[#5F6368] dark:text-zinc-400">
+                      Supabase Password
+                    </label>
+                    <input
+                      id="admin-auth-password"
+                      type="password"
+                      required
+                      autoComplete="current-password"
+                      value={adminPassword}
+                      onChange={(e) => setAdminPassword(e.target.value)}
+                      placeholder="Enter your Supabase Auth password"
+                      className="w-full h-11 rounded-xl bg-[#F4F6F9] dark:bg-white/[0.06] border border-gray-300/80 dark:border-white/15 focus:border-[#1967D2] dark:focus:border-[#8AB4F8] px-3.5 text-sm font-sans text-[#1F1F1F] dark:text-white outline-none transition-colors"
+                    />
+                  </div>
+
+                  {authError && (
+                    <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs font-sans font-medium text-red-600 dark:text-red-400">
+                      {authError}
+                    </p>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={authSubmitting}
+                    className="w-full h-11 rounded-xl bg-[#1967D2] hover:bg-[#1557B0] disabled:opacity-60 text-white text-sm font-sans font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                  >
+                    {authSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                    <span>{authSubmitting ? 'Verifying Session...' : 'Sign In & Unlock'}</span>
+                  </button>
+                </form>
+              ) : (
+                <form onSubmit={handleVerifyAdminOtp} className="space-y-3.5 text-left">
+                  <div className="space-y-1">
+                    <label htmlFor="admin-otp-email" className="block text-xs font-sans font-medium text-[#5F6368] dark:text-zinc-400">
+                      Admin Email
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        id="admin-otp-email"
+                        type="email"
+                        required
+                        autoComplete="email"
+                        value={adminEmail}
+                        onChange={(e) => setAdminEmail(e.target.value)}
+                        className="flex-1 h-11 rounded-xl bg-[#F4F6F9] dark:bg-white/[0.06] border border-gray-300/80 dark:border-white/15 focus:border-[#1967D2] dark:focus:border-[#8AB4F8] px-3.5 text-sm font-sans text-[#1F1F1F] dark:text-white outline-none transition-colors"
+                      />
+                      <button
+                        type="button"
+                        disabled={authSubmitting}
+                        onClick={handleSendAdminOtp}
+                        className="shrink-0 h-11 px-3.5 rounded-xl border border-[#1967D2]/30 dark:border-[#8AB4F8]/30 bg-[#E8F0FE] dark:bg-[#1967D2]/20 text-xs font-sans font-semibold text-[#1967D2] dark:text-[#8AB4F8] hover:opacity-90 disabled:opacity-55 transition-opacity cursor-pointer"
+                      >
+                        {otpSent ? 'Resend' : 'Send Code'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {otpSent && (
+                    <div className="space-y-1">
+                      <label htmlFor="admin-otp-code" className="block text-xs font-sans font-medium text-[#5F6368] dark:text-zinc-400">
+                        6-Digit Email Code
+                      </label>
+                      <input
+                        id="admin-otp-code"
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={8}
+                        required
+                        value={otpCode}
+                        onChange={(e) => setOtpCode(e.target.value.replace(/[^0-9]/g, ''))}
+                        placeholder="123456"
+                        className="w-full h-11 rounded-xl bg-[#F4F6F9] dark:bg-white/[0.06] border border-gray-300/80 dark:border-white/15 focus:border-[#1967D2] dark:focus:border-[#8AB4F8] px-3.5 text-center text-lg font-mono tracking-widest text-[#1F1F1F] dark:text-white outline-none transition-colors"
+                      />
+                    </div>
+                  )}
+
+                  {authError && (
+                    <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs font-sans font-medium text-red-600 dark:text-red-400">
+                      {authError}
+                    </p>
+                  )}
+
+                  {otpSent && (
+                    <button
+                      type="submit"
+                      disabled={authSubmitting}
+                      className="w-full h-11 rounded-xl bg-[#1967D2] hover:bg-[#1557B0] disabled:opacity-60 text-white text-sm font-sans font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                    >
+                      {authSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                      <span>{authSubmitting ? 'Verifying Code...' : 'Verify Code & Unlock'}</span>
+                    </button>
+                  )}
+                </form>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthStage('pin');
+                  setPinValues(['', '', '', '', '', '']);
+                  setAuthError(null);
+                }}
+                className="mx-auto inline-flex items-center gap-1.5 text-xs font-sans font-medium text-[#5F6368] dark:text-zinc-400 hover:text-[#1F1F1F] dark:hover:text-white transition-colors cursor-pointer"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                <span>Back to PIN pad</span>
+              </button>
             </div>
           ) : (
             <div className="space-y-6">

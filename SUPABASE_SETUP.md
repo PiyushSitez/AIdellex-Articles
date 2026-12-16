@@ -185,11 +185,16 @@ To support rich editorial visual uploading with zero permissions issues, you nee
 3. Set the privacy level to **Public** (so public readers can access author avatars).
 4. Repeat the steps to create another public bucket named `article-images`.
 
-### Option B: Create and Secure with SQL (Highly Recommended)
-Navigate to your **SQL Editor** in Supabase, create a **New Query**, paste the following block, and click **Run**:
+### Option B: Create and Secure with SQL (Recommended)
+Run `/supabase_article_images_storage.sql` for `article-images`, or inspect existing buckets/policies first in **SQL Editor**:
 
 ```sql
--- Create storage buckets
+-- Inspect existing buckets and policies first before modifying
+SELECT id, name, public, file_size_limit, allowed_mime_types FROM storage.buckets;
+SELECT policyname, roles, cmd, qual, with_check
+FROM pg_policies WHERE schemaname = 'storage' AND tablename = 'objects';
+
+-- Create buckets ONLY if missing (never overwrites existing bucket settings)
 INSERT INTO storage.buckets (id, name, public)
 VALUES ('author-images', 'author-images', true)
 ON CONFLICT (id) DO NOTHING;
@@ -198,27 +203,25 @@ INSERT INTO storage.buckets (id, name, public)
 VALUES ('article-images', 'article-images', true)
 ON CONFLICT (id) DO NOTHING;
 
--- Enable insert access policies for uploads
-CREATE POLICY "Author Images Upload Access"
+-- Restrict uploads/updates/deletes to authenticated admin accounts (see supabase_article_images_storage.sql)
+CREATE POLICY "Author Images Admin Insert"
 ON storage.objects
 FOR INSERT
-WITH CHECK (bucket_id = 'author-images');
+TO authenticated
+WITH CHECK (
+  bucket_id = 'author-images'
+  AND (
+    lower(coalesce(auth.jwt() ->> 'email', '')) = 'usearningofficial@gmail.com'
+    OR coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '') = 'admin'
+  )
+);
 
-CREATE POLICY "Article Images Upload Access"
-ON storage.objects
-FOR INSERT
-WITH CHECK (bucket_id = 'article-images');
-
--- Enable select access policies for public image reading
+-- Enable public read access only for published images
 CREATE POLICY "Author Images Public Access"
 ON storage.objects
 FOR SELECT
+TO public
 USING (bucket_id = 'author-images');
-
-CREATE POLICY "Article Images Public Access"
-ON storage.objects
-FOR SELECT
-USING (bucket_id = 'article-images');
 ```
 
 ---

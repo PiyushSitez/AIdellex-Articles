@@ -1,4 +1,4 @@
-import { supabase } from './supabase';
+import { supabase, requireAuthorizedAdminSession, supabaseUrl, supabaseAnonKey } from './supabase';
 import { Article } from '../types';
 import { INITIAL_ARTICLES } from '../data';
 
@@ -984,29 +984,12 @@ export async function uploadSupabaseImage(
 
   options?.onProgress?.(4);
 
-  // Best-effort bucket verification (if permitted by API role)
-  try {
-    const { data: buckets } = await supabase.storage.listBuckets();
-    const exists = buckets?.some(b => b.name === bucket);
-    if (buckets && !exists) {
-      const { error: buildErr } = await supabase.storage.createBucket(bucket, {
-        public: true,
-        allowedMimeTypes: ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif'],
-        fileSizeLimit: MAX_UPLOAD_BYTES
-      });
-      if (buildErr) {
-        console.warn(`Could not create bucket '${bucket}' dynamically:`, buildErr.message);
-      }
-    }
-  } catch (err: any) {
-    console.warn(`Dynamic storage bucket check bypassed:`, err?.message || err);
-  }
+  // Enforce a live, refreshed, server-verified Supabase Auth admin session (never trust sessionStorage)
+  const { session } = await requireAuthorizedAdminSession();
+  const authToken = session.access_token;
 
   // Use XMLHttpRequest when progress tracking is requested so the UI receives smooth real-time progress
   if (options?.onProgress && typeof XMLHttpRequest !== 'undefined') {
-    const { supabaseUrl, supabaseAnonKey } = await import('./supabase');
-    const { data: sessionData } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
-    const authToken = sessionData?.session?.access_token || supabaseAnonKey;
     const uploadEndpoint = `${supabaseUrl}/storage/v1/object/${encodeURIComponent(bucket)}/${objectPath
       .split('/')
       .map((seg) => encodeURIComponent(seg))
@@ -1044,7 +1027,7 @@ export async function uploadSupabaseImage(
         if (/bucket not found/i.test(serverMsg)) {
           serverMsg = `Supabase bucket '${bucket}' not found. Run the Storage SQL setup first.`;
         } else if (/row-level security|violates|unauthorized|permission/i.test(serverMsg)) {
-          serverMsg = `Storage upload permission denied for '${bucket}'. Check your Supabase Storage RLS policies.`;
+          serverMsg = `Storage upload permission denied for '${bucket}'. Sign in as the authorized Supabase admin and verify your Storage RLS policies.`;
         }
         reject(new Error(serverMsg));
       });
@@ -1084,4 +1067,62 @@ export async function uploadSupabaseImage(
   }
 
   return publicUrlData.publicUrl;
+}
+
+/**
+ * Updates/replaces an existing image path in Supabase Storage (strictly authorized admin session required).
+ */
+export async function updateSupabaseImage(
+  bucket: 'author-images' | 'article-images',
+  objectPath: string,
+  file: File
+): Promise<string> {
+  await requireAuthorizedAdminSession();
+  const cleanPath = (objectPath || '').replace(/^\/+/, '');
+  if (!/^(inline\/)?[0-9]+-[a-z0-9]+\.(jpg|jpeg|png|webp|avif|gif)$/i.test(cleanPath)) {
+    throw new Error('Invalid Storage object path.');
+  }
+  const mimeLower = (file.type || '').toLowerCase();
+  if (!ALLOWED_IMAGE_MIME_TYPES.has(mimeLower)) {
+    throw new Error('Unsupported image format. Please choose a JPG, PNG, WebP, AVIF, or GIF image.');
+  }
+  if (file.size <= 0 || file.size > MAX_UPLOAD_BYTES) {
+    throw new Error('Image size must be between 1 byte and 10 MB.');
+  }
+
+  const { error } = await supabase.storage
+    .from(bucket)
+    .update(cleanPath, file, {
+      contentType: mimeLower,
+      cacheControl: '31536000',
+      upsert: true,
+    });
+
+  if (error) {
+    throw new Error(`Storage update failed on ${bucket}: ${error.message}`);
+  }
+
+  const { data: publicUrlData } = supabase.storage.from(bucket).getPublicUrl(cleanPath);
+  if (!publicUrlData?.publicUrl) {
+    throw new Error(`Failed to retrieve public URL for ${cleanPath}`);
+  }
+  return publicUrlData.publicUrl;
+}
+
+/**
+ * Deletes an image from Supabase Storage (strictly authorized admin session required).
+ */
+export async function deleteSupabaseImage(
+  bucket: 'author-images' | 'article-images',
+  objectPath: string
+): Promise<void> {
+  await requireAuthorizedAdminSession();
+  const cleanPath = (objectPath || '').replace(/^\/+/, '');
+  if (!/^(inline\/)?[0-9]+-[a-z0-9]+\.(jpg|jpeg|png|webp|avif|gif)$/i.test(cleanPath)) {
+    throw new Error('Invalid Storage object path.');
+  }
+  const { error } = await supabase.storage.from(bucket).remove([cleanPath]);
+  if (error) {
+    throw new Error(`Storage delete failed on ${bucket}: ${error.message}`);
+  }
 }

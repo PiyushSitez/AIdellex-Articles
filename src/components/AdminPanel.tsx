@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
@@ -20,7 +20,7 @@ import {
   parseArticleDateTimeForInput
 } from '../lib/supabaseBlog';
 import { getSmartphones, insertSmartphone, updateSmartphone, deleteSmartphone, saveSmartphonesOrder } from '../lib/supabaseSmartphones';
-import { supabase } from '../lib/supabase';
+import { supabase, subscribeToAdminAuth, waitForAdminAuthReady } from '../lib/supabase';
 import { Smartphone as SmartphoneType } from '../types';
 import { AdminGuard } from './AdminGuard';
 import { CATEGORIES_LIST, getArticleBrand } from '../categories';
@@ -32,6 +32,7 @@ import {
   extractEditorParts,
   extractHeadingFontFromKeywords,
   extractPlainTextExcerpt,
+  insertFigureIntoSectionHtml,
   resolveGoogleFontCssValue,
   syncHeadingFontKeyword,
   validateArticleContent
@@ -61,10 +62,25 @@ export default function AdminPanel({
   onNavigate,
   activeVisitorsCount: activeVisitorsCountProp
 }: AdminPanelProps) {
-  // Guard access states
+  // Guard access states (backed strictly by verified Supabase Auth session)
+  const [isAuthInitialized, setIsAuthInitialized] = useState<boolean>(() => {
+    return getAdminSession().initialized;
+  });
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
     return getAdminSession().authenticated;
   });
+
+  useEffect(() => {
+    const syncAuth = () => {
+      const s = getAdminSession();
+      setIsAuthenticated(s.authenticated);
+      setIsAuthInitialized(s.initialized);
+    };
+    syncAuth();
+    const unsub = subscribeToAdminAuth(syncAuth);
+    void waitForAdminAuthReady().then(syncAuth);
+    return unsub;
+  }, []);
 
   // Editor states
   const [activeTab, setActiveTab] = useState<'overview' | 'manage' | 'editor' | 'logs' | 'smartphones' | 'data-center' | 'sorter-control' | 'branding'>('overview');
@@ -128,6 +144,9 @@ export default function AdminPanel({
   const [inlineImageProgress, setInlineImageProgress] = useState(0);
   const [inlineImageName, setInlineImageName] = useState('');
   const [inlineImageError, setInlineImageError] = useState<string | null>(null);
+  const [uploadingSectionIndex, setUploadingSectionIndex] = useState<number | null>(null);
+  const [uploadingSectionProgress, setUploadingSectionProgress] = useState(0);
+  const [sectionUploadError, setSectionUploadError] = useState<{ index: number; message: string } | null>(null);
   const [showSuccessOverlay, setShowSuccessOverlay] = useState(false);
   const [showStorageGuide, setShowStorageGuide] = useState(false);
   const [isLoadingArticleForEdit, setIsLoadingArticleForEdit] = useState(false);
@@ -139,6 +158,10 @@ export default function AdminPanel({
   const editorRef = useRef<HTMLDivElement>(null);
   const htmlTextareaRef = useRef<HTMLTextAreaElement>(null);
   const inlineImageInputRef = useRef<HTMLInputElement>(null);
+  const sectionImageInputRef = useRef<HTMLInputElement>(null);
+  const pendingSectionTargetRef = useRef<{ index: number; name: string } | null>(null);
+  const uploadingSectionRef = useRef<number | null>(null);
+  uploadingSectionRef.current = uploadingSectionIndex;
   const savedVisualRangeRef = useRef<Range | null>(null);
   const htmlCursorRef = useRef<{ start: number; end: number } | null>(null);
   const formContentRef = useRef<string>('');
@@ -598,8 +621,9 @@ export default function AdminPanel({
     return CATEGORIES_LIST.find(c => c.id === catId.toLowerCase());
   };
 
-  // Auto-redirect unauthorized visits or path mappings
+  // Auto-redirect unauthorized visits or path mappings once Supabase Auth hydrates
   useEffect(() => {
+    if (!isAuthInitialized) return;
     const isDashboardPath = currentPath === '/admin-financerevealex/PiyushSharma-Dashboard' || currentPath === '/admin-financerevealex/piyushsharma';
     
     if (isDashboardPath && !isAuthenticated) {
@@ -609,7 +633,7 @@ export default function AdminPanel({
       // Smooth redirect directly into the Website Visual Editor Dashboard
       onNavigate('/admin-financerevealex/piyushsharma');
     }
-  }, [currentPath, isAuthenticated]);
+  }, [currentPath, isAuthenticated, isAuthInitialized]);
 
   const triggerNotify = (text: string) => {
     setNotification(text);
@@ -635,6 +659,9 @@ export default function AdminPanel({
     setDebouncedPreviewHtml(parsedParts.html);
     setDebouncedPreviewCss(parsedParts.css);
     setDebouncedPreviewTypography(resolvedTypography);
+    setSectionUploadError(null);
+    setUploadingSectionIndex(null);
+    setUploadingSectionProgress(0);
     setEditorMode(shouldOpenHtmlMode ? 'html' : 'visual');
     if (editorRef.current && !shouldOpenHtmlMode) {
       editorRef.current.innerHTML = parsedParts.html;
@@ -1657,6 +1684,136 @@ export default function AdminPanel({
     }
   };
 
+  // Section-Specific Preview Upload (inserts <figure> below target section heading without moving cursor)
+  const handleSectionAddImageClick = useCallback((sectionIndex: number, sectionName: string) => {
+    if (uploadingSectionRef.current !== null) return;
+    setSectionUploadError(null);
+    pendingSectionTargetRef.current = { index: sectionIndex, name: sectionName };
+    if (sectionImageInputRef.current) {
+      sectionImageInputRef.current.value = '';
+      sectionImageInputRef.current.click();
+    }
+  }, []);
+
+  const dismissSectionUploadError = useCallback(() => {
+    setSectionUploadError(null);
+  }, []);
+
+  const insertFigureIntoVisualSection = (
+    sectionIndex: number,
+    publicUrl: string,
+    altText: string
+  ): boolean => {
+    const editorEl = editorRef.current;
+    if (!editorEl) return false;
+
+    const matchedSections = editorEl.querySelectorAll(
+      '.aidellex-section[data-aidellex-section], [data-aidellex-section]'
+    );
+    const targetSection = matchedSections[sectionIndex];
+    if (!targetSection) return false;
+
+    const figure = document.createElement('figure');
+    figure.className = 'aidellex-article-figure';
+    const img = document.createElement('img');
+    img.src = publicUrl;
+    img.alt = altText;
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    figure.appendChild(img);
+
+    const headingEl = targetSection.querySelector('h1, h2, h3, h4, h5, h6');
+    if (headingEl && headingEl.parentNode) {
+      const headingParent = headingEl.parentElement;
+      if (
+        headingParent &&
+        headingParent.tagName === 'HEADER' &&
+        headingParent.parentElement === targetSection
+      ) {
+        headingParent.parentNode?.insertBefore(figure, headingParent.nextSibling);
+      } else {
+        headingEl.parentNode.insertBefore(figure, headingEl.nextSibling);
+      }
+    } else {
+      targetSection.insertBefore(figure, targetSection.firstChild);
+    }
+
+    if (visualInputTimerRef.current !== null) {
+      window.clearTimeout(visualInputTimerRef.current);
+      visualInputTimerRef.current = null;
+    }
+
+    const updatedHtml = editorEl.innerHTML;
+    formContentRef.current = updatedHtml;
+    setFormContent(updatedHtml);
+    setDebouncedPreviewHtml(updatedHtml);
+    saveToHistory(updatedHtml);
+    return true;
+  };
+
+  const handleSectionImageFile = async (files: FileList | null) => {
+    const target = pendingSectionTargetRef.current;
+    pendingSectionTargetRef.current = null;
+    if (!files || files.length === 0 || !target) return;
+
+    const file = files[0];
+    setUploadingSectionIndex(target.index);
+    setUploadingSectionProgress(4);
+    setSectionUploadError(null);
+
+    try {
+      const publicUrl = await uploadSupabaseImage(file, 'article-images', {
+        folder: 'inline',
+        onProgress: (pct) => setUploadingSectionProgress(pct),
+      });
+
+      const altText = formatAltFromFilename(file.name);
+      const safeSrc = escapeHtmlAttr(publicUrl);
+      const safeAlt = escapeHtmlAttr(altText);
+      const figureSnippet = `<figure class="aidellex-article-figure">\n  <img src="${safeSrc}" alt="${safeAlt}" loading="lazy" decoding="async" />\n</figure>`;
+
+      let inserted = false;
+
+      if (editorMode === 'visual' && !hasRichDocumentMarkup && editorRef.current) {
+        inserted = insertFigureIntoVisualSection(target.index, publicUrl, altText);
+      }
+
+      if (!inserted) {
+        const latestSource =
+          editorMode === 'visual' && editorRef.current
+            ? editorRef.current.innerHTML
+            : formContentRef.current || '';
+        const result = insertFigureIntoSectionHtml(latestSource, target.index, figureSnippet);
+        if (!result.inserted) {
+          throw new Error(`Could not locate section "${target.name}" in article markup.`);
+        }
+        inserted = true;
+        formContentRef.current = result.html;
+        setFormContent(result.html);
+        setDebouncedPreviewHtml(result.html);
+        if (editorMode === 'visual' && editorRef.current) {
+          editorRef.current.innerHTML = result.html;
+          saveToHistory(result.html);
+        }
+      }
+
+      setUploadingSectionProgress(100);
+      triggerNotify(`SUCCESS: Image added to "${target.name}".`);
+    } catch (err: any) {
+      const msg = err?.message || 'Section image upload failed. Please verify your Supabase Storage setup.';
+      setSectionUploadError({ index: target.index, message: msg });
+      if (/bucket|permission|row-level security|policy|unauthorized/i.test(msg)) {
+        setShowStorageGuide(true);
+      }
+      triggerNotify(`UPLOAD ERROR: ${msg}`);
+    } finally {
+      window.setTimeout(() => {
+        setUploadingSectionIndex(null);
+        setUploadingSectionProgress(0);
+      }, 280);
+    }
+  };
+
   const handleDrag = (e: React.DragEvent) => {
     e.preventDefault();
     e.stopPropagation();
@@ -1721,6 +1878,9 @@ export default function AdminPanel({
     setDebouncedPreviewHtml('');
     setDebouncedPreviewCss('');
     setDebouncedPreviewTypography({ ...DEFAULT_TYPOGRAPHY_SETTINGS });
+    setSectionUploadError(null);
+    setUploadingSectionIndex(null);
+    setUploadingSectionProgress(0);
     setEditorMode('visual');
     setShowTypographyPanel(false);
     if (editorRef.current) {
@@ -2413,8 +2573,8 @@ export default function AdminPanel({
     }
   };
 
-  const handleLogout = () => {
-    terminateAdminSession();
+  const handleLogout = async () => {
+    await terminateAdminSession();
     setIsAuthenticated(false);
     onNavigate('/');
   };
@@ -2438,7 +2598,18 @@ export default function AdminPanel({
     }, 50);
   };
 
-  // Render Lock Screen if route doesn't have active session tokens
+  if (!isAuthInitialized) {
+    return (
+      <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#050507] flex items-center justify-center p-6">
+        <div className="flex items-center gap-2.5 text-xs font-sans font-medium text-[#5F6368] dark:text-zinc-400">
+          <Loader2 className="h-4 w-4 animate-spin text-[#1967D2] dark:text-[#8AB4F8]" />
+          <span>Verifying Supabase admin session...</span>
+        </div>
+      </div>
+    );
+  }
+
+  // Render Lock Screen if route doesn't have active verified Supabase Auth session
   if (!isAuthenticated) {
     if (currentPath === '/admin-financerevealex') {
       return (
@@ -3560,6 +3731,13 @@ export default function AdminPanel({
                       onChange={(e) => handleInlineImageFiles(e.target.files)}
                       className="hidden"
                     />
+                    <input
+                      ref={sectionImageInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,image/avif,image/gif"
+                      onChange={(e) => handleSectionImageFile(e.target.files)}
+                      className="hidden"
+                    />
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <label className="block text-sm font-sans font-medium text-[#1F1F1F] dark:text-zinc-200">
                         Content
@@ -4432,6 +4610,12 @@ export default function AdminPanel({
                       customCss={debouncedPreviewCss}
                       typography={debouncedPreviewTypography}
                       title="Article Preview"
+                      enableSectionImageButtons={true}
+                      onSectionAddImage={handleSectionAddImageClick}
+                      uploadingSectionIndex={uploadingSectionIndex}
+                      uploadingSectionProgress={uploadingSectionProgress}
+                      sectionUploadError={sectionUploadError}
+                      onDismissSectionUploadError={dismissSectionUploadError}
                       articleVariant={
                         isIPhone18ProArticle({ title: formTitle, slug: formSlug, seoKeywords })
                           ? 'iphone-18-pro'

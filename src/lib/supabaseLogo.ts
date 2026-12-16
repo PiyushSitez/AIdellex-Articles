@@ -1,4 +1,4 @@
-import { supabase } from './supabase';
+import { supabase, requireAuthorizedAdminSession } from './supabase';
 
 const DEFAULT_LOGO_URL = 'https://xftdvhmuzylwzdcmrefk.supabase.co/storage/v1/object/public/site-assets/logo.png';
 const LOGO_CACHE_KEY = 'aidellex_custom_logo_url';
@@ -71,22 +71,8 @@ export async function fetchCustomLogoUrl(): Promise<string | null> {
  * and updates public.platform_settings.
  */
 export async function uploadLogoToSupabase(file: File): Promise<string> {
+  await requireAuthorizedAdminSession();
   const bucketName = 'site-assets';
-
-  // Verify / attempt bucket check
-  try {
-    const { data: buckets } = await supabase.storage.listBuckets();
-    const exists = buckets?.some(b => b.name === bucketName);
-    if (!exists) {
-      await supabase.storage.createBucket(bucketName, {
-        public: true,
-        allowedMimeTypes: ['image/png', 'image/jpeg', 'image/svg+xml', 'image/webp'],
-        fileSizeLimit: 5242880 // 5MB
-      }).catch((e) => console.warn('[SupabaseLogo] Bucket auto-create notice:', e));
-    }
-  } catch (e: any) {
-    console.warn('[SupabaseLogo] Bucket check note:', e.message);
-  }
 
   const cleanExt = (file.name.split('.').pop() || 'png').toLowerCase();
   const safeFilename = `logo-${Date.now()}.${cleanExt}`;
@@ -123,6 +109,7 @@ export async function uploadLogoToSupabase(file: File): Promise<string> {
  */
 export async function saveCustomLogoUrl(url: string): Promise<boolean> {
   try {
+    await requireAuthorizedAdminSession();
     const { error } = await supabase
       .from('platform_settings')
       .upsert({

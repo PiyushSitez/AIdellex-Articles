@@ -1,9 +1,18 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { AlertCircle, ImagePlus, Loader2, X } from 'lucide-react';
 import {
   ArticleTypographySettings,
   buildIsolatedArticleSrcDoc,
   generateSecureToken,
 } from '../lib/articleEngine';
+
+export interface PreviewSectionSlot {
+  index: number;
+  name: string;
+  top: number;
+  left: number;
+  width: number;
+}
 
 interface IsolatedArticleRendererProps {
   html: string;
@@ -14,6 +23,12 @@ interface IsolatedArticleRendererProps {
   title?: string;
   theme?: 'dark' | 'light';
   articleVariant?: 'iphone-18-pro';
+  enableSectionImageButtons?: boolean;
+  onSectionAddImage?: (sectionIndex: number, sectionName: string) => void;
+  uploadingSectionIndex?: number | null;
+  uploadingSectionProgress?: number;
+  sectionUploadError?: { index: number; message: string } | null;
+  onDismissSectionUploadError?: () => void;
 }
 
 /**
@@ -36,6 +51,12 @@ const IsolatedArticleRendererComponent: React.FC<IsolatedArticleRendererProps> =
   title = 'Article content',
   theme: themeProp,
   articleVariant,
+  enableSectionImageButtons = false,
+  onSectionAddImage,
+  uploadingSectionIndex = null,
+  uploadingSectionProgress = 0,
+  sectionUploadError = null,
+  onDismissSectionUploadError,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const iframeRef0 = useRef<HTMLIFrameElement>(null);
@@ -94,8 +115,18 @@ const IsolatedArticleRendererComponent: React.FC<IsolatedArticleRendererProps> =
         theme: activeThemeRef.current,
         frameId: frameIdsRef.current[slot],
         articleVariant,
+        enableSectionImageButtons,
       }),
-    [html, customCss, headingFont, bodyFont, fontWeight, fontSize, articleVariant]
+    [
+      html,
+      customCss,
+      headingFont,
+      bodyFont,
+      fontWeight,
+      fontSize,
+      articleVariant,
+      enableSectionImageButtons,
+    ]
   );
 
   // Instant 0ms theme sync into mounted iframes without triggering any iframe reload
@@ -192,11 +223,16 @@ const IsolatedArticleRendererComponent: React.FC<IsolatedArticleRendererProps> =
       theme: activeThemeRef.current,
       frameId: frameIdsRef.current[0],
       articleVariant,
+      enableSectionImageButtons,
     }),
     '',
   ]);
 
   const [slotHeights, setSlotHeights] = useState<[number, number]>([minHeight, minHeight]);
+  const [sectionSlots, setSectionSlots] = useState<[PreviewSectionSlot[], PreviewSectionSlot[]]>([
+    [],
+    [],
+  ]);
   const pendingSlotRef = useRef<0 | 1 | null>(null);
   const swapTimerRef = useRef<number | null>(null);
   const fallbackTimerRef = useRef<number | null>(null);
@@ -240,6 +276,7 @@ const IsolatedArticleRendererComponent: React.FC<IsolatedArticleRendererProps> =
     clearSwapTimers();
     pendingSlotRef.current = nextSlot;
 
+    setSectionSlots((prev) => (nextSlot === 0 ? [[], prev[1]] : [prev[0], []]));
     setSlotDocs((prev) =>
       nextSlot === 0 ? [nextDoc, prev[1]] : [prev[0], nextDoc]
     );
@@ -254,7 +291,7 @@ const IsolatedArticleRendererComponent: React.FC<IsolatedArticleRendererProps> =
     };
   }, [buildDocForSlot, clearSwapTimers, commitSlotSwap]);
 
-  // Listen ONLY to validated height messages from OUR two exact iframe instances
+  // Listen ONLY to validated height & section slot messages from OUR two exact iframe instances
   useEffect(() => {
     const handleMessage = (event: MessageEvent) => {
       const win0 = iframeRef0.current?.contentWindow;
@@ -272,6 +309,44 @@ const IsolatedArticleRendererComponent: React.FC<IsolatedArticleRendererProps> =
 
       if (data.type === 'aidellex-viewport-request') {
         pushViewportToSlot(matchedSlot);
+        return;
+      }
+
+      if (data.type === 'aidellex-preview-sections' && Array.isArray(data.sections)) {
+        const sanitized: PreviewSectionSlot[] = data.sections
+          .filter(
+            (s: any) =>
+              s &&
+              typeof s.index === 'number' &&
+              Number.isFinite(s.index) &&
+              typeof s.top === 'number' &&
+              Number.isFinite(s.top)
+          )
+          .map((s: any) => ({
+            index: s.index,
+            name: typeof s.name === 'string' && s.name.trim() ? s.name.trim() : `Section ${s.index + 1}`,
+            top: Math.max(0, Math.round(s.top)),
+            left: typeof s.left === 'number' && Number.isFinite(s.left) ? Math.max(0, Math.round(s.left)) : 0,
+            width: typeof s.width === 'number' && Number.isFinite(s.width) ? Math.max(0, Math.round(s.width)) : 0,
+          }));
+
+        setSectionSlots((prev) => {
+          const current = prev[matchedSlot!];
+          if (
+            current.length === sanitized.length &&
+            current.every(
+              (item, idx) =>
+                item.index === sanitized[idx].index &&
+                item.name === sanitized[idx].name &&
+                item.top === sanitized[idx].top &&
+                item.left === sanitized[idx].left &&
+                item.width === sanitized[idx].width
+            )
+          ) {
+            return prev;
+          }
+          return matchedSlot === 0 ? [sanitized, prev[1]] : [prev[0], sanitized];
+        });
         return;
       }
 
@@ -293,6 +368,12 @@ const IsolatedArticleRendererComponent: React.FC<IsolatedArticleRendererProps> =
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
   }, [minHeight, pushViewportToSlot]);
+
+  useEffect(() => {
+    if (!enableSectionImageButtons) {
+      setSectionSlots([[], []]);
+    }
+  }, [enableSectionImageButtons]);
 
   // Passive, rAF-throttled scroll & resize sync from parent viewport (and any scrollable ancestor)
   useEffect(() => {
@@ -390,6 +471,8 @@ const IsolatedArticleRendererComponent: React.FC<IsolatedArticleRendererProps> =
   );
 
   const visibleHeight = Math.max(minHeight, slotHeights[activeSlot]);
+  const activeSectionSlots = enableSectionImageButtons ? sectionSlots[activeSlot] : [];
+  const isAnySectionUploading = uploadingSectionIndex !== null && uploadingSectionIndex !== undefined;
 
   return (
     <div
@@ -437,6 +520,82 @@ const IsolatedArticleRendererComponent: React.FC<IsolatedArticleRendererProps> =
           />
         );
       })}
+
+      {enableSectionImageButtons && activeSectionSlots.length > 0 && (
+        <div
+          className="pointer-events-none absolute inset-0 z-10"
+          aria-label="Section image upload controls"
+        >
+          {activeSectionSlots.map((slot) => {
+            const isUploadingThis = uploadingSectionIndex === slot.index;
+            const hasErrorThis = sectionUploadError?.index === slot.index;
+            const pct = Math.max(0, Math.min(100, uploadingSectionProgress || 0));
+
+            return (
+              <div
+                key={`preview-section-slot-${slot.index}-${slot.name}`}
+                style={{
+                  position: 'absolute',
+                  top: `${slot.top}px`,
+                  left: `${slot.left}px`,
+                  width: slot.width > 20 ? `${slot.width}px` : '100%',
+                  height: '46px',
+                }}
+                className="pointer-events-auto flex flex-col justify-center"
+              >
+                <div className="relative flex h-10 w-full items-center justify-between gap-2.5 overflow-hidden rounded-xl border border-gray-200/90 dark:border-white/15 bg-white/95 dark:bg-[#171923]/95 px-3 shadow-sm backdrop-blur-sm transition-colors">
+                  {isUploadingThis && (
+                    <div
+                      className="pointer-events-none absolute bottom-0 left-0 h-0.5 bg-[#1967D2] dark:bg-[#8AB4F8] transition-all duration-150"
+                      style={{ width: `${pct}%` }}
+                    />
+                  )}
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="h-2 w-2 shrink-0 rounded-full bg-[#1967D2] dark:bg-[#8AB4F8]" />
+                    <span className="truncate text-xs font-sans font-medium text-[#1F1F1F] dark:text-zinc-200">
+                      {slot.name}
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    data-aidellex-section-btn={slot.index}
+                    data-aidellex-section-name={slot.name}
+                    disabled={isAnySectionUploading}
+                    onClick={() => onSectionAddImage?.(slot.index, slot.name)}
+                    title={`Upload image into ${slot.name}`}
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[#1967D2]/30 dark:border-[#8AB4F8]/30 bg-[#E8F0FE]/85 dark:bg-[#1967D2]/20 hover:bg-[#E8F0FE] dark:hover:bg-[#1967D2]/30 active:scale-[0.98] px-2.5 py-1 text-[11px] font-sans font-semibold text-[#1967D2] dark:text-[#8AB4F8] transition-all cursor-pointer disabled:opacity-55 disabled:cursor-wait"
+                  >
+                    {isUploadingThis ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <ImagePlus className="h-3.5 w-3.5" />
+                    )}
+                    <span>{isUploadingThis ? `${pct}%` : 'Add Image'}</span>
+                  </button>
+                </div>
+
+                {hasErrorThis && sectionUploadError && (
+                  <div className="mt-1 flex items-center justify-between gap-2 rounded-lg border border-red-200 dark:border-red-500/35 bg-red-50/95 dark:bg-red-950/95 px-2.5 py-1.5 text-[11px] font-sans text-red-700 dark:text-red-300 shadow-md">
+                    <span className="flex min-w-0 items-center gap-1.5 truncate">
+                      <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                      <span className="truncate">{sectionUploadError.message}</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onDismissSectionUploadError?.()}
+                      className="shrink-0 opacity-75 hover:opacity-100 cursor-pointer"
+                      aria-label="Dismiss section upload error"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 };
@@ -451,6 +610,13 @@ export const IsolatedArticleRenderer = React.memo(
     prev.title === next.title &&
     prev.theme === next.theme &&
     prev.articleVariant === next.articleVariant &&
+    prev.enableSectionImageButtons === next.enableSectionImageButtons &&
+    prev.uploadingSectionIndex === next.uploadingSectionIndex &&
+    prev.uploadingSectionProgress === next.uploadingSectionProgress &&
+    prev.sectionUploadError?.index === next.sectionUploadError?.index &&
+    prev.sectionUploadError?.message === next.sectionUploadError?.message &&
+    prev.onSectionAddImage === next.onSectionAddImage &&
+    prev.onDismissSectionUploadError === next.onDismissSectionUploadError &&
     prev.typography?.headingFont === next.typography?.headingFont &&
     prev.typography?.bodyFont === next.typography?.bodyFont &&
     prev.typography?.fontWeight === next.typography?.fontWeight &&
