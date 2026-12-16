@@ -6,7 +6,7 @@ import {
   Settings, FileText, Database, Radio, Globe, RefreshCcw, LogOut, ArrowLeft, Eye, UploadCloud, Sparkles,
   Undo, Redo, Users, DollarSign, TrendingUp, BellOff, Activity, Smartphone,
   GripVertical, Save, X, ArrowUp, ArrowDown, Download, Lock, Shield, Laptop, Search, SlidersHorizontal, Calendar, Clock,
-  AlignLeft, AlignCenter, AlignRight, AlignJustify, Code2, Palette, Type, AlertCircle, AlertTriangle, RotateCcw
+  AlignLeft, AlignCenter, AlignRight, AlignJustify, Code2, Palette, Type, AlertCircle, AlertTriangle, RotateCcw, ImagePlus, Loader2
 } from 'lucide-react';
 import { Article } from '../types';
 import { getSecurityState, saveSecurityState, getAdminSession, terminateAdminSession } from '../data';
@@ -124,6 +124,10 @@ export default function AdminPanel({
   const [authorDragActive, setAuthorDragActive] = useState(false);
   const [isUploadingThumbnail, setIsUploadingThumbnail] = useState(false);
   const [isUploadingAuthorAvatar, setIsUploadingAuthorAvatar] = useState(false);
+  const [isUploadingInlineImage, setIsUploadingInlineImage] = useState(false);
+  const [inlineImageProgress, setInlineImageProgress] = useState(0);
+  const [inlineImageName, setInlineImageName] = useState('');
+  const [inlineImageError, setInlineImageError] = useState<string | null>(null);
   const [showSuccessOverlay, setShowSuccessOverlay] = useState(false);
   const [showStorageGuide, setShowStorageGuide] = useState(false);
   const [isLoadingArticleForEdit, setIsLoadingArticleForEdit] = useState(false);
@@ -133,6 +137,12 @@ export default function AdminPanel({
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [deleteTitle, setDeleteTitle] = useState<string>('');
   const editorRef = useRef<HTMLDivElement>(null);
+  const htmlTextareaRef = useRef<HTMLTextAreaElement>(null);
+  const inlineImageInputRef = useRef<HTMLInputElement>(null);
+  const savedVisualRangeRef = useRef<Range | null>(null);
+  const htmlCursorRef = useRef<{ start: number; end: number } | null>(null);
+  const formContentRef = useRef<string>('');
+  formContentRef.current = formContent;
   const visualInputTimerRef = useRef<number | null>(null);
 
   // Debounced preview & validation state (eliminates iframe reloads & heavy parsing on every keystroke)
@@ -1423,6 +1433,227 @@ export default function AdminPanel({
       reader.readAsDataURL(file);
     } finally {
       setIsUploadingAuthorAvatar(false);
+    }
+  };
+
+  // Inline Article Content Image Upload & Cursor-Aware <figure> Insertion
+  const escapeHtmlAttr = (val: string) =>
+    val
+      .replace(/&/g, '&amp;')
+      .replace(/"/g, '&quot;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+
+  const formatAltFromFilename = (name: string) => {
+    const base = name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
+    return base || 'Article image';
+  };
+
+  const saveVisualSelectionPosition = () => {
+    const sel = window.getSelection();
+    if (sel && sel.rangeCount > 0 && editorRef.current) {
+      const range = sel.getRangeAt(0);
+      if (editorRef.current.contains(range.commonAncestorContainer)) {
+        savedVisualRangeRef.current = range.cloneRange();
+        return;
+      }
+    }
+    savedVisualRangeRef.current = null;
+  };
+
+  const saveHtmlCursorPosition = () => {
+    const el = htmlTextareaRef.current;
+    if (el) {
+      htmlCursorRef.current = {
+        start: el.selectionStart ?? el.value.length,
+        end: el.selectionEnd ?? el.value.length,
+      };
+    }
+  };
+
+  const triggerInlineImagePicker = () => {
+    if (isUploadingInlineImage) return;
+    setInlineImageError(null);
+    if (editorMode === 'visual') {
+      saveVisualSelectionPosition();
+    } else if (editorMode === 'html') {
+      saveHtmlCursorPosition();
+    }
+    if (inlineImageInputRef.current) {
+      inlineImageInputRef.current.value = '';
+      inlineImageInputRef.current.click();
+    }
+  };
+
+  const insertFigureIntoVisualEditor = (publicUrl: string, altText: string) => {
+    const editorEl = editorRef.current;
+    if (!editorEl) return;
+
+    const figure = document.createElement('figure');
+    figure.className = 'aidellex-article-figure';
+    const img = document.createElement('img');
+    img.src = publicUrl;
+    img.alt = altText;
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    figure.appendChild(img);
+
+    const trailingPara = document.createElement('p');
+    trailingPara.innerHTML = '<br>';
+
+    let inserted = false;
+    const savedRange = savedVisualRangeRef.current;
+
+    if (savedRange && editorEl.contains(savedRange.commonAncestorContainer)) {
+      // Find the top-level child block inside editorEl so <figure> is never nested inside <p>/<h1>
+      let topBlock: Node | null = savedRange.startContainer;
+      while (topBlock && topBlock.parentNode !== editorEl) {
+        topBlock = topBlock.parentNode;
+      }
+
+      if (topBlock && topBlock.parentNode === editorEl) {
+        const isEmptyTextBlock =
+          topBlock.nodeType === Node.ELEMENT_NODE &&
+          ['P', 'DIV'].includes((topBlock as HTMLElement).tagName) &&
+          (topBlock.textContent || '').trim() === '' &&
+          !(topBlock as HTMLElement).querySelector('img, figure, table, video');
+
+        if (isEmptyTextBlock) {
+          editorEl.insertBefore(figure, topBlock);
+          editorEl.replaceChild(trailingPara, topBlock);
+        } else {
+          const refNode = topBlock.nextSibling;
+          editorEl.insertBefore(figure, refNode);
+          editorEl.insertBefore(trailingPara, refNode);
+        }
+        inserted = true;
+      }
+    }
+
+    if (!inserted) {
+      editorEl.appendChild(figure);
+      editorEl.appendChild(trailingPara);
+    }
+
+    // Place caret inside trailing paragraph so multiple images & text can follow cleanly
+    const nextRange = document.createRange();
+    nextRange.selectNodeContents(trailingPara);
+    nextRange.collapse(true);
+    savedVisualRangeRef.current = nextRange.cloneRange();
+
+    const sel = window.getSelection();
+    if (sel) {
+      sel.removeAllRanges();
+      sel.addRange(nextRange);
+    }
+
+    if (visualInputTimerRef.current !== null) {
+      window.clearTimeout(visualInputTimerRef.current);
+      visualInputTimerRef.current = null;
+    }
+
+    const updatedHtml = editorEl.innerHTML;
+    setFormContent(updatedHtml);
+    setDebouncedPreviewHtml(updatedHtml);
+    saveToHistory(updatedHtml);
+    updateActiveStates();
+  };
+
+  const insertFigureIntoHtmlEditor = (snippet: string) => {
+    const current = formContentRef.current || '';
+    const cursor = htmlCursorRef.current;
+    let insertAt = current.length;
+    let selectionEnd = current.length;
+
+    if (cursor && (cursor.start > 0 || cursor.end > 0 || document.activeElement === htmlTextareaRef.current)) {
+      insertAt = Math.max(0, Math.min(cursor.start, current.length));
+      selectionEnd = Math.max(insertAt, Math.min(cursor.end, current.length));
+    } else {
+      const bodyCloseIdx = current.search(/<\/body>/i);
+      if (bodyCloseIdx !== -1) {
+        insertAt = bodyCloseIdx;
+        selectionEnd = bodyCloseIdx;
+      }
+    }
+
+    const before = current.slice(0, insertAt);
+    const after = current.slice(selectionEnd);
+    const prefix = before.length > 0 && !before.endsWith('\n') ? '\n' : '';
+    const suffix = after.length > 0 && !after.startsWith('\n') ? '\n' : '';
+    const block = `${prefix}${snippet}${suffix}`;
+    const next = `${before}${block}${after}`;
+    const nextCaret = before.length + block.length;
+
+    formContentRef.current = next;
+    htmlCursorRef.current = { start: nextCaret, end: nextCaret };
+    setFormContent(next);
+    setDebouncedPreviewHtml(next);
+
+    window.requestAnimationFrame(() => {
+      const el = htmlTextareaRef.current;
+      if (el) {
+        el.focus();
+        el.setSelectionRange(nextCaret, nextCaret);
+      }
+    });
+  };
+
+  const handleInlineImageFiles = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+
+    const selectedFiles = Array.from(files);
+    setIsUploadingInlineImage(true);
+    setInlineImageError(null);
+    setInlineImageProgress(4);
+
+    let uploadedCount = 0;
+
+    try {
+      for (let i = 0; i < selectedFiles.length; i++) {
+        const file = selectedFiles[i];
+        setInlineImageName(file.name);
+
+        const publicUrl = await uploadSupabaseImage(file, 'article-images', {
+          folder: 'inline',
+          onProgress: (pct) => {
+            const overall = Math.round(((i * 100 + pct) / selectedFiles.length));
+            setInlineImageProgress(overall);
+          },
+        });
+
+        const altText = formatAltFromFilename(file.name);
+
+        if (editorMode === 'visual') {
+          insertFigureIntoVisualEditor(publicUrl, altText);
+        } else {
+          const safeSrc = escapeHtmlAttr(publicUrl);
+          const safeAlt = escapeHtmlAttr(altText);
+          const figureSnippet = `<figure class="aidellex-article-figure">\n  <img src="${safeSrc}" alt="${safeAlt}" loading="lazy" decoding="async" />\n</figure>`;
+          insertFigureIntoHtmlEditor(figureSnippet);
+        }
+
+        uploadedCount++;
+      }
+
+      setInlineImageProgress(100);
+      triggerNotify(
+        uploadedCount > 1
+          ? `SUCCESS: ${uploadedCount} images uploaded & inserted into article.`
+          : 'SUCCESS: Image uploaded & inserted into article.'
+      );
+    } catch (err: any) {
+      const msg = err?.message || 'Image upload failed. Please verify your Supabase Storage setup.';
+      setInlineImageError(msg);
+      if (/bucket|permission|row-level security|policy/i.test(msg)) {
+        setShowStorageGuide(true);
+      }
+      triggerNotify(`UPLOAD ERROR: ${msg}`);
+    } finally {
+      window.setTimeout(() => {
+        setIsUploadingInlineImage(false);
+        setInlineImageProgress(0);
+        setInlineImageName('');
+      }, 320);
     }
   };
 
@@ -3321,6 +3552,14 @@ export default function AdminPanel({
 
                   {/* Content Editor (Visual / HTML5 / CSS3 + Dynamic Google Fonts) */}
                   <div className="space-y-3">
+                    <input
+                      ref={inlineImageInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,image/avif,image/gif"
+                      multiple
+                      onChange={(e) => handleInlineImageFiles(e.target.files)}
+                      className="hidden"
+                    />
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <label className="block text-sm font-sans font-medium text-[#1F1F1F] dark:text-zinc-200">
                         Content
@@ -3681,8 +3920,74 @@ export default function AdminPanel({
                                 </div>
                               )}
                             </div>
+
+                            <div className="h-5 w-px bg-gray-200 dark:bg-white/10" />
+
+                            {/* Upload Image to Supabase Storage */}
+                            <button
+                              type="button"
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                                saveVisualSelectionPosition();
+                              }}
+                              onClick={triggerInlineImagePicker}
+                              disabled={isUploadingInlineImage}
+                              title="Upload & insert 16:9 image into article"
+                              className="h-8 px-3 rounded-lg border border-[#1967D2]/30 dark:border-[#8AB4F8]/30 bg-[#E8F0FE]/70 dark:bg-[#1967D2]/15 hover:bg-[#E8F0FE] dark:hover:bg-[#1967D2]/25 text-xs font-sans font-medium text-[#1967D2] dark:text-[#8AB4F8] flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-60 disabled:cursor-wait"
+                            >
+                              {isUploadingInlineImage ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <ImagePlus className="h-3.5 w-3.5" />
+                              )}
+                              <span>{isUploadingInlineImage ? `${inlineImageProgress}%` : 'Upload Image'}</span>
+                            </button>
                           </div>
                         </div>
+
+                        {(isUploadingInlineImage || inlineImageError) && (
+                          <div
+                            className={`rounded-xl border px-3.5 py-2.5 text-xs font-sans transition-colors ${
+                              inlineImageError
+                                ? 'bg-red-50 dark:bg-red-950/30 border-red-200 dark:border-red-500/30 text-red-700 dark:text-red-300'
+                                : 'bg-[#E8F0FE]/60 dark:bg-[#1967D2]/10 border-[#1967D2]/25 dark:border-[#8AB4F8]/25 text-[#1F1F1F] dark:text-zinc-200'
+                            }`}
+                          >
+                            {isUploadingInlineImage ? (
+                              <div className="space-y-1.5">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="truncate font-medium">
+                                    Uploading {inlineImageName || 'image'} to Supabase Storage...
+                                  </span>
+                                  <span className="font-mono font-semibold text-[#1967D2] dark:text-[#8AB4F8] shrink-0">
+                                    {inlineImageProgress}%
+                                  </span>
+                                </div>
+                                <div className="h-1.5 w-full rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
+                                  <div
+                                    className="h-full rounded-full bg-[#1967D2] dark:bg-[#8AB4F8] transition-all duration-150"
+                                    style={{ width: `${inlineImageProgress}%` }}
+                                  />
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="flex items-center justify-between gap-3">
+                                <span className="flex items-center gap-1.5">
+                                  <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                                  <span>{inlineImageError}</span>
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => setInlineImageError(null)}
+                                  className="shrink-0 opacity-75 hover:opacity-100 cursor-pointer"
+                                  aria-label="Dismiss upload error"
+                                >
+                                  <X className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        )}
 
                         <div
                           ref={(node) => {
@@ -3693,10 +3998,23 @@ export default function AdminPanel({
                           }}
                           contentEditable={true}
                           onInput={handleEditorChange}
-                          onBlur={handleEditorBlur}
+                          onBlur={(e) => {
+                            saveVisualSelectionPosition();
+                            handleEditorBlur(e);
+                          }}
                           onPaste={handlePaste}
-                          onClick={updateActiveStates}
-                          onMouseUp={updateActiveStates}
+                          onClick={() => {
+                            saveVisualSelectionPosition();
+                            updateActiveStates();
+                          }}
+                          onMouseUp={() => {
+                            saveVisualSelectionPosition();
+                            updateActiveStates();
+                          }}
+                          onKeyUp={() => {
+                            saveVisualSelectionPosition();
+                            updateActiveStates();
+                          }}
                           className="w-full text-sm font-sans rounded-2xl bg-white dark:bg-[#0B0C10] border border-gray-200 dark:border-white/10 focus:border-[#1967D2] dark:focus:border-[#8AB4F8] outline-none p-5 text-[#1F1F1F] dark:text-zinc-100 min-h-[300px] max-h-[500px] overflow-y-auto prose dark:prose-invert max-w-none leading-relaxed"
                           style={{
                             outline: 'none',
@@ -3710,7 +4028,7 @@ export default function AdminPanel({
                     {/* HTML5 SOURCE MODE */}
                     {editorMode === 'html' && (
                       <div className="rounded-2xl bg-white dark:bg-[#0B0C10] border border-gray-200 dark:border-white/10 overflow-hidden focus-within:border-[#1967D2] dark:focus-within:border-[#8AB4F8] transition-colors">
-                        <div className="flex items-center justify-between gap-2 px-3.5 py-2 border-b border-gray-200/80 dark:border-white/10 bg-[#F8F9FA] dark:bg-[#111217]">
+                        <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 border-b border-gray-200/80 dark:border-white/10 bg-[#F8F9FA] dark:bg-[#111217]">
                           <div className="flex items-center gap-2 text-[11px] font-mono text-[#5F6368] dark:text-zinc-400">
                             <Code2 className="h-3.5 w-3.5 text-[#1967D2] dark:text-[#8AB4F8]" />
                             <span>HTML5 Source</span>
@@ -3718,6 +4036,23 @@ export default function AdminPanel({
                             <span>{formContent ? `${formContent.split('\n').length} lines` : '0 lines'}</span>
                           </div>
                           <div className="flex items-center gap-3">
+                            <button
+                              type="button"
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                                saveHtmlCursorPosition();
+                              }}
+                              onClick={triggerInlineImagePicker}
+                              disabled={isUploadingInlineImage}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[#1967D2]/30 dark:border-[#8AB4F8]/30 bg-[#E8F0FE]/70 dark:bg-[#1967D2]/15 hover:bg-[#E8F0FE] dark:hover:bg-[#1967D2]/25 text-[11px] font-sans font-medium text-[#1967D2] dark:text-[#8AB4F8] cursor-pointer transition-colors disabled:opacity-60 disabled:cursor-wait"
+                            >
+                              {isUploadingInlineImage ? (
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                              ) : (
+                                <ImagePlus className="h-3 w-3" />
+                              )}
+                              <span>{isUploadingInlineImage ? `Uploading ${inlineImageProgress}%` : 'Upload Image'}</span>
+                            </button>
                             {formContent.trim().length > 0 && (
                               <button
                                 type="button"
@@ -3729,9 +4064,64 @@ export default function AdminPanel({
                             )}
                           </div>
                         </div>
+
+                        {(isUploadingInlineImage || inlineImageError) && (
+                          <div
+                            className={`border-b px-3.5 py-2 text-xs font-sans ${
+                              inlineImageError
+                                ? 'bg-red-50 dark:bg-red-950/30 border-red-200 dark:border-red-500/30 text-red-700 dark:text-red-300'
+                                : 'bg-[#E8F0FE]/60 dark:bg-[#1967D2]/10 border-[#1967D2]/20 dark:border-[#8AB4F8]/20 text-[#1F1F1F] dark:text-zinc-200'
+                            }`}
+                          >
+                            {isUploadingInlineImage ? (
+                              <div className="space-y-1.5">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="truncate font-medium">
+                                    Uploading {inlineImageName || 'image'} to Supabase Storage...
+                                  </span>
+                                  <span className="font-mono font-semibold text-[#1967D2] dark:text-[#8AB4F8] shrink-0">
+                                    {inlineImageProgress}%
+                                  </span>
+                                </div>
+                                <div className="h-1.5 w-full rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
+                                  <div
+                                    className="h-full rounded-full bg-[#1967D2] dark:bg-[#8AB4F8] transition-all duration-150"
+                                    style={{ width: `${inlineImageProgress}%` }}
+                                  />
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="flex items-center justify-between gap-3">
+                                <span className="flex items-center gap-1.5">
+                                  <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                                  <span>{inlineImageError}</span>
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => setInlineImageError(null)}
+                                  className="shrink-0 opacity-75 hover:opacity-100 cursor-pointer"
+                                  aria-label="Dismiss upload error"
+                                >
+                                  <X className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        )}
+
                         <textarea
+                          ref={htmlTextareaRef}
                           value={formContent}
-                          onChange={(e) => setFormContent(e.target.value)}
+                          onChange={(e) => {
+                            setFormContent(e.target.value);
+                            htmlCursorRef.current = {
+                              start: e.target.selectionStart ?? e.target.value.length,
+                              end: e.target.selectionEnd ?? e.target.value.length,
+                            };
+                          }}
+                          onSelect={saveHtmlCursorPosition}
+                          onClick={saveHtmlCursorPosition}
+                          onKeyUp={saveHtmlCursorPosition}
                           spellCheck={false}
                           placeholder="Paste complete HTML5 + CSS3 code here (including <!DOCTYPE html>, <style>, Google Fonts @import, grids, cards, tables, media queries)..."
                           className="w-full min-h-[340px] max-h-[540px] p-4 bg-transparent text-xs font-mono leading-relaxed text-[#1F1F1F] dark:text-zinc-100 outline-none resize-y"

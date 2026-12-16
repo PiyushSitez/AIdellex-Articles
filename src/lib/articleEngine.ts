@@ -1123,6 +1123,29 @@ export function buildIsolatedArticleSrcDoc(options: {
       color: var(--aidellex-muted);
       margin-top: 0.5rem;
     }
+    .aidellex-article-figure {
+      width: 100%;
+      max-width: min(100%, 600px);
+      aspect-ratio: 16 / 9;
+      max-height: 338px;
+      margin: 1.35rem auto;
+      border-radius: 16px;
+      overflow: hidden;
+      background: var(--aidellex-code-bg);
+      border: 1px solid var(--aidellex-border);
+      display: block;
+    }
+    .aidellex-article-figure > img {
+      width: 100%;
+      height: 100%;
+      max-width: 100%;
+      aspect-ratio: 16 / 9;
+      object-fit: cover;
+      object-position: center;
+      display: block;
+      margin: 0;
+      border: 0;
+    }
     :where(details) {
       border: 1px solid var(--aidellex-border);
       border-radius: 12px;

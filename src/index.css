@@ -315,6 +315,32 @@ html.dark .prose h1, html.dark .prose h2, html.dark .prose h3, html.dark .prose 
   border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
+.prose figure.aidellex-article-figure {
+  width: 100%;
+  max-width: min(100%, 600px);
+  aspect-ratio: 16 / 9;
+  max-height: 338px;
+  margin: 1.25rem auto !important;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid rgba(128, 128, 128, 0.22);
+  background: rgba(128, 128, 128, 0.08);
+  display: block;
+}
+
+.prose figure.aidellex-article-figure > img {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: 100% !important;
+  aspect-ratio: 16 / 9;
+  object-fit: cover !important;
+  object-position: center;
+  display: block !important;
+  margin: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+}
+
 /* Prevent accidental nested <br> elements from causing colossal gaps */
 .prose br {
   content: "";

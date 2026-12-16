@@ -908,54 +908,180 @@ export async function trackSupabaseActiveSession(sessionId: string, currentPath:
   }
 }
 
+export interface SupabaseImageUploadOptions {
+  folder?: string;
+  onProgress?: (percent: number) => void;
+}
+
+const ALLOWED_IMAGE_MIME_TYPES = new Set([
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+  'image/avif',
+  'image/gif',
+]);
+
+const MIME_TO_EXT: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/jpg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+  'image/avif': 'avif',
+  'image/gif': 'gif',
+};
+
+const ALLOWED_IMAGE_EXTENSIONS = new Set(['jpg', 'jpeg', 'png', 'webp', 'avif', 'gif']);
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // 10MB
+
 /**
  * Uploads an image file permanently to a Supabase Storage bucket and returns its public URL.
- * Automatically tries to create the bucket if it is missing.
+ * Supports real-time progress callbacks, strict MIME/size validation, and detailed errors.
  */
-export async function uploadSupabaseImage(file: File, bucket: 'author-images' | 'article-images'): Promise<string> {
+export async function uploadSupabaseImage(
+  file: File,
+  bucket: 'author-images' | 'article-images',
+  options?: SupabaseImageUploadOptions
+): Promise<string> {
+  if (!file) {
+    throw new Error('No image file selected.');
+  }
+
+  const rawExt = (file.name.split('.').pop() || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const mimeLower = (file.type || '').toLowerCase();
+
+  if (
+    (mimeLower && !ALLOWED_IMAGE_MIME_TYPES.has(mimeLower)) ||
+    (!mimeLower && !ALLOWED_IMAGE_EXTENSIONS.has(rawExt))
+  ) {
+    throw new Error('Unsupported image format. Please choose a JPG, PNG, WebP, AVIF, or GIF image.');
+  }
+
+  if (file.size <= 0) {
+    throw new Error('Selected image file is empty.');
+  }
+
+  if (file.size > MAX_UPLOAD_BYTES) {
+    const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
+    throw new Error(`Image size (${sizeMb} MB) exceeds the 10 MB limit.`);
+  }
+
+  const safeExt = ALLOWED_IMAGE_EXTENSIONS.has(rawExt)
+    ? rawExt
+    : MIME_TO_EXT[mimeLower] || 'png';
+  const contentType = mimeLower || `image/${safeExt === 'jpg' ? 'jpeg' : safeExt}`;
+
+  // Generate a distinct collision-free filename
+  const randomToken =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID().replace(/-/g, '').slice(0, 12)
+      : Math.random().toString(36).substring(2, 12);
+  const safeFilename = `${Date.now()}-${randomToken}.${safeExt}`;
+  const cleanFolder = (options?.folder || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]/g, '');
+  const objectPath = cleanFolder ? `${cleanFolder}/${safeFilename}` : safeFilename;
+
+  options?.onProgress?.(4);
+
+  // Best-effort bucket verification (if permitted by API role)
   try {
     const { data: buckets } = await supabase.storage.listBuckets();
     const exists = buckets?.some(b => b.name === bucket);
-    if (!exists) {
-      console.log(`Bucket '${bucket}' not found. Attempting auto-creation...`);
+    if (buckets && !exists) {
       const { error: buildErr } = await supabase.storage.createBucket(bucket, {
         public: true,
-        allowedMimeTypes: ['image/png', 'image/jpeg', 'image/gif', 'image/webp'],
-        fileSizeLimit: 5242880 // 5MB limit
+        allowedMimeTypes: ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif'],
+        fileSizeLimit: MAX_UPLOAD_BYTES
       });
       if (buildErr) {
-        console.warn(`Could not create bucket '${bucket}' dynamically (this is expected for standard API keys). Attempting download/upload steps:`, buildErr.message);
+        console.warn(`Could not create bucket '${bucket}' dynamically:`, buildErr.message);
       }
     }
   } catch (err: any) {
-    console.warn(`Dynamic storage bucket check bypassed:`, err.message);
+    console.warn(`Dynamic storage bucket check bypassed:`, err?.message || err);
   }
 
-  // Generate a distinct high-security collision-free filename
-  const cleanExt = (file.name.split('.').pop() || 'png').toLowerCase();
-  const safeFilename = `${Date.now()}-${Math.random().toString(36).substring(2, 11)}.${cleanExt}`;
+  // Use XMLHttpRequest when progress tracking is requested so the UI receives smooth real-time progress
+  if (options?.onProgress && typeof XMLHttpRequest !== 'undefined') {
+    const { supabaseUrl, supabaseAnonKey } = await import('./supabase');
+    const { data: sessionData } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
+    const authToken = sessionData?.session?.access_token || supabaseAnonKey;
+    const uploadEndpoint = `${supabaseUrl}/storage/v1/object/${encodeURIComponent(bucket)}/${objectPath
+      .split('/')
+      .map((seg) => encodeURIComponent(seg))
+      .join('/')}`;
 
-  const { data, error } = await supabase.storage
-    .from(bucket)
-    .upload(safeFilename, file, {
-      cacheControl: '31536000', // Cache for a year
-      upsert: true
+    await new Promise<void>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', uploadEndpoint, true);
+      xhr.setRequestHeader('apikey', supabaseAnonKey);
+      xhr.setRequestHeader('Authorization', `Bearer ${authToken}`);
+      xhr.setRequestHeader('x-upsert', 'false');
+      xhr.setRequestHeader('cache-control', '31536000');
+      xhr.setRequestHeader('Content-Type', contentType);
+
+      xhr.upload.addEventListener('progress', (ev) => {
+        if (ev.lengthComputable && ev.total > 0) {
+          const pct = Math.max(8, Math.min(96, Math.round((ev.loaded / ev.total) * 100)));
+          options.onProgress?.(pct);
+        }
+      });
+
+      xhr.addEventListener('load', () => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          options.onProgress?.(100);
+          resolve();
+          return;
+        }
+        let serverMsg = `Upload failed (HTTP ${xhr.status})`;
+        try {
+          const parsed = JSON.parse(xhr.responseText || '{}');
+          if (parsed?.message || parsed?.error) {
+            serverMsg = parsed.message || parsed.error;
+          }
+        } catch {}
+        if (/bucket not found/i.test(serverMsg)) {
+          serverMsg = `Supabase bucket '${bucket}' not found. Run the Storage SQL setup first.`;
+        } else if (/row-level security|violates|unauthorized|permission/i.test(serverMsg)) {
+          serverMsg = `Storage upload permission denied for '${bucket}'. Check your Supabase Storage RLS policies.`;
+        }
+        reject(new Error(serverMsg));
+      });
+
+      xhr.addEventListener('error', () => {
+        reject(new Error('Network error while uploading image to Supabase Storage.'));
+      });
+
+      xhr.addEventListener('abort', () => {
+        reject(new Error('Image upload was cancelled.'));
+      });
+
+      xhr.send(file);
     });
+  } else {
+    const { error } = await supabase.storage
+      .from(bucket)
+      .upload(objectPath, file, {
+        contentType,
+        cacheControl: '31536000',
+        upsert: false
+      });
 
-  if (error) {
-    console.error(`Supabase Storage upload error on [${bucket}]:`, error.message);
-    throw new Error(`Upload failed on bucket ${bucket}: ${error.message}`);
+    if (error) {
+      console.error(`Supabase Storage upload error on [${bucket}]:`, error.message);
+      throw new Error(`Upload failed on bucket ${bucket}: ${error.message}`);
+    }
   }
 
   // Generate the public URL from the uploaded file coordinate path
   const { data: publicUrlData } = supabase.storage
     .from(bucket)
-    .getPublicUrl(safeFilename);
+    .getPublicUrl(objectPath);
 
   if (!publicUrlData || !publicUrlData.publicUrl) {
-    throw new Error(`Failed to retrieve public URL from bucket endpoint path: ${safeFilename}`);
+    throw new Error(`Failed to retrieve public URL from bucket endpoint path: ${objectPath}`);
   }
 
-  console.log(`[Supabase Storage] Successfully uploaded to ${bucket}:`, publicUrlData.publicUrl);
   return publicUrlData.publicUrl;
 }
