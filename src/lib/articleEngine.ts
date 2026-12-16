@@ -587,6 +587,138 @@ export function extractEditorParts(storedContent: string): ExtractedEditorParts 
   return result;
 }
 
+export interface DetectedCodeLanguages {
+  hasHtml: boolean;
+  hasCss: boolean;
+  hasJs: boolean;
+  hasReactJsx: boolean;
+  labels: string[];
+}
+
+/**
+ * Separates `<style>` and Google Font `<link>` tags from standalone React/JSX code pasted in one unified box.
+ */
+export function splitMixedStyleAndReact(rawSource: string): {
+  isMixedOrStandaloneReact: boolean;
+  reactCode: string;
+  extractedStyleBlocks: string[];
+  extractedFontUrls: string[];
+} {
+  const source = rawSource || '';
+  if (!source.trim()) {
+    return { isMixedOrStandaloneReact: false, reactCode: '', extractedStyleBlocks: [], extractedFontUrls: [] };
+  }
+  if (/<!doctype|<html\b|<head\b|<body\b|<script\b/i.test(source)) {
+    return { isMixedOrStandaloneReact: false, reactCode: '', extractedStyleBlocks: [], extractedFontUrls: [] };
+  }
+
+  const extractedStyleBlocks: string[] = [];
+  const extractedFontUrls: string[] = [];
+  let stripped = source.replace(/<style\b[^>]*>([\s\S]*?)<\/style>/gi, (_m, cssBody: string) => {
+    if (cssBody && cssBody.trim()) extractedStyleBlocks.push(cssBody.trim());
+    return '\n';
+  });
+  stripped = stripped.replace(/<link\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>/gi, (full, href: string) => {
+    if (isApprovedGoogleFontsUrl(href)) {
+      extractedFontUrls.push(href);
+      return '\n';
+    }
+    return full;
+  });
+
+  const cleanRest = stripped.trim();
+  if (cleanRest && looksLikeStandaloneReactModule(cleanRest)) {
+    return {
+      isMixedOrStandaloneReact: true,
+      reactCode: cleanRest,
+      extractedStyleBlocks,
+      extractedFontUrls,
+    };
+  }
+
+  return { isMixedOrStandaloneReact: false, reactCode: '', extractedStyleBlocks: [], extractedFontUrls: [] };
+}
+
+/**
+ * Automatically detects which coding languages (HTML5, CSS3, JavaScript, React/JSX) exist in unified article code.
+ */
+export function detectCodeLanguages(
+  rawCode: string,
+  extraCss: string = '',
+  extraJs: string = ''
+): DetectedCodeLanguages {
+  const code = rawCode || '';
+  const combined = `${code}\n${extraCss}\n${extraJs}`;
+  const mixed = splitMixedStyleAndReact(code);
+  const pre = extractEditorParts(code);
+  const effectiveHtml = pre.html || '';
+  const effectiveCss = [pre.css, extraCss].filter(Boolean).join('\n');
+  const effectiveJs = [pre.js, extraJs].filter(Boolean).join('\n');
+
+  const inlineScriptMatches = Array.from(effectiveHtml.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi));
+  const hasInlineScript = inlineScriptMatches.some((m) => {
+    const t = (m[1] || '').toLowerCase();
+    return !t.includes('ld+json') && !t.includes('application/json') && (m[2] || '').trim().length > 0;
+  });
+  const hasInlineHandlers = /\bon[a-z]+\s*=/i.test(effectiveHtml);
+
+  const hasReactJsx =
+    mixed.isMixedOrStandaloneReact ||
+    looksLikeStandaloneReactModule(effectiveHtml) ||
+    isReactOrJsxCode(effectiveJs) ||
+    inlineScriptMatches.some((m) => {
+      const t = (m[1] || '').toLowerCase();
+      return t.includes('babel') || t.includes('jsx') || t.includes('tsx') || isReactOrJsxCode(m[2] || '');
+    });
+
+  const hasJs =
+    hasReactJsx ||
+    hasInlineScript ||
+    hasInlineHandlers ||
+    effectiveJs.trim().length > 0;
+
+  const hasCss =
+    effectiveCss.trim().length > 0 ||
+    /<style\b[^>]*>[\s\S]*?<\/style>/i.test(combined) ||
+    /\bstyle\s*=\s*["'][^"']+["']/i.test(effectiveHtml);
+
+  const nonCodeHtml = effectiveHtml
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
+    .trim();
+  const hasHtml =
+    (!mixed.isMixedOrStandaloneReact && /<[a-z][a-z0-9-]*\b/i.test(nonCodeHtml)) ||
+    /<!doctype|<html\b|<body\b/i.test(effectiveHtml);
+
+  const labels: string[] = [];
+  if (hasHtml) labels.push('HTML');
+  if (hasCss) labels.push('CSS');
+  if (hasReactJsx) labels.push('React / JSX');
+  else if (hasJs) labels.push('JavaScript');
+
+  return { hasHtml, hasCss, hasJs, hasReactJsx, labels };
+}
+
+/**
+ * Checks whether an article requires the bundled local React 19 + Lucide runtime.
+ */
+export function doesArticleUseReactRuntime(rawHtml: string, customJs: string = ''): boolean {
+  const pre = extractEditorParts(rawHtml || '');
+  const html = pre.html || '';
+  const js = [pre.js, customJs].filter(Boolean).join('\n');
+  if (splitMixedStyleAndReact(html).isMixedOrStandaloneReact) return true;
+  if (looksLikeStandaloneReactModule(html)) return true;
+  if (js && isReactOrJsxCode(js)) return true;
+
+  const scripts = html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi);
+  for (const m of scripts) {
+    const attrs = (m[1] || '').toLowerCase();
+    if (attrs.includes('babel') || attrs.includes('jsx') || attrs.includes('tsx')) return true;
+    if (isReactOrJsxCode(m[2] || '')) return true;
+  }
+  return false;
+}
+
 export interface DetectedArticleSection {
   index: number;
   name: string;
@@ -594,7 +726,7 @@ export interface DetectedArticleSection {
 
 /**
  * Detects major article sections marked with `data-aidellex-section` or `.aidellex-section`
- * (supporting both HTML `class="..."` and JSX `className="..."`), falling back cleanly to `<section>` or `<h2>`.
+ * (supporting both HTML `class="..."` and JSX `className="..."`), falling back cleanly to `<section>`, `<h2>`, or `<h3>`.
  */
 export function detectArticleSections(rawSource: string): DetectedArticleSection[] {
   if (!rawSource || !rawSource.trim()) return [];
@@ -612,7 +744,9 @@ export function detectArticleSections(rawSource: string): DetectedArticleSection
                 (el) => !el.parentElement?.closest('section')
               );
               if (sections.length > 0) return sections;
-              return Array.from(doc.body.querySelectorAll('h2')).slice(0, 12);
+              const h2s = Array.from(doc.body.querySelectorAll('h2')).slice(0, 12);
+              if (h2s.length > 0) return h2s;
+              return Array.from(doc.body.querySelectorAll('h3')).slice(0, 12);
             })();
 
       return candidates.map((el, idx) => {
@@ -638,6 +772,7 @@ export function detectArticleSections(rawSource: string): DetectedArticleSection
   let match: RegExpExecArray | null;
   let idx = 0;
   while ((match = primaryRegex.exec(rawSource)) !== null) {
+    if (match[0].trimEnd().endsWith('/>')) continue;
     const rawName = (match[2] ?? match[3] ?? match[4] ?? match[5] ?? '').trim();
     sections.push({
       index: idx,
@@ -645,6 +780,38 @@ export function detectArticleSections(rawSource: string): DetectedArticleSection
     });
     idx++;
   }
+  if (sections.length > 0) return sections;
+
+  const fallbackTiers: Array<{ regex: RegExp; isHeading: boolean }> = [
+    { regex: /<(section)\b[^>]*>/gi, isHeading: false },
+    { regex: /<(h2)\b[^>]*>([\s\S]*?)<\/h2\s*>/gi, isHeading: true },
+    { regex: /<(h3)\b[^>]*>([\s\S]*?)<\/h3\s*>/gi, isHeading: true },
+  ];
+
+  for (const tier of fallbackTiers) {
+    let m: RegExpExecArray | null;
+    let tierIdx = 0;
+    while ((m = tier.regex.exec(rawSource)) !== null) {
+      if (tierIdx >= 12) break;
+      let label = '';
+      if (tier.isHeading) {
+        label = (m[2] || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+      } else {
+        const after = rawSource.slice(m.index + m[0].length, m.index + m[0].length + 400);
+        const hMatch = after.match(/<h[1-6]\b[^>]*>([\s\S]*?)<\/h[1-6]\s*>/i);
+        if (hMatch) {
+          label = hMatch[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+        }
+      }
+      sections.push({
+        index: tierIdx,
+        name: label || `Section ${tierIdx + 1}`,
+      });
+      tierIdx++;
+    }
+    if (sections.length > 0) return sections;
+  }
+
   return sections;
 }
 
@@ -738,6 +905,12 @@ export function insertFigureIntoSectionHtml(
     matches = collectMatches(h2TagRegex, true);
   }
 
+  // Tier 4: Top-level <h3> headings (only when Tiers 1-3 have none)
+  if (matches.length === 0) {
+    const h3TagRegex = /<(h3)\b[^>]*>/gi;
+    matches = collectMatches(h3TagRegex, true);
+  }
+
   if (matches.length === 0) {
     return { html: source, inserted: false, sectionName: '' };
   }
@@ -751,7 +924,9 @@ export function insertFigureIntoSectionHtml(
       // Also check inner heading text inside each candidate section
       targetMatch = matches.find((m) => {
         const start = m.index + m.length;
-        const end = m.isHeadingOnly ? source.indexOf('</h2', start) : findMatchingClosingTagIndex(source, m.tagName, start);
+        const end = m.isHeadingOnly
+          ? source.indexOf(`</${m.tagName}`, start)
+          : findMatchingClosingTagIndex(source, m.tagName, start);
         const snippet = source.slice(start, end > start ? Math.min(end, start + 600) : start + 600);
         const plain = snippet.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
         return plain === cleanExpected || plain.startsWith(cleanExpected);
@@ -771,7 +946,9 @@ export function insertFigureIntoSectionHtml(
   const openEndIdx = targetMatch.index + targetMatch.length;
 
   if (targetMatch.isHeadingOnly) {
-    const closeMatch = /<\/h2\s*>/i.exec(source.slice(openEndIdx));
+    const closeMatch = new RegExp(`<\\/${escapeRegExpLiteral(targetMatch.tagName)}\\s*>`, 'i').exec(
+      source.slice(openEndIdx)
+    );
     if (!closeMatch) {
       return { html: source, inserted: false, sectionName: '' };
     }
@@ -889,7 +1066,8 @@ export function validateArticleContent(
     });
   }
 
-  const standaloneReactInHtml = looksLikeStandaloneReactModule(html);
+  const mixedStyleReact = splitMixedStyleAndReact(html);
+  const standaloneReactInHtml = mixedStyleReact.isMixedOrStandaloneReact || looksLikeStandaloneReactModule(html);
 
   // 1. Check URL hygiene in HTML
   if (!standaloneReactInHtml && /(?:href|src|action|formaction)\s*=\s*['"]\s*javascript:/i.test(html)) {
@@ -900,9 +1078,10 @@ export function validateArticleContent(
     });
   }
 
-  // 2. Check HTML tag balance OR compile if standalone JSX/React was pasted in HTML tab
+  // 2. Check HTML tag balance OR compile if standalone/mixed JSX/React was pasted
   if (standaloneReactInHtml) {
-    const htmlJsxCheck = compileArticleScriptBlock(html, 'jsx');
+    const reactToValidate = mixedStyleReact.isMixedOrStandaloneReact ? mixedStyleReact.reactCode : html;
+    const htmlJsxCheck = compileArticleScriptBlock(reactToValidate, 'jsx');
     if (!htmlJsxCheck.ok && htmlJsxCheck.error) {
       errors.push({
         severity: 'error',
@@ -1242,6 +1421,7 @@ export function buildIsolatedArticleSrcDoc(options: {
   articleVariant?: 'iphone-18-pro';
   enableSectionImageButtons?: boolean;
   runtimeOrigin?: string;
+  reactRuntimeCode?: string;
 }): string {
   const {
     rawHtml,
@@ -1254,6 +1434,7 @@ export function buildIsolatedArticleSrcDoc(options: {
     articleVariant,
     enableSectionImageButtons = false,
     runtimeOrigin,
+    reactRuntimeCode = '',
   } = options;
   const isIPhone18ProVariant = articleVariant === 'iphone-18-pro';
   const nonce = generateSecureToken(16);
@@ -1272,10 +1453,20 @@ export function buildIsolatedArticleSrcDoc(options: {
   let bodyStyleAttr = '';
   let hasInlineHandlers = false;
 
-  // Support both separated fields (Editor) and pre-composed DB content (Published Article)
+  // Support unified Code box, separated fields (legacy Editor), and pre-composed DB content
   const preExtracted = extractEditorParts(rawHtml || '');
   const effectiveHtmlRaw = preExtracted.html || '';
-  const effectiveCss = [preExtracted.css, customCss || ''].filter((s) => s && s.trim()).join('\n\n');
+  const mixedStyleReact = splitMixedStyleAndReact(effectiveHtmlRaw);
+  const effectiveCss = [
+    preExtracted.css,
+    customCss || '',
+    ...mixedStyleReact.extractedStyleBlocks,
+  ]
+    .filter((s) => s && s.trim())
+    .join('\n\n');
+  for (const fontUrl of mixedStyleReact.extractedFontUrls) {
+    approvedFontLinks.add(fontUrl);
+  }
   const effectiveJs = [preExtracted.js, customJs || ''].filter((s) => s && s.trim()).join('\n\n');
   const effectiveTypography =
     typography && (typography.headingFont || typography.bodyFont || typography.fontWeight || typography.fontSize)
@@ -1290,11 +1481,14 @@ export function buildIsolatedArticleSrcDoc(options: {
     }
   }
 
-  // If author pasted standalone JSX/React directly into the HTML field, compile it cleanly
-  const standaloneReactInHtml = looksLikeStandaloneReactModule(effectiveHtmlRaw);
+  // If author pasted standalone JSX/React (with or without <style> blocks) directly into Code box, compile it cleanly
+  const standaloneReactInHtml = mixedStyleReact.isMixedOrStandaloneReact || looksLikeStandaloneReactModule(effectiveHtmlRaw);
   const htmlToParse = standaloneReactInHtml ? '' : effectiveHtmlRaw;
-  if (standaloneReactInHtml && effectiveHtmlRaw.trim()) {
-    rawScriptBlocks.push({ code: effectiveHtmlRaw.trim(), lang: 'jsx' });
+  if (standaloneReactInHtml) {
+    const reactSource = mixedStyleReact.isMixedOrStandaloneReact ? mixedStyleReact.reactCode : effectiveHtmlRaw.trim();
+    if (reactSource) {
+      rawScriptBlocks.push({ code: reactSource, lang: 'jsx' });
+    }
   }
 
   const combinedInput = composeArticleContent(
@@ -1429,24 +1623,38 @@ export function buildIsolatedArticleSrcDoc(options: {
     }
   } else {
     hasInlineHandlers = /\bon[a-z]+\s*=/i.test(htmlToParse);
-    sanitizedBodyHtml = htmlToParse.replace(
-      /<script\b([^>]*)>([\s\S]*?)<\/script>/gi,
-      (_full, attrs: string, innerCode: string) => {
-        const typeAttr = (attrs || '').toLowerCase();
-        const srcAttrMatch = (attrs || '').match(/\bsrc\s*=\s*["']([^"']+)["']/i);
-        if (typeAttr.includes('ld+json') || typeAttr.includes('application/json')) {
-          return '';
-        }
-        if (!srcAttrMatch && innerCode && innerCode.trim()) {
-          const explicitLang: 'auto' | 'jsx' | 'js' =
-            typeAttr.includes('babel') || typeAttr.includes('jsx') || typeAttr.includes('tsx')
-              ? 'jsx'
-              : 'auto';
-          rawScriptBlocks.push({ code: innerCode.trim(), lang: explicitLang });
+    if (effectiveCss.trim()) {
+      const sanitized = sanitizeArticleCss(effectiveCss);
+      sanitized.approvedFontImports.forEach((url) => approvedFontLinks.add(url));
+      if (sanitized.css) styleBlocks.push(sanitized.css);
+    }
+    sanitizedBodyHtml = htmlToParse
+      .replace(/<style\b[^>]*>([\s\S]*?)<\/style>/gi, (_full, innerCss: string) => {
+        if (innerCss && innerCss.trim()) {
+          const sanitized = sanitizeArticleCss(innerCss);
+          sanitized.approvedFontImports.forEach((url) => approvedFontLinks.add(url));
+          if (sanitized.css) styleBlocks.push(sanitized.css);
         }
         return '';
-      }
-    );
+      })
+      .replace(
+        /<script\b([^>]*)>([\s\S]*?)<\/script>/gi,
+        (_full, attrs: string, innerCode: string) => {
+          const typeAttr = (attrs || '').toLowerCase();
+          const srcAttrMatch = (attrs || '').match(/\bsrc\s*=\s*["']([^"']+)["']/i);
+          if (typeAttr.includes('ld+json') || typeAttr.includes('application/json')) {
+            return '';
+          }
+          if (!srcAttrMatch && innerCode && innerCode.trim()) {
+            const explicitLang: 'auto' | 'jsx' | 'js' =
+              typeAttr.includes('babel') || typeAttr.includes('jsx') || typeAttr.includes('tsx')
+                ? 'jsx'
+                : 'auto';
+            rawScriptBlocks.push({ code: innerCode.trim(), lang: explicitLang });
+          }
+          return '';
+        }
+      );
   }
 
   if (effectiveJs.trim()) {
@@ -1637,6 +1845,29 @@ export function buildIsolatedArticleSrcDoc(options: {
       margin: 1rem 0;
     }
     :where(summary) { cursor: pointer; font-weight: 600; }
+    :where(button, [type="button"], [type="submit"], [type="reset"]) {
+      font-family: inherit;
+      font-size: 0.925rem;
+      font-weight: 500;
+      padding: 0.5rem 0.95rem;
+      border-radius: 10px;
+      border: 1px solid var(--aidellex-border);
+      background: var(--aidellex-code-bg);
+      color: var(--aidellex-heading);
+      cursor: pointer;
+      transition: opacity 150ms ease, transform 120ms ease;
+    }
+    :where(button:hover, [type="button"]:hover, [type="submit"]:hover) { opacity: 0.88; }
+    :where(button:active, [type="button"]:active, [type="submit"]:active) { transform: scale(0.98); }
+    :where(input, select, textarea) {
+      font-family: inherit;
+      font-size: 0.925rem;
+      padding: 0.45rem 0.75rem;
+      border-radius: 8px;
+      border: 1px solid var(--aidellex-border);
+      background: var(--aidellex-code-bg);
+      color: var(--aidellex-text);
+    }
 
     /* Smooth GPU-composited reveal for article content images (zero pop-in / decode stutter) */
     img[data-aidellex-img-reveal="pending"] {
@@ -1674,9 +1905,9 @@ export function buildIsolatedArticleSrcDoc(options: {
   `;
 
   // CSP inside opaque-origin sandboxed iframe:
-  // Static articles enforce nonce-only scripts; interactive JS/React articles allow compiled script & inline button handlers cleanly
+  // Static articles enforce nonce-only scripts; interactive JS/React articles allow compiled script & inline handlers natively without eval
   const scriptSrcDirective = hasExecutableCode
-    ? `script-src 'unsafe-inline'${resolvedOrigin ? ` ${resolvedOrigin}` : ''}`
+    ? `script-src 'unsafe-inline'${!reactRuntimeCode && resolvedOrigin ? ` ${resolvedOrigin}` : ''}`
     : `script-src 'nonce-${nonce}'`;
 
   const cspContent = [
@@ -1695,17 +1926,46 @@ export function buildIsolatedArticleSrcDoc(options: {
 
   const safeClassAttr = bodyClassAttr ? ` class="${bodyClassAttr.replace(/"/g, '&quot;')}"` : '';
   const safeStyleAttr = bodyStyleAttr ? ` style="${bodyStyleAttr.replace(/"/g, '&quot;')}"` : '';
-  const reactRuntimeScriptTag =
-    usesReactRuntime && resolvedOrigin
-      ? `<script src="${resolvedOrigin.replace(/"/g, '&quot;')}/aidellex-react-runtime.js"></script>`
-      : '';
+  const reactRuntimeScriptTag = usesReactRuntime
+    ? reactRuntimeCode
+      ? `<script>${reactRuntimeCode.replace(/<\/script/gi, '<\\/script')}</script>`
+      : resolvedOrigin
+        ? `<script src="${resolvedOrigin.replace(/"/g, '&quot;')}/aidellex-react-runtime.js"></script>`
+        : ''
+    : '';
 
-  const userScriptPayload = validCompiledScripts.map((entry) => ({
-    code: entry.compiledJs,
-    isReactOrJsx: entry.isReactOrJsx,
-    candidateComponents: entry.candidateComponents,
-    manualMount: entry.manualMount,
-  }));
+  // Emit compiled user modules directly as native <script> registrars (zero new Function / CSP unsafe-eval needed)
+  const userModuleTagsHtml = validCompiledScripts
+    .map((entry) => {
+      const candidateExportBlock =
+        entry.isReactOrJsx && !entry.manualMount && entry.candidateComponents.length > 0
+          ? `\n;if (!exports.default && !(typeof module.exports === "function")) {\n${entry.candidateComponents
+              .map((cName) => `  if (typeof ${cName} === "function") { exports.default = ${cName}; }`)
+              .join(' else \n')}\n}\n`
+          : '';
+
+      return `<script>
+window.__AIDELLEX_USER_MODULES__ = window.__AIDELLEX_USER_MODULES__ || [];
+window.__AIDELLEX_USER_MODULES__.push({
+  isReactOrJsx: ${entry.isReactOrJsx ? 'true' : 'false'},
+  manualMount: ${entry.manualMount ? 'true' : 'false'},
+  run: function(module, exports, require) {
+    var React = window.React;
+    var useState = React && React.useState, useEffect = React && React.useEffect, useLayoutEffect = React && React.useLayoutEffect,
+        useRef = React && React.useRef, useMemo = React && React.useMemo, useCallback = React && React.useCallback,
+        useReducer = React && React.useReducer, useContext = React && React.useContext, createContext = React && React.createContext,
+        Fragment = React && React.Fragment, memo = React && React.memo, forwardRef = React && React.forwardRef,
+        createElement = React && React.createElement;
+    var ReactDOM = window.ReactDOM || window.ReactDOMClient;
+    var createRoot = (window.ReactDOMClient && window.ReactDOMClient.createRoot) || (window.ReactDOM && window.ReactDOM.createRoot);
+    return (function() {
+${entry.compiledJs}${candidateExportBlock}
+    }).call(this);
+  }
+});
+</script>`;
+    })
+    .join('\n  ');
 
   return `<!DOCTYPE html>
 <html lang="en" class="${isDark ? 'dark' : 'light'}" data-theme="${isDark ? 'dark' : 'light'}">
@@ -1727,6 +1987,7 @@ export function buildIsolatedArticleSrcDoc(options: {
     <div id="aidellex-article-html">${sanitizedBodyHtml}</div>
     <div id="aidellex-react-mount"></div>
   </div>
+  ${userModuleTagsHtml}
   <script nonce="${nonce}">
     (function () {
       var frameId = ${JSON.stringify(frameId)};
@@ -1961,7 +2222,6 @@ export function buildIsolatedArticleSrcDoc(options: {
       var enableSectionButtons = ${JSON.stringify(Boolean(enableSectionImageButtons))};
       var sectionImagesMap = ${JSON.stringify(mergedSectionImages).replace(/</g, '\\u003c')};
       var compileErrors = ${JSON.stringify(compileErrors).replace(/</g, '\\u003c')};
-      var userScripts = ${JSON.stringify(userScriptPayload).replace(/</g, '\\u003c')};
       var sectionTargets = [];
       var lastSectionsKey = '';
 
@@ -2008,9 +2268,17 @@ export function buildIsolatedArticleSrcDoc(options: {
         }
         if (list.length > 0) return list;
 
-        var headings = root.querySelectorAll('h2');
-        for (var h = 0; h < headings.length && h < 12; h++) {
-          list.push(headings[h]);
+        var headings2 = root.querySelectorAll('h2');
+        for (var h = 0; h < headings2.length && h < 12; h++) {
+          if (headings2[h].closest && headings2[h].closest('nav, footer, button')) continue;
+          list.push(headings2[h]);
+        }
+        if (list.length > 0) return list;
+
+        var headings3 = root.querySelectorAll('h3');
+        for (var h3 = 0; h3 < headings3.length && h3 < 12; h3++) {
+          if (headings3[h3].closest && headings3[h3].closest('nav, footer, button')) continue;
+          list.push(headings3[h3]);
         }
         return list;
       }
@@ -2121,7 +2389,8 @@ export function buildIsolatedArticleSrcDoc(options: {
       }
 
       function executeUserScripts() {
-        if (!userScripts || userScripts.length === 0) return;
+        var userModules = window.__AIDELLEX_USER_MODULES__ || [];
+        if (!userModules || userModules.length === 0) return;
         var mountEl = document.getElementById('root') || document.getElementById('app') || document.getElementById('aidellex-react-mount');
 
         var R = window.React;
@@ -2181,43 +2450,20 @@ export function buildIsolatedArticleSrcDoc(options: {
           };
         }
 
-        for (var idx = 0; idx < userScripts.length; idx++) {
-          var item = userScripts[idx];
+        for (var idx = 0; idx < userModules.length; idx++) {
+          var item = userModules[idx];
           try {
             var exportsObj = {};
             var moduleObj = { exports: exportsObj };
             var req = createSandboxRequire();
 
-            var prelude =
-              'var exports = module.exports;\n' +
-              (R
-                ? 'var React = window.React;\n' +
-                  'var useState = React.useState, useEffect = React.useEffect, useLayoutEffect = React.useLayoutEffect, ' +
-                  'useRef = React.useRef, useMemo = React.useMemo, useCallback = React.useCallback, ' +
-                  'useReducer = React.useReducer, useContext = React.useContext, createContext = React.createContext, ' +
-                  'Fragment = React.Fragment, memo = React.memo, forwardRef = React.forwardRef, createElement = React.createElement;\n'
-                : '') +
-              (RD
-                ? 'var ReactDOM = window.ReactDOM || window.ReactDOMClient;\n' +
-                  'var createRoot = (window.ReactDOMClient && window.ReactDOMClient.createRoot) || (window.ReactDOM && window.ReactDOM.createRoot);\n'
-                : '');
+            item.run(moduleObj, exportsObj, req);
 
-            var candidateReturn = '';
-            if (item.isReactOrJsx && !item.manualMount && item.candidateComponents && item.candidateComponents.length > 0) {
-              candidateReturn =
-                '\n;if (!exports.default && !(typeof module.exports === "function")) {\n' +
-                item.candidateComponents
-                  .map(function (cName) {
-                    return '  if (typeof ' + cName + ' === "function") { exports.default = ' + cName + '; }';
-                  })
-                  .join(' else \n') +
-                '\n}\n';
-            }
-
-            var fn = new Function('module', 'exports', 'require', prelude + item.code + candidateReturn);
-            fn(moduleObj, exportsObj, req);
-
-            if (item.isReactOrJsx && !item.manualMount && R && RD && mountEl) {
+            if (item.isReactOrJsx && !item.manualMount) {
+              if (!R || !RD || !mountEl) {
+                reportRuntimeError('React runtime is loading...');
+                continue;
+              }
               var Exported =
                 (moduleObj.exports && moduleObj.exports.default) ||
                 exportsObj.default ||

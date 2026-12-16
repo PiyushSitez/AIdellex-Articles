@@ -6,7 +6,7 @@ import {
   Settings, FileText, Database, Radio, Globe, RefreshCcw, LogOut, ArrowLeft, Eye, UploadCloud, Sparkles,
   Undo, Redo, Users, DollarSign, TrendingUp, BellOff, Activity, Smartphone,
   GripVertical, Save, X, ArrowUp, ArrowDown, Download, Lock, Shield, Laptop, Search, SlidersHorizontal, Calendar, Clock,
-  AlignLeft, AlignCenter, AlignRight, AlignJustify, Code2, Palette, Type, AlertCircle, AlertTriangle, RotateCcw, ImagePlus, Loader2, Braces
+  AlignLeft, AlignCenter, AlignRight, AlignJustify, Code2, Type, AlertCircle, AlertTriangle, RotateCcw, ImagePlus, Loader2
 } from 'lucide-react';
 import { Article } from '../types';
 import { getSecurityState, saveSecurityState, getAdminSession, terminateAdminSession } from '../data';
@@ -29,11 +29,13 @@ import {
   DEFAULT_TYPOGRAPHY_SETTINGS,
   ArticleTypographySettings,
   composeArticleContent,
+  detectCodeLanguages,
   extractEditorParts,
   extractHeadingFontFromKeywords,
   extractPlainTextExcerpt,
   insertFigureIntoSectionHtml,
   resolveGoogleFontCssValue,
+  splitMixedStyleAndReact,
   syncHeadingFontKeyword,
   validateArticleContent
 } from '../lib/articleEngine';
@@ -105,14 +107,12 @@ export default function AdminPanel({
   const [formSlug, setFormSlug] = useState('');
   const [formSummary, setFormSummary] = useState('');
   const [formContent, setFormContent] = useState('');
-  const [formCustomCss, setFormCustomCss] = useState('');
-  const [formCustomJs, setFormCustomJs] = useState('');
   const [formSectionImages, setFormSectionImages] = useState<Record<string, string[]>>({});
   const [previewRuntimeError, setPreviewRuntimeError] = useState<string | null>(null);
   const [formTypography, setFormTypography] = useState<ArticleTypographySettings>({
     ...DEFAULT_TYPOGRAPHY_SETTINGS,
   });
-  const [editorMode, setEditorMode] = useState<'visual' | 'html' | 'css' | 'js'>('visual');
+  const [editorMode, setEditorMode] = useState<'visual' | 'code'>('visual');
   const [showTypographyPanel, setShowTypographyPanel] = useState(false);
   const [formCategory, setFormCategory] = useState<string>('smart-phones');
   const [formThumbnail, setFormThumbnail] = useState('https://images.unsplash.com/photo-1620712943543-bcc4688e7485?w=600&auto=format&fit=crop');
@@ -145,49 +145,47 @@ export default function AdminPanel({
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [deleteTitle, setDeleteTitle] = useState<string>('');
   const editorRef = useRef<HTMLDivElement>(null);
-  const htmlTextareaRef = useRef<HTMLTextAreaElement>(null);
-  const jsTextareaRef = useRef<HTMLTextAreaElement>(null);
+  const codeTextareaRef = useRef<HTMLTextAreaElement>(null);
   const inlineImageInputRef = useRef<HTMLInputElement>(null);
   const sectionImageInputRef = useRef<HTMLInputElement>(null);
   const pendingSectionTargetRef = useRef<{ index: number; name: string } | null>(null);
   const uploadingSectionRef = useRef<number | null>(null);
   uploadingSectionRef.current = uploadingSectionIndex;
   const savedVisualRangeRef = useRef<Range | null>(null);
-  const htmlCursorRef = useRef<{ start: number; end: number } | null>(null);
-  const jsCursorRef = useRef<{ start: number; end: number } | null>(null);
+  const codeCursorRef = useRef<{ start: number; end: number } | null>(null);
   const formContentRef = useRef<string>('');
   formContentRef.current = formContent;
-  const formCustomJsRef = useRef<string>('');
-  formCustomJsRef.current = formCustomJs;
   const formSectionImagesRef = useRef<Record<string, string[]>>({});
   formSectionImagesRef.current = formSectionImages;
   const visualInputTimerRef = useRef<number | null>(null);
 
   // Debounced preview & validation state (eliminates iframe reloads & heavy parsing on every keystroke)
   const [debouncedPreviewHtml, setDebouncedPreviewHtml] = useState('');
-  const [debouncedPreviewCss, setDebouncedPreviewCss] = useState('');
-  const [debouncedPreviewJs, setDebouncedPreviewJs] = useState('');
   const [debouncedPreviewSectionImages, setDebouncedPreviewSectionImages] = useState<Record<string, string[]>>({});
   const [debouncedPreviewTypography, setDebouncedPreviewTypography] = useState<ArticleTypographySettings>({
     ...DEFAULT_TYPOGRAPHY_SETTINGS,
   });
 
-  // Debounce HTML/CSS/JS typing for lag-free editing
+  // Debounce Code / Visual typing for lag-free editing
   useEffect(() => {
     if (activeTab !== 'editor') return;
     const timer = window.setTimeout(() => {
       setDebouncedPreviewHtml(formContent);
-      setDebouncedPreviewCss(formCustomCss);
-      setDebouncedPreviewJs(formCustomJs);
     }, 240);
     return () => window.clearTimeout(timer);
-  }, [formContent, formCustomCss, formCustomJs, activeTab]);
+  }, [formContent, activeTab]);
 
   // Apply Heading & Body font changes immediately so Live Preview crossfades smoothly with zero delay
   useEffect(() => {
     if (activeTab !== 'editor') return;
     setDebouncedPreviewTypography(formTypography);
   }, [formTypography, activeTab]);
+
+  // Auto-detect HTML, CSS, JavaScript, and React / JSX inside the unified Code editor
+  const detectedLanguages = useMemo(
+    () => detectCodeLanguages(formContent),
+    [formContent]
+  );
 
   // Live HTML5, CSS3 & JS/JSX validation (runs only on debounced editor content while in editor tab)
   const validationResult = useMemo(() => {
@@ -202,15 +200,18 @@ export default function AdminPanel({
         isReactArticle: false,
       };
     }
-    return validateArticleContent(debouncedPreviewHtml, debouncedPreviewCss, debouncedPreviewJs);
-  }, [debouncedPreviewHtml, debouncedPreviewCss, debouncedPreviewJs, activeTab]);
+    return validateArticleContent(debouncedPreviewHtml, '', '');
+  }, [debouncedPreviewHtml, activeTab]);
 
-  // Detect if HTML contains document/stylesheet/script/React markup that contentEditable would strip
+  // Detect if content contains stylesheet/script/React/document markup that contentEditable would strip
   const hasRichDocumentMarkup = useMemo(
     () =>
+      detectedLanguages.hasCss ||
+      detectedLanguages.hasJs ||
       /<!doctype|<html\b|<head\b|<style\b|<script\b/i.test(formContent) ||
-      looksLikeStandaloneReactModule(formContent),
-    [formContent]
+      looksLikeStandaloneReactModule(formContent) ||
+      splitMixedStyleAndReact(formContent).isMixedOrStandaloneReact,
+    [formContent, detectedLanguages]
   );
   
   // Publish / SEO Flags
@@ -649,11 +650,34 @@ export default function AdminPanel({
 
   const applyLoadedContentToEditor = (rawContent: string, articleSeoKeywords?: string) => {
     const parsedParts = extractEditorParts(rawContent || '');
-    const isJsOnly = !parsedParts.html.trim() && parsedParts.js.trim().length > 0;
-    const shouldOpenHtmlMode =
-      /<!doctype|<html\b|<head\b|<style\b|<script\b|<section\b|<article\b|<table\b|class="/i.test(parsedParts.html) ||
-      looksLikeStandaloneReactModule(parsedParts.html) ||
-      parsedParts.css.trim().length > 0;
+
+    // Losslessly combine any legacy separated CSS/JS blocks into the unified Code editor
+    const mergedParts: string[] = [];
+    if (parsedParts.css.trim()) {
+      mergedParts.push(`<style>\n${parsedParts.css.trim()}\n</style>`);
+    }
+    if (parsedParts.html.trim()) {
+      mergedParts.push(parsedParts.html.trim());
+    }
+    if (parsedParts.js.trim()) {
+      const cleanLegacyJs = parsedParts.js.trim();
+      if (!parsedParts.html.trim() && isReactOrJsxCode(cleanLegacyJs)) {
+        mergedParts.push(cleanLegacyJs);
+      } else {
+        const scriptAttr = isReactOrJsxCode(cleanLegacyJs) ? ' type="text/babel"' : '';
+        mergedParts.push(`<script${scriptAttr}>\n${cleanLegacyJs}\n</script>`);
+      }
+    }
+    const unifiedContent = mergedParts.join('\n\n');
+    const detected = detectCodeLanguages(unifiedContent);
+
+    const shouldOpenCodeMode =
+      detected.hasCss ||
+      detected.hasJs ||
+      detected.hasReactJsx ||
+      /<!doctype|<html\b|<head\b|<style\b|<script\b|<section\b|<article\b|<table\b|class="/i.test(unifiedContent) ||
+      looksLikeStandaloneReactModule(unifiedContent) ||
+      splitMixedStyleAndReact(unifiedContent).isMixedOrStandaloneReact;
 
     const resolvedTypography: ArticleTypographySettings = {
       headingFont: parsedParts.typography.headingFont || extractHeadingFontFromKeywords(articleSeoKeywords),
@@ -662,23 +686,14 @@ export default function AdminPanel({
       fontSize: '',
     };
 
-    const nextMode: 'visual' | 'html' | 'js' = isJsOnly
-      ? 'js'
-      : shouldOpenHtmlMode
-        ? 'html'
-        : 'visual';
+    const nextMode: 'visual' | 'code' = shouldOpenCodeMode ? 'code' : 'visual';
 
-    formContentRef.current = parsedParts.html;
-    formCustomJsRef.current = parsedParts.js;
+    formContentRef.current = unifiedContent;
     formSectionImagesRef.current = parsedParts.sectionImages || {};
-    setFormContent(parsedParts.html);
-    setFormCustomCss(parsedParts.css);
-    setFormCustomJs(parsedParts.js);
+    setFormContent(unifiedContent);
     setFormSectionImages(parsedParts.sectionImages || {});
     setFormTypography(resolvedTypography);
-    setDebouncedPreviewHtml(parsedParts.html);
-    setDebouncedPreviewCss(parsedParts.css);
-    setDebouncedPreviewJs(parsedParts.js);
+    setDebouncedPreviewHtml(unifiedContent);
     setDebouncedPreviewSectionImages(parsedParts.sectionImages || {});
     setDebouncedPreviewTypography(resolvedTypography);
     setPreviewRuntimeError(null);
@@ -687,7 +702,7 @@ export default function AdminPanel({
     setUploadingSectionProgress(0);
     setEditorMode(nextMode);
     if (editorRef.current && nextMode === 'visual') {
-      editorRef.current.innerHTML = parsedParts.html;
+      editorRef.current.innerHTML = unifiedContent;
     }
   };
 
@@ -1239,28 +1254,28 @@ export default function AdminPanel({
     const plainText = e.clipboardData.getData('text/plain') || '';
     const htmlData = e.clipboardData.getData('text/html') || '';
 
-    // If user pasted standalone React/JSX code into Visual mode, route cleanly to the JS / React editor
-    if (looksLikeStandaloneReactModule(plainText)) {
-      formCustomJsRef.current = plainText;
-      setFormCustomJs(plainText);
-      setDebouncedPreviewJs(plainText);
-      setEditorMode('js');
-      triggerNotify('React / JSX detected — switched to JS / React mode.');
-      return;
-    }
-
-    // If user pasted a complete HTML/CSS/Script document (e.g. from ChatGPT/Claude) into Visual mode,
-    // preserve every single HTML5 tag, CSS3 rule, and <script> verbatim and switch to HTML mode.
+    // If user pasted React/JSX, or a complete HTML/CSS/Script document into Visual mode,
+    // preserve every tag, CSS rule, <script>, and React component verbatim and switch to unified Code mode.
+    const isReactPaste =
+      looksLikeStandaloneReactModule(plainText) ||
+      splitMixedStyleAndReact(plainText).isMixedOrStandaloneReact;
     const isFullHtmlCssPaste = /<!doctype|<html\b|<head\b|<style\b|<script\b|@media\b|@keyframes\b|@import\b/i.test(plainText);
-    if (isFullHtmlCssPaste) {
+    if (isReactPaste || isFullHtmlCssPaste) {
       let decodedFull = plainText;
-      if (plainText.includes('&lt;') && !plainText.includes('<')) {
+      if (!isReactPaste && plainText.includes('&lt;') && !plainText.includes('<')) {
         const doc = new DOMParser().parseFromString(plainText, 'text/html');
         decodedFull = doc.documentElement.textContent || plainText;
       }
+      formContentRef.current = decodedFull;
       setFormContent(decodedFull);
-      setEditorMode('html');
-      triggerNotify('Full HTML/CSS/Script detected — switched to HTML mode to preserve all code.');
+      setDebouncedPreviewHtml(decodedFull);
+      setEditorMode('code');
+      const pastedLangs = detectCodeLanguages(decodedFull);
+      triggerNotify(
+        pastedLangs.labels.length > 0
+          ? `${pastedLangs.labels.join(' + ')} detected — switched to Code mode.`
+          : 'Code detected — switched to Code mode.'
+      );
       return;
     }
 
@@ -1521,20 +1536,10 @@ export default function AdminPanel({
     savedVisualRangeRef.current = null;
   };
 
-  const saveHtmlCursorPosition = () => {
-    const el = htmlTextareaRef.current;
+  const saveCodeCursorPosition = () => {
+    const el = codeTextareaRef.current;
     if (el) {
-      htmlCursorRef.current = {
-        start: el.selectionStart ?? el.value.length,
-        end: el.selectionEnd ?? el.value.length,
-      };
-    }
-  };
-
-  const saveJsCursorPosition = () => {
-    const el = jsTextareaRef.current;
-    if (el) {
-      jsCursorRef.current = {
+      codeCursorRef.current = {
         start: el.selectionStart ?? el.value.length,
         end: el.selectionEnd ?? el.value.length,
       };
@@ -1546,10 +1551,8 @@ export default function AdminPanel({
     setInlineImageError(null);
     if (editorMode === 'visual') {
       saveVisualSelectionPosition();
-    } else if (editorMode === 'html') {
-      saveHtmlCursorPosition();
-    } else if (editorMode === 'js') {
-      saveJsCursorPosition();
+    } else if (editorMode === 'code') {
+      saveCodeCursorPosition();
     }
     if (inlineImageInputRef.current) {
       inlineImageInputRef.current.value = '';
@@ -1631,13 +1634,13 @@ export default function AdminPanel({
     updateActiveStates();
   };
 
-  const insertFigureIntoHtmlEditor = (snippet: string) => {
+  const insertFigureIntoCodeEditor = (snippet: string) => {
     const current = formContentRef.current || '';
-    const cursor = htmlCursorRef.current;
+    const cursor = codeCursorRef.current;
     let insertAt = current.length;
     let selectionEnd = current.length;
 
-    if (cursor && (cursor.start > 0 || cursor.end > 0 || document.activeElement === htmlTextareaRef.current)) {
+    if (cursor && (cursor.start > 0 || cursor.end > 0 || document.activeElement === codeTextareaRef.current)) {
       insertAt = Math.max(0, Math.min(cursor.start, current.length));
       selectionEnd = Math.max(insertAt, Math.min(cursor.end, current.length));
     } else {
@@ -1657,45 +1660,12 @@ export default function AdminPanel({
     const nextCaret = before.length + block.length;
 
     formContentRef.current = next;
-    htmlCursorRef.current = { start: nextCaret, end: nextCaret };
+    codeCursorRef.current = { start: nextCaret, end: nextCaret };
     setFormContent(next);
     setDebouncedPreviewHtml(next);
 
     window.requestAnimationFrame(() => {
-      const el = htmlTextareaRef.current;
-      if (el) {
-        el.focus();
-        el.setSelectionRange(nextCaret, nextCaret);
-      }
-    });
-  };
-
-  const insertFigureIntoJsEditor = (snippet: string) => {
-    const current = formCustomJsRef.current || '';
-    const cursor = jsCursorRef.current;
-    let insertAt = current.length;
-    let selectionEnd = current.length;
-
-    if (cursor && (cursor.start > 0 || cursor.end > 0 || document.activeElement === jsTextareaRef.current)) {
-      insertAt = Math.max(0, Math.min(cursor.start, current.length));
-      selectionEnd = Math.max(insertAt, Math.min(cursor.end, current.length));
-    }
-
-    const before = current.slice(0, insertAt);
-    const after = current.slice(selectionEnd);
-    const prefix = before.length > 0 && !before.endsWith('\n') ? '\n' : '';
-    const suffix = after.length > 0 && !after.startsWith('\n') ? '\n' : '';
-    const block = `${prefix}${snippet}${suffix}`;
-    const next = `${before}${block}${after}`;
-    const nextCaret = before.length + block.length;
-
-    formCustomJsRef.current = next;
-    jsCursorRef.current = { start: nextCaret, end: nextCaret };
-    setFormCustomJs(next);
-    setDebouncedPreviewJs(next);
-
-    window.requestAnimationFrame(() => {
-      const el = jsTextareaRef.current;
+      const el = codeTextareaRef.current;
       if (el) {
         el.focus();
         el.setSelectionRange(nextCaret, nextCaret);
@@ -1732,20 +1702,15 @@ export default function AdminPanel({
 
         if (editorMode === 'visual') {
           insertFigureIntoVisualEditor(publicUrl, altText);
-        } else if (editorMode === 'js') {
-          const currentJs = formCustomJsRef.current || '';
-          const usesJsx =
-            !currentJs.trim() ||
-            isReactOrJsxCode(currentJs) ||
-            looksLikeStandaloneReactModule(currentJs);
-          const snippet = usesJsx
-            ? `<figure className="aidellex-article-figure">\n  <img src="${safeSrc}" alt="${safeAlt}" loading="lazy" decoding="async" />\n</figure>`
-            : `"${safeSrc}"`;
-          insertFigureIntoJsEditor(snippet);
         } else {
-          const attrName = looksLikeStandaloneReactModule(formContentRef.current || '') ? 'className' : 'class';
+          const currentCode = formContentRef.current || '';
+          const usesJsx =
+            detectCodeLanguages(currentCode).hasReactJsx ||
+            looksLikeStandaloneReactModule(currentCode) ||
+            splitMixedStyleAndReact(currentCode).isMixedOrStandaloneReact;
+          const attrName = usesJsx ? 'className' : 'class';
           const figureSnippet = `<figure ${attrName}="aidellex-article-figure">\n  <img src="${safeSrc}" alt="${safeAlt}" loading="lazy" decoding="async" />\n</figure>`;
-          insertFigureIntoHtmlEditor(figureSnippet);
+          insertFigureIntoCodeEditor(figureSnippet);
         }
 
         uploadedCount++;
@@ -1869,16 +1834,19 @@ export default function AdminPanel({
       }
 
       if (!inserted) {
-        const latestHtmlSource =
+        const latestCodeSource =
           editorMode === 'visual' && editorRef.current
             ? editorRef.current.innerHTML
             : formContentRef.current || '';
-        if (latestHtmlSource.trim()) {
-          const isHtmlReact = looksLikeStandaloneReactModule(latestHtmlSource);
+        if (latestCodeSource.trim()) {
+          const usesJsxAttr =
+            detectCodeLanguages(latestCodeSource).hasReactJsx ||
+            looksLikeStandaloneReactModule(latestCodeSource) ||
+            splitMixedStyleAndReact(latestCodeSource).isMixedOrStandaloneReact;
           const result = insertFigureIntoSectionHtml(
-            latestHtmlSource,
+            latestCodeSource,
             target.index,
-            isHtmlReact ? figureJsxSnippet : figureHtmlSnippet,
+            usesJsxAttr ? figureJsxSnippet : figureHtmlSnippet,
             target.name
           );
           if (result.inserted) {
@@ -1891,23 +1859,6 @@ export default function AdminPanel({
               saveToHistory(result.html);
             }
           }
-        }
-      }
-
-      if (!inserted && formCustomJsRef.current.trim()) {
-        const latestJsSource = formCustomJsRef.current;
-        const jsIsReact = isReactOrJsxCode(latestJsSource);
-        const jsResult = insertFigureIntoSectionHtml(
-          latestJsSource,
-          target.index,
-          jsIsReact ? figureJsxSnippet : figureHtmlSnippet,
-          target.name
-        );
-        if (jsResult.inserted) {
-          inserted = true;
-          formCustomJsRef.current = jsResult.html;
-          setFormCustomJs(jsResult.html);
-          setDebouncedPreviewJs(jsResult.html);
         }
       }
 
@@ -2002,16 +1953,11 @@ export default function AdminPanel({
     setFormSlug('');
     setFormSummary('');
     formContentRef.current = '';
-    formCustomJsRef.current = '';
     formSectionImagesRef.current = {};
     setFormContent('');
-    setFormCustomCss('');
-    setFormCustomJs('');
     setFormSectionImages({});
     setFormTypography({ ...DEFAULT_TYPOGRAPHY_SETTINGS });
     setDebouncedPreviewHtml('');
-    setDebouncedPreviewCss('');
-    setDebouncedPreviewJs('');
     setDebouncedPreviewSectionImages({});
     setDebouncedPreviewTypography({ ...DEFAULT_TYPOGRAPHY_SETTINGS });
     setPreviewRuntimeError(null);
@@ -2054,8 +2000,8 @@ export default function AdminPanel({
     }
 
     const latestHtml = flushVisualEditorContent();
-    if (!formTitle.trim() || (!latestHtml.trim() && !formCustomJs.trim())) {
-      triggerNotify("Title and content (HTML or JS/React) are required.");
+    if (!formTitle.trim() || !latestHtml.trim()) {
+      triggerNotify("Title and content are required.");
       return;
     }
 
@@ -2107,12 +2053,15 @@ export default function AdminPanel({
 
     const composedContent = composeArticleContent(
       latestHtml,
-      formCustomCss,
+      '',
       normalizedTypography,
-      formCustomJs,
+      '',
       formSectionImages
     );
-    const autoSummary = looksLikeStandaloneReactModule(latestHtml)
+    const isReactCodeOnly =
+      looksLikeStandaloneReactModule(latestHtml) ||
+      splitMixedStyleAndReact(latestHtml).isMixedOrStandaloneReact;
+    const autoSummary = isReactCodeOnly
       ? ''
       : extractPlainTextExcerpt(composedContent, 160);
     const resolvedSummary = autoSummary || formSummary.trim() || formTitle;
@@ -3878,18 +3827,14 @@ export default function AdminPanel({
                       </label>
 
                       <div className="flex flex-wrap items-center gap-2">
-                        {/* Mode Switcher: Visual | HTML | CSS | JS / React */}
+                        {/* Mode Switcher: Visual | Code (Auto-Detects HTML, CSS, JS, React/JSX) */}
                         <div className="inline-flex items-center bg-white dark:bg-[#0B0C10] p-1 rounded-full border border-gray-200 dark:border-white/10">
                           {([
                             { id: 'visual' as const, label: 'Visual' },
-                            { id: 'html' as const, label: 'HTML' },
-                            { id: 'css' as const, label: 'CSS' },
-                            { id: 'js' as const, label: 'JS / React' },
+                            { id: 'code' as const, label: 'Code' },
                           ]).map((tab) => {
                             const isActive = editorMode === tab.id;
-                            const hasCssIndicator = tab.id === 'css' && formCustomCss.trim().length > 0;
-                            const hasJsIndicator = tab.id === 'js' && formCustomJs.trim().length > 0;
-                            const showIndicator = hasCssIndicator || hasJsIndicator;
+                            const showIndicator = tab.id === 'code' && hasRichDocumentMarkup;
                             return (
                               <button
                                 key={tab.id}
@@ -3899,11 +3844,11 @@ export default function AdminPanel({
                                     flushVisualEditorContent();
                                   }
                                   if (tab.id === 'visual' && hasRichDocumentMarkup) {
-                                    triggerNotify('HTML / JS mode keeps custom <style>, <script>, and React code intact.');
+                                    triggerNotify('Code mode keeps custom CSS, JS, and React code intact.');
                                   }
                                   setEditorMode(tab.id);
                                 }}
-                                className={`relative px-3 py-1 rounded-full text-xs font-sans font-medium transition-colors cursor-pointer flex items-center gap-1.5 ${
+                                className={`relative px-3.5 py-1 rounded-full text-xs font-sans font-medium transition-colors cursor-pointer flex items-center gap-1.5 ${
                                   isActive
                                     ? 'text-white'
                                     : 'text-[#5F6368] dark:text-zinc-400 hover:text-[#1F1F1F] dark:hover:text-white'
@@ -4052,15 +3997,13 @@ export default function AdminPanel({
                       <>
                         {hasRichDocumentMarkup && (
                           <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-500/30 text-xs font-sans text-amber-800 dark:text-amber-200">
-                            <span>This article contains custom HTML, CSS, or script/React code. Edit in HTML or JS/React mode to preserve everything.</span>
+                            <span>This article contains custom HTML, CSS, JavaScript, or React code. Edit in Code mode to preserve everything.</span>
                             <button
                               type="button"
-                              onClick={() =>
-                                setEditorMode(looksLikeStandaloneReactModule(formContent) ? 'js' : 'html')
-                              }
+                              onClick={() => setEditorMode('code')}
                               className="shrink-0 font-semibold underline cursor-pointer"
                             >
-                              {looksLikeStandaloneReactModule(formContent) ? 'Switch to JS / React' : 'Switch to HTML'}
+                              Switch to Code
                             </button>
                           </div>
                         )}
@@ -4342,13 +4285,17 @@ export default function AdminPanel({
                       </>
                     )}
 
-                    {/* HTML5 SOURCE MODE */}
-                    {editorMode === 'html' && (
+                    {/* UNIFIED AUTO-DETECTING CODE MODE (HTML, CSS, JavaScript & React / JSX) */}
+                    {editorMode === 'code' && (
                       <div className="rounded-2xl bg-white dark:bg-[#0B0C10] border border-gray-200 dark:border-white/10 overflow-hidden focus-within:border-[#1967D2] dark:focus-within:border-[#8AB4F8] transition-colors">
                         <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 border-b border-gray-200/80 dark:border-white/10 bg-[#F8F9FA] dark:bg-[#111217]">
-                          <div className="flex items-center gap-2 text-[11px] font-mono text-[#5F6368] dark:text-zinc-400">
+                          <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-[#5F6368] dark:text-zinc-400">
                             <Code2 className="h-3.5 w-3.5 text-[#1967D2] dark:text-[#8AB4F8]" />
-                            <span>HTML5 Source</span>
+                            <span className="font-semibold text-[#1F1F1F] dark:text-zinc-200">
+                              {detectedLanguages.labels.length > 0
+                                ? detectedLanguages.labels.join(' · ')
+                                : 'Code (Auto-Detect)'}
+                            </span>
                             <span className="opacity-50">·</span>
                             <span>{formContent ? `${formContent.split('\n').length} lines` : '0 lines'}</span>
                           </div>
@@ -4357,7 +4304,7 @@ export default function AdminPanel({
                               type="button"
                               onMouseDown={(e) => {
                                 e.preventDefault();
-                                saveHtmlCursorPosition();
+                                saveCodeCursorPosition();
                               }}
                               onClick={triggerInlineImagePicker}
                               disabled={isUploadingInlineImage}
@@ -4373,145 +4320,12 @@ export default function AdminPanel({
                             {formContent.trim().length > 0 && (
                               <button
                                 type="button"
-                                onClick={() => setFormContent('')}
-                                className="text-[11px] font-sans text-[#5F6368] dark:text-zinc-400 hover:text-red-500 cursor-pointer transition-colors"
-                              >
-                                Clear
-                              </button>
-                            )}
-                          </div>
-                        </div>
-
-                        {(isUploadingInlineImage || inlineImageError) && (
-                          <div
-                            className={`border-b px-3.5 py-2 text-xs font-sans ${
-                              inlineImageError
-                                ? 'bg-red-50 dark:bg-red-950/30 border-red-200 dark:border-red-500/30 text-red-700 dark:text-red-300'
-                                : 'bg-[#E8F0FE]/60 dark:bg-[#1967D2]/10 border-[#1967D2]/20 dark:border-[#8AB4F8]/20 text-[#1F1F1F] dark:text-zinc-200'
-                            }`}
-                          >
-                            {isUploadingInlineImage ? (
-                              <div className="space-y-1.5">
-                                <div className="flex items-center justify-between gap-2">
-                                  <span className="truncate font-medium">
-                                    Uploading {inlineImageName || 'image'} to Supabase Storage...
-                                  </span>
-                                  <span className="font-mono font-semibold text-[#1967D2] dark:text-[#8AB4F8] shrink-0">
-                                    {inlineImageProgress}%
-                                  </span>
-                                </div>
-                                <div className="h-1.5 w-full rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
-                                  <div
-                                    className="h-full rounded-full bg-[#1967D2] dark:bg-[#8AB4F8] transition-all duration-150"
-                                    style={{ width: `${inlineImageProgress}%` }}
-                                  />
-                                </div>
-                              </div>
-                            ) : (
-                              <div className="flex items-center justify-between gap-3">
-                                <span className="flex items-center gap-1.5">
-                                  <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                                  <span>{inlineImageError}</span>
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => setInlineImageError(null)}
-                                  className="shrink-0 opacity-75 hover:opacity-100 cursor-pointer"
-                                  aria-label="Dismiss upload error"
-                                >
-                                  <X className="h-3.5 w-3.5" />
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                        )}
-
-                        <textarea
-                          ref={htmlTextareaRef}
-                          value={formContent}
-                          onChange={(e) => {
-                            setFormContent(e.target.value);
-                            htmlCursorRef.current = {
-                              start: e.target.selectionStart ?? e.target.value.length,
-                              end: e.target.selectionEnd ?? e.target.value.length,
-                            };
-                          }}
-                          onSelect={saveHtmlCursorPosition}
-                          onClick={saveHtmlCursorPosition}
-                          onKeyUp={saveHtmlCursorPosition}
-                          spellCheck={false}
-                          placeholder="Paste HTML5, CSS3 (<style>), <script>, or React JSX here (supports Google Fonts @import, interactive buttons, grids, cards, tables, media queries)..."
-                          className="w-full min-h-[340px] max-h-[540px] p-4 bg-transparent text-xs font-mono leading-relaxed text-[#1F1F1F] dark:text-zinc-100 outline-none resize-y"
-                        />
-                      </div>
-                    )}
-
-                    {/* CSS3 SOURCE MODE */}
-                    {editorMode === 'css' && (
-                      <div className="rounded-2xl bg-white dark:bg-[#0B0C10] border border-gray-200 dark:border-white/10 overflow-hidden focus-within:border-[#1967D2] dark:focus-within:border-[#8AB4F8] transition-colors">
-                        <div className="flex items-center justify-between gap-2 px-3.5 py-2 border-b border-gray-200/80 dark:border-white/10 bg-[#F8F9FA] dark:bg-[#111217]">
-                          <div className="flex items-center gap-2 text-[11px] font-mono text-[#5F6368] dark:text-zinc-400">
-                            <Palette className="h-3.5 w-3.5 text-[#1967D2] dark:text-[#8AB4F8]" />
-                            <span>Isolated CSS3 Stylesheet</span>
-                            <span className="opacity-50">·</span>
-                            <span>{formCustomCss ? `${formCustomCss.split('\n').length} lines` : '0 lines'}</span>
-                          </div>
-                          {formCustomCss.trim().length > 0 && (
-                            <button
-                              type="button"
-                              onClick={() => setFormCustomCss('')}
-                              className="text-[11px] font-sans text-[#5F6368] dark:text-zinc-400 hover:text-red-500 cursor-pointer transition-colors"
-                            >
-                              Clear
-                            </button>
-                          )}
-                        </div>
-                        <textarea
-                          value={formCustomCss}
-                          onChange={(e) => setFormCustomCss(e.target.value)}
-                          spellCheck={false}
-                          placeholder={"/* Scoped exclusively to this article */\n:root { --accent: #1967d2; }\n.spec-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }\n@media (max-width: 640px) { .spec-grid { grid-template-columns: 1fr; } }"}
-                          className="w-full min-h-[340px] max-h-[540px] p-4 bg-transparent text-xs font-mono leading-relaxed text-[#1F1F1F] dark:text-zinc-100 outline-none resize-y"
-                        />
-                      </div>
-                    )}
-
-                    {/* JAVASCRIPT / JSX / REACT SOURCE MODE */}
-                    {editorMode === 'js' && (
-                      <div className="rounded-2xl bg-white dark:bg-[#0B0C10] border border-gray-200 dark:border-white/10 overflow-hidden focus-within:border-[#1967D2] dark:focus-within:border-[#8AB4F8] transition-colors">
-                        <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 border-b border-gray-200/80 dark:border-white/10 bg-[#F8F9FA] dark:bg-[#111217]">
-                          <div className="flex items-center gap-2 text-[11px] font-mono text-[#5F6368] dark:text-zinc-400">
-                            <Braces className="h-3.5 w-3.5 text-[#1967D2] dark:text-[#8AB4F8]" />
-                            <span>
-                              {isReactOrJsxCode(formCustomJs) ? 'React / JSX Module' : 'JavaScript / JSX / React'}
-                            </span>
-                            <span className="opacity-50">·</span>
-                            <span>{formCustomJs ? `${formCustomJs.split('\n').length} lines` : '0 lines'}</span>
-                          </div>
-                          <div className="flex items-center gap-3">
-                            <button
-                              type="button"
-                              onMouseDown={(e) => {
-                                e.preventDefault();
-                                saveJsCursorPosition();
-                              }}
-                              onClick={triggerInlineImagePicker}
-                              disabled={isUploadingInlineImage}
-                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[#1967D2]/30 dark:border-[#8AB4F8]/30 bg-[#E8F0FE]/70 dark:bg-[#1967D2]/15 hover:bg-[#E8F0FE] dark:hover:bg-[#1967D2]/25 text-[11px] font-sans font-medium text-[#1967D2] dark:text-[#8AB4F8] cursor-pointer transition-colors disabled:opacity-60 disabled:cursor-wait"
-                            >
-                              {isUploadingInlineImage ? (
-                                <Loader2 className="h-3 w-3 animate-spin" />
-                              ) : (
-                                <ImagePlus className="h-3 w-3" />
-                              )}
-                              <span>{isUploadingInlineImage ? `Uploading ${inlineImageProgress}%` : 'Upload Image'}</span>
-                            </button>
-                            {formCustomJs.trim().length > 0 && (
-                              <button
-                                type="button"
                                 onClick={() => {
-                                  formCustomJsRef.current = '';
-                                  setFormCustomJs('');
+                                  formContentRef.current = '';
+                                  setFormContent('');
+                                  formSectionImagesRef.current = {};
+                                  setFormSectionImages({});
+                                  setDebouncedPreviewSectionImages({});
                                 }}
                                 className="text-[11px] font-sans text-[#5F6368] dark:text-zinc-400 hover:text-red-500 cursor-pointer transition-colors"
                               >
@@ -4566,33 +4380,33 @@ export default function AdminPanel({
                         )}
 
                         <textarea
-                          ref={jsTextareaRef}
-                          value={formCustomJs}
+                          ref={codeTextareaRef}
+                          value={formContent}
                           onChange={(e) => {
                             const nextVal = e.target.value;
-                            formCustomJsRef.current = nextVal;
-                            setFormCustomJs(nextVal);
-                            jsCursorRef.current = {
+                            formContentRef.current = nextVal;
+                            setFormContent(nextVal);
+                            codeCursorRef.current = {
                               start: e.target.selectionStart ?? nextVal.length,
                               end: e.target.selectionEnd ?? nextVal.length,
                             };
                           }}
-                          onSelect={saveJsCursorPosition}
-                          onClick={saveJsCursorPosition}
-                          onKeyUp={saveJsCursorPosition}
+                          onSelect={saveCodeCursorPosition}
+                          onClick={saveCodeCursorPosition}
+                          onKeyUp={saveCodeCursorPosition}
                           spellCheck={false}
                           placeholder={
-                            "// Paste JavaScript, JSX, or React components (hooks, buttons, lucide-react icons supported)\n// Tip: Add data-aidellex-section=\"Section Name\" to any <section> for section-wise + Add Image in Preview\n\nimport { useState } from 'react';\n\nexport default function Article() {\n  const [tab, setTab] = useState('specs');\n  return (\n    <section className=\"aidellex-section\" data-aidellex-section=\"Overview\">\n      <h2>Overview</h2>\n      <button onClick={() => setTab(tab === 'specs' ? 'camera' : 'specs')}>Toggle: {tab}</button>\n    </section>\n  );\n}"
+                            "Paste or write HTML, CSS (<style>), JavaScript (<script>), or React / JSX here.\nLanguages are auto-detected and rendered live in Preview.\n\nTip: Add data-aidellex-section=\"Section Name\" on <section> or <div> tags to show + Add Image in Preview."
                           }
-                          className="w-full min-h-[340px] max-h-[540px] p-4 bg-transparent text-xs font-mono leading-relaxed text-[#1F1F1F] dark:text-zinc-100 outline-none resize-y"
+                          className="w-full min-h-[360px] max-h-[580px] p-4 bg-transparent text-xs font-mono leading-relaxed text-[#1F1F1F] dark:text-zinc-100 outline-none resize-y"
                         />
                       </div>
                     )}
                       </motion.div>
                     </AnimatePresence>
 
-                    {/* HTML5, CSS3 & JS/React Validation & Detected Google Fonts */}
-                    {(formContent.trim().length > 0 || formCustomCss.trim().length > 0 || formCustomJs.trim().length > 0) && (
+                    {/* Auto-Detected HTML5, CSS3 & JS/React Validation & Google Fonts */}
+                    {formContent.trim().length > 0 && (
                       <div className="rounded-2xl bg-white dark:bg-[#0B0C10] border border-gray-200 dark:border-white/10 p-3 space-y-2">
                         <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-sans">
                           <div className="flex items-center gap-2">
@@ -4880,12 +4694,10 @@ export default function AdminPanel({
 
                     <IsolatedArticleRenderer
                       html={
-                        debouncedPreviewHtml.trim() || debouncedPreviewJs.trim()
+                        debouncedPreviewHtml.trim()
                           ? debouncedPreviewHtml
                           : '<p style="opacity:0.6">Start writing or paste HTML, CSS, JavaScript, or React JSX to see a live preview...</p>'
                       }
-                      customCss={debouncedPreviewCss}
-                      customJs={debouncedPreviewJs}
                       sectionImages={debouncedPreviewSectionImages}
                       typography={debouncedPreviewTypography}
                       title="Article Preview"

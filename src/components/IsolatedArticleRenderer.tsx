@@ -3,8 +3,35 @@ import { AlertCircle, ImagePlus, Loader2, X } from 'lucide-react';
 import {
   ArticleTypographySettings,
   buildIsolatedArticleSrcDoc,
+  doesArticleUseReactRuntime,
   generateSecureToken,
 } from '../lib/articleEngine';
+
+let cachedReactRuntimeSource = '';
+let reactRuntimeFetchPromise: Promise<string> | null = null;
+
+function loadReactRuntimeSource(): Promise<string> {
+  if (cachedReactRuntimeSource) return Promise.resolve(cachedReactRuntimeSource);
+  if (typeof window === 'undefined' || typeof fetch !== 'function') return Promise.resolve('');
+  if (!reactRuntimeFetchPromise) {
+    reactRuntimeFetchPromise = fetch('/aidellex-react-runtime.js', { credentials: 'same-origin' })
+      .then((res) => (res.ok ? res.text() : ''))
+      .then((text) => {
+        if (text && !text.trimStart().startsWith('<')) {
+          cachedReactRuntimeSource = text;
+          return text;
+        }
+        return '';
+      })
+      .catch(() => '')
+      .finally(() => {
+        if (!cachedReactRuntimeSource) {
+          reactRuntimeFetchPromise = null;
+        }
+      });
+  }
+  return reactRuntimeFetchPromise;
+}
 
 export interface PreviewSectionSlot {
   index: number;
@@ -110,6 +137,21 @@ const IsolatedArticleRendererComponent: React.FC<IsolatedArticleRendererProps> =
   const sectionImagesKey =
     sectionImages && Object.keys(sectionImages).length > 0 ? JSON.stringify(sectionImages) : '';
   const runtimeOrigin = typeof window !== 'undefined' ? window.location.origin : '';
+  const needsReactRuntime = doesArticleUseReactRuntime(html || '', customJs);
+  const [reactRuntimeCode, setReactRuntimeCode] = useState<string>(() => cachedReactRuntimeSource);
+
+  useEffect(() => {
+    if (!needsReactRuntime || reactRuntimeCode) return;
+    let cancelled = false;
+    loadReactRuntimeSource().then((code) => {
+      if (!cancelled && code) {
+        setReactRuntimeCode(code);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [needsReactRuntime, reactRuntimeCode]);
 
   const buildDocForSlot = useCallback(
     (slot: 0 | 1) => {
@@ -137,6 +179,7 @@ const IsolatedArticleRendererComponent: React.FC<IsolatedArticleRendererProps> =
         articleVariant,
         enableSectionImageButtons,
         runtimeOrigin,
+        reactRuntimeCode,
       });
     },
     [
@@ -151,6 +194,7 @@ const IsolatedArticleRendererComponent: React.FC<IsolatedArticleRendererProps> =
       articleVariant,
       enableSectionImageButtons,
       runtimeOrigin,
+      reactRuntimeCode,
     ]
   );
 
@@ -252,6 +296,7 @@ const IsolatedArticleRendererComponent: React.FC<IsolatedArticleRendererProps> =
       articleVariant,
       enableSectionImageButtons,
       runtimeOrigin,
+      reactRuntimeCode: cachedReactRuntimeSource,
     }),
     '',
   ]);
