@@ -5,7 +5,7 @@ import { ChevronRight } from 'lucide-react';
 import { Article } from '../types';
 import { getArticleLink } from '../categories';
 import { getArticleHeadingFontCss } from '../lib/articleEngine';
-import { getResponsiveImageProps } from '../lib/imageOptimizer';
+import { getResponsiveImageProps, handleResponsiveImageError } from '../lib/imageOptimizer';
 
 interface ArticleCardProps {
   article: Article;
@@ -59,6 +59,7 @@ export function ArticleCard({
           alt={article.title}
           loading="lazy"
           referrerPolicy="no-referrer"
+          onError={(e) => handleResponsiveImageError(e, article.thumbnail)}
           className="w-full h-full object-cover"
         />
       </div>
@@ -118,6 +119,7 @@ export function ArticleCard({
                 alt={article.title}
                 loading="lazy"
                 referrerPolicy="no-referrer"
+                onError={(e) => handleResponsiveImageError(e, article.thumbnail)}
                 className="w-full h-full object-cover"
               />
             </div>

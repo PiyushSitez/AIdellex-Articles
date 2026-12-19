@@ -12,7 +12,7 @@ import { getCategorySlug, formatBrandUrl, getArticleBrand } from '../categories'
 import { checkAdultWords, playSafetyAlarmSound, getWordSimilarity, filterArticlesFuzzy } from '../lib/searchUtils';
 import { getArticleHeadingFontCss } from '../lib/articleEngine';
 import { sortArticlesByPublishDate } from '../lib/supabaseBlog';
-import { getResponsiveImageProps } from '../lib/imageOptimizer';
+import { getResponsiveImageProps, handleResponsiveImageError } from '../lib/imageOptimizer';
 
 interface PageProps {
   isEditMode?: boolean;
@@ -3143,6 +3143,7 @@ export function SmartPhonesPage({
                         {...getResponsiveImageProps(thumbnailSrc, 'card')}
                         alt={art.title}
                         loading="lazy"
+                        onError={(e) => handleResponsiveImageError(e, thumbnailSrc)}
                         className="w-full h-full object-cover"
                         referrerPolicy="no-referrer"
                       />
@@ -3374,6 +3375,7 @@ export function SmartPhonesPage({
                     {...getResponsiveImageProps(brandImgUrl, 'brand-tile')}
                     alt={`${brand.name} telemetry`}
                     loading="lazy"
+                    onError={(e) => handleResponsiveImageError(e, brandImgUrl)}
                     className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                     referrerPolicy="no-referrer"
                   />

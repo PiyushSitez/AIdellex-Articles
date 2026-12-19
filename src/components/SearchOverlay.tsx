@@ -5,7 +5,7 @@ import { Article } from '../types';
 import { Link } from './Link';
 import { getArticleLink, getArticleBrand } from '../categories';
 import { getArticleHeadingFontCss } from '../lib/articleEngine';
-import { getResponsiveImageProps } from '../lib/imageOptimizer';
+import { getResponsiveImageProps, handleResponsiveImageError } from '../lib/imageOptimizer';
 
 interface SearchOverlayProps {
   isOpen: boolean;
@@ -71,6 +71,7 @@ const SearchArticleCard = React.memo(function SearchArticleCard({
             {...getResponsiveImageProps(article.thumbnail, 'search-card')}
             alt={article.title}
             loading={eager ? 'eager' : 'lazy'}
+            onError={(e) => handleResponsiveImageError(e, article.thumbnail)}
             referrerPolicy="no-referrer"
             className="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03]"
           />

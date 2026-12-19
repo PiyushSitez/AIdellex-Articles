@@ -53,64 +53,66 @@ const SLOT_CONFIG: Record<
 > = {
   'micro-thumb': {
     sizes: '64px',
-    widths: [64, 128, 192],
-    quality: 88,
+    // Keep widths >= 128px so 16:9 originals remain >= 64px tall inside 64x64 square cover slots
+    widths: [128, 256, 384],
+    quality: 92,
     width: 64,
     height: 64,
   },
   'brand-tile': {
     sizes: '(max-width: 768px) 98px, 118px',
-    widths: [120, 240, 360],
-    quality: 88,
+    // Keep widths >= 240px so 16:9 originals remain >= 118px tall inside square cover slots
+    widths: [240, 360, 480],
+    quality: 92,
     width: 118,
     height: 118,
   },
   'sorter-thumb': {
     sizes: '40px',
-    widths: [40, 80, 120],
-    quality: 88,
+    widths: [80, 160, 240],
+    quality: 92,
     width: 40,
     height: 40,
   },
   'sorter-card': {
     sizes: '(max-width: 640px) 50vw, (max-width: 1024px) 25vw, 220px',
-    widths: [240, 440, 640],
-    quality: 88,
+    widths: [240, 480, 640],
+    quality: 92,
     width: 320,
     height: 180,
   },
   'search-card': {
     sizes: '(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 360px',
-    widths: [400, 640, 800, 960],
-    quality: 88,
+    widths: [480, 640, 800, 960],
+    quality: 92,
     width: 640,
     height: 360,
   },
   card: {
     sizes: '(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw',
-    widths: [480, 720, 960, 1280],
-    quality: 88,
+    widths: [480, 640, 800, 960, 1280],
+    quality: 92,
     width: 640,
     height: 360,
   },
   'card-horizontal': {
     sizes: '(max-width: 1024px) 100vw, 44vw',
-    widths: [480, 720, 960, 1280],
-    quality: 88,
+    widths: [480, 640, 800, 960, 1280],
+    quality: 92,
     width: 640,
     height: 360,
   },
   'article-hero': {
     sizes: '(max-width: 900px) 100vw, 848px',
-    widths: [640, 960, 1280, 1696],
-    quality: 90,
+    widths: [640, 960, 1280, 1600],
+    quality: 92,
     width: 1280,
     height: 720,
   },
   avatar: {
     sizes: '48px',
-    widths: [48, 96, 144],
-    quality: 88,
+    widths: [96, 144, 192],
+    quality: 92,
     width: 48,
     height: 48,
   },
@@ -221,14 +223,87 @@ export function buildUnsplashUrl(url: string, width: number, quality: number = 8
 }
 
 /**
+ * Checks whether a URL points to a raster image hosted on Supabase Storage
+ * public object/render endpoints (skips animated GIFs and SVGs).
+ */
+export function isSupabaseStorageImageUrl(url: string): boolean {
+  if (!url || typeof url !== 'string') return false;
+  const trimmed = url.trim();
+  if (!/^https:\/\/[a-z0-9-]+\.supabase\.co\/storage\/v1\/(?:object|render\/image)\/public\//i.test(trimmed)) {
+    return false;
+  }
+  const pathPart = trimmed.split('?')[0].toLowerCase();
+  if (pathPart.endsWith('.gif') || pathPart.endsWith('.svg')) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Returns the original untouched Supabase Storage `/object/public/` URL
+ * for safe error fallbacks and SEO meta tags.
+ */
+export function getOriginalSupabaseImageUrl(url: string): string {
+  if (!url || typeof url !== 'string') return url;
+  const trimmed = url.trim();
+  if (/^https:\/\/[a-z0-9-]+\.supabase\.co\/storage\/v1\/render\/image\/public\//i.test(trimmed)) {
+    return trimmed
+      .replace('/storage/v1/render/image/public/', '/storage/v1/object/public/')
+      .split('?')[0];
+  }
+  return trimmed;
+}
+
+/**
+ * Builds a Supabase Storage CDN transformation URL that serves a crisp,
+ * server-side resized image (automatically negotiating WebP for modern browsers)
+ * while strictly preserving aspect ratio (`resize=contain`) and never upscaling.
+ */
+export function buildSupabaseTransformUrl(
+  url: string,
+  width: number,
+  quality: number = 92
+): string {
+  if (!isSupabaseStorageImageUrl(url)) return url;
+  try {
+    const original = getOriginalSupabaseImageUrl(url);
+    const parsed = new URL(original);
+    parsed.pathname = parsed.pathname.replace(
+      '/storage/v1/object/public/',
+      '/storage/v1/render/image/public/'
+    );
+    parsed.search = '';
+    parsed.searchParams.set('width', String(Math.max(1, Math.round(width))));
+    parsed.searchParams.set('quality', String(Math.max(50, Math.min(100, Math.round(quality)))));
+    parsed.searchParams.set('resize', 'contain');
+    return parsed.toString();
+  } catch {
+    return url;
+  }
+}
+
+/**
+ * Generates responsive `srcSet` string for Supabase Storage image URLs.
+ */
+export function buildSupabaseSrcSet(
+  url: string,
+  widths: number[],
+  quality: number = 92
+): string | undefined {
+  if (!isSupabaseStorageImageUrl(url) || !widths.length) return undefined;
+  const uniqueWidths = Array.from(new Set(widths.map((w) => Math.max(1, Math.round(w))))).sort(
+    (a, b) => a - b
+  );
+  return uniqueWidths.map((w) => `${buildSupabaseTransformUrl(url, w, quality)} ${w}w`).join(', ');
+}
+
+/**
  * Generates responsive `srcSet` string for Unsplash URLs only.
- * Non-Unsplash URLs (such as Supabase Storage public URLs) return `undefined`
- * so the browser never requests non-existent transform endpoints.
  */
 export function buildUnsplashSrcSet(
   url: string,
   widths: number[],
-  quality: number = 88
+  quality: number = 92
 ): string | undefined {
   if (!isUnsplashImageUrl(url) || !widths.length) return undefined;
   const uniqueWidths = Array.from(new Set(widths.map((w) => Math.max(1, Math.round(w))))).sort(
@@ -244,11 +319,31 @@ export interface ResponsiveImageProps {
   decoding: 'async';
   width?: number;
   height?: number;
+  'data-original-src'?: string;
+}
+
+/**
+ * One-time safe fallback handler: if a transformed Supabase CDN image ever fails
+ * to load, automatically falls back to the original `/object/public/` URL.
+ */
+export function handleResponsiveImageError(
+  event: { currentTarget: HTMLImageElement },
+  originalUrl: string
+): void {
+  const img = event.currentTarget;
+  if (!img || !originalUrl || img.dataset.fallbackApplied === 'true') return;
+  const rawFallback = getOriginalSupabaseImageUrl(originalUrl);
+  if (img.currentSrc === rawFallback && !img.srcset) return;
+  img.dataset.fallbackApplied = 'true';
+  img.removeAttribute('srcset');
+  img.removeAttribute('sizes');
+  img.src = rawFallback;
 }
 
 /**
  * Returns crisp, Retina-aware responsive image attributes tailored to a UI slot
  * without altering any layout, CSS class, or card design.
+ * Supports both Supabase Storage (all existing & future uploaded images) and Unsplash CDN URLs.
  */
 export function getResponsiveImageProps(
   src: string,
@@ -261,6 +356,20 @@ export function getResponsiveImageProps(
       decoding: 'async',
       width: cfg.width,
       height: cfg.height,
+    };
+  }
+
+  if (isSupabaseStorageImageUrl(src)) {
+    const rawOriginal = getOriginalSupabaseImageUrl(src);
+    const defaultWidth = cfg.widths[Math.min(1, cfg.widths.length - 1)];
+    return {
+      src: buildSupabaseTransformUrl(rawOriginal, defaultWidth, cfg.quality),
+      srcSet: buildSupabaseSrcSet(rawOriginal, cfg.widths, cfg.quality),
+      sizes: cfg.sizes,
+      decoding: 'async',
+      width: cfg.width,
+      height: cfg.height,
+      'data-original-src': rawOriginal,
     };
   }
 

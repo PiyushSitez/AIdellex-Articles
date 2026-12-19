@@ -10,7 +10,7 @@ import {
   getCategoryArticlesOrder, saveCategoryArticlesOrder,
   getCompanyArticlesOrder, saveCompanyArticlesOrder
 } from '../lib/supabaseSorter';
-import { getResponsiveImageProps } from '../lib/imageOptimizer';
+import { getResponsiveImageProps, handleResponsiveImageError } from '../lib/imageOptimizer';
 
 interface SorterControlProps {
   articles: Article[];
@@ -488,6 +488,7 @@ export default function SorterControl({ articles, onRefreshAll, onNavigate }: So
                     {...getResponsiveImageProps(comp.image, 'sorter-card')}
                     alt={comp.name}
                     loading="lazy"
+                    onError={(e) => handleResponsiveImageError(e, comp.image)}
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                     referrerPolicy="no-referrer"
                   />
@@ -594,6 +595,7 @@ export default function SorterControl({ articles, onRefreshAll, onNavigate }: So
                           {...getResponsiveImageProps(item.thumbnail, 'sorter-thumb')}
                           alt={item.title}
                           loading="lazy"
+                          onError={(e) => handleResponsiveImageError(e, item.thumbnail)}
                           className="w-10 h-10 object-cover rounded-xl shrink-0 bg-gray-100 dark:bg-zinc-900"
                           referrerPolicy="no-referrer"
                         />
@@ -742,6 +744,7 @@ export default function SorterControl({ articles, onRefreshAll, onNavigate }: So
                             {...getResponsiveImageProps(cand.thumbnail, 'sorter-card')}
                             alt={cand.title}
                             loading="lazy"
+                            onError={(e) => handleResponsiveImageError(e, cand.thumbnail)}
                             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                             referrerPolicy="no-referrer"
                           />

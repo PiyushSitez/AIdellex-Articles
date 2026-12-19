@@ -2228,6 +2228,30 @@ ${entry.compiledJs}${candidateExportBlock}
         }
       }
 
+      function optimizeInlineSupabaseImage(img) {
+        if (!img || img.getAttribute('data-aidellex-sb-opt') === '1') return;
+        var rawSrc = (img.getAttribute('src') || '').trim();
+        if (!rawSrc || img.getAttribute('srcset')) return;
+        if (!/^https:\/\/[a-z0-9-]+\.supabase\.co\/storage\/v1\/object\/public\//i.test(rawSrc)) return;
+        var cleanPath = rawSrc.split('?')[0].toLowerCase();
+        if (cleanPath.endsWith('.gif') || cleanPath.endsWith('.svg')) return;
+
+        var renderBase = rawSrc.split('?')[0].replace(
+          '/storage/v1/object/public/',
+          '/storage/v1/render/image/public/'
+        );
+        var widths = [480, 640, 960, 1280];
+        var parts = [];
+        for (var w = 0; w < widths.length; w++) {
+          parts.push(renderBase + '?width=' + widths[w] + '&quality=92&resize=contain ' + widths[w] + 'w');
+        }
+        img.setAttribute('data-aidellex-sb-opt', '1');
+        img.setAttribute('data-aidellex-raw-src', rawSrc);
+        img.setAttribute('sizes', '(max-width: 768px) 100vw, 600px');
+        img.setAttribute('srcset', parts.join(', '));
+        img.setAttribute('src', renderBase + '?width=960&quality=92&resize=contain');
+      }
+
       function initImages() {
         var imgs = document.querySelectorAll('img');
         for (var i = 0; i < imgs.length; i++) {
@@ -2235,6 +2259,7 @@ ${entry.compiledJs}${candidateExportBlock}
             if (!img.getAttribute('decoding')) {
               img.setAttribute('decoding', 'async');
             }
+            optimizeInlineSupabaseImage(img);
             if (img.complete && img.naturalWidth > 0) {
               guardImageUpscaling(img);
             }
@@ -2244,6 +2269,14 @@ ${entry.compiledJs}${candidateExportBlock}
               markImageDecoded(img);
             });
             img.addEventListener('error', function () {
+              var fallback = img.getAttribute('data-aidellex-raw-src');
+              if (fallback && img.getAttribute('data-aidellex-fb-done') !== '1') {
+                img.setAttribute('data-aidellex-fb-done', '1');
+                img.removeAttribute('srcset');
+                img.removeAttribute('sizes');
+                img.setAttribute('src', fallback);
+                return;
+              }
               measureHeight();
               finishImage(img);
             });

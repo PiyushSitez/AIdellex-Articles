@@ -11,7 +11,7 @@ import { IsolatedArticleRenderer } from './IsolatedArticleRenderer';
 import { isIPhone18ProArticle } from './IPhone18ProHeroBanner';
 import { getArticleHeadingFontCss } from '../lib/articleEngine';
 import { extractCleanSemanticBlocks } from '../lib/seoContentExtractor';
-import { getResponsiveImageProps } from '../lib/imageOptimizer';
+import { getResponsiveImageProps, handleResponsiveImageError } from '../lib/imageOptimizer';
 
 interface ArticleDetailProps {
   article: Article;
@@ -247,6 +247,7 @@ export function ArticleDetail({
             alt={field}
             loading={field === 'thumbnail' ? 'eager' : 'lazy'}
             fetchPriority={field === 'thumbnail' ? 'high' : undefined}
+            onError={field === 'thumbnail' ? (e) => handleResponsiveImageError(e, text) : undefined}
             style={imgStyle}
             className="w-full h-full object-cover object-center"
             referrerPolicy="no-referrer"
@@ -772,6 +773,7 @@ export function ArticleDetail({
                             {...getResponsiveImageProps(art.thumbnail, 'micro-thumb')}
                             alt={art.title}
                             loading="lazy"
+                            onError={(e) => handleResponsiveImageError(e, art.thumbnail)}
                             referrerPolicy="no-referrer"
                             className="h-16 w-16 rounded-xl object-cover shrink-0 bg-gray-200 dark:bg-zinc-900"
                           />
