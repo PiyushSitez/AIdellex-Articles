@@ -1935,15 +1935,21 @@ export function buildIsolatedArticleSrcDoc(options: {
       margin-top: 0.5rem;
     }
     .aidellex-article-figure {
-      width: 100%;
+      width: min(100%, 560px);
       max-width: min(100%, 560px);
       height: auto;
       margin: 1.25rem auto;
+      padding: 0;
       border-radius: 14px;
       overflow: hidden;
       background: transparent;
-      border: 1px solid rgba(128, 128, 128, 0.35);
+      border: 1px solid rgba(128, 128, 128, 0.42);
       display: block;
+      box-sizing: border-box;
+      isolation: isolate;
+    }
+    .aidellex-article-figure[data-aidellex-fit="true"] {
+      width: fit-content;
     }
     .aidellex-article-figure > img {
       width: 100%;
@@ -1954,7 +1960,9 @@ export function buildIsolatedArticleSrcDoc(options: {
       image-rendering: auto;
       display: block;
       margin: 0;
+      padding: 0;
       border: 0;
+      border-radius: 0;
     }
     .aidellex-article-figure > img[data-aidellex-no-upscale="true"] {
       width: auto;
@@ -2102,6 +2110,57 @@ ${entry.compiledJs}${candidateExportBlock}
   ${authorCss ? `<style data-aidellex-author="true">${authorCss}</style>` : ''}
   ${isIPhone18ProVariant ? `<style data-aidellex-variant="iphone-18-pro">${IPHONE_18_PRO_ARTICLE_THEME_CSS}</style>` : ''}
   ${typographyCss ? `<style data-aidellex-typography="true">${typographyCss}</style>` : ''}
+  <style data-aidellex-figure-frame="true">
+    #aidellex-article-root figure.aidellex-article-figure {
+      display: block !important;
+      width: min(100%, 560px) !important;
+      max-width: min(100%, 560px) !important;
+      height: auto !important;
+      aspect-ratio: auto !important;
+      margin: 1.25rem auto !important;
+      padding: 0 !important;
+      overflow: hidden !important;
+      border-radius: 14px !important;
+      border: 1px solid rgba(128, 128, 128, 0.42) !important;
+      background: transparent !important;
+      box-sizing: border-box !important;
+      isolation: isolate !important;
+    }
+    #aidellex-article-root figure.aidellex-article-figure[data-aidellex-fit="true"] {
+      width: fit-content !important;
+    }
+    #aidellex-article-root figure.aidellex-article-figure > img {
+      display: block !important;
+      width: 100% !important;
+      max-width: 100% !important;
+      height: auto !important;
+      aspect-ratio: auto !important;
+      object-fit: contain !important;
+      object-position: center !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      border: 0 !important;
+      border-radius: 0 !important;
+      image-rendering: auto !important;
+    }
+    #aidellex-article-root figure.aidellex-article-figure > img[data-aidellex-no-upscale="true"] {
+      width: auto !important;
+      height: auto !important;
+      max-width: 100% !important;
+      margin: 0 auto !important;
+    }
+    @media (max-width: 600px) {
+      #aidellex-article-root figure.aidellex-article-figure {
+        width: 100% !important;
+        max-width: 100% !important;
+        margin: 1rem auto !important;
+        border-radius: 12px !important;
+      }
+      #aidellex-article-root figure.aidellex-article-figure[data-aidellex-fit="true"] {
+        width: fit-content !important;
+      }
+    }
+  </style>
   ${reactRuntimeScriptTag}
 </head>
 <body${safeClassAttr}${safeStyleAttr}>
@@ -2298,11 +2357,13 @@ ${entry.compiledJs}${candidateExportBlock}
         if (!img || !img.naturalWidth || !img.naturalHeight) return;
         var parent = img.parentElement;
         if (!parent || !parent.classList || !parent.classList.contains('aidellex-article-figure')) return;
-        var boxW = parent.clientWidth || 560;
+        var boxW = Math.min(root && root.clientWidth ? root.clientWidth : 560, 560);
         if (img.naturalWidth < boxW) {
           img.setAttribute('data-aidellex-no-upscale', 'true');
+          parent.setAttribute('data-aidellex-fit', 'true');
         } else {
           img.removeAttribute('data-aidellex-no-upscale');
+          parent.removeAttribute('data-aidellex-fit');
         }
       }
 

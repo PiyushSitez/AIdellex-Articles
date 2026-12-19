@@ -321,26 +321,32 @@ img {
 }
 
 .prose figure.aidellex-article-figure {
-  width: 100%;
-  max-width: min(100%, 560px);
-  height: auto;
+  width: min(100%, 560px) !important;
+  max-width: min(100%, 560px) !important;
+  height: auto !important;
+  aspect-ratio: auto !important;
   margin: 1.25rem auto !important;
-  border-radius: 14px;
-  overflow: hidden;
-  border: 1px solid rgba(128, 128, 128, 0.35);
-  background: transparent;
-  display: block;
+  padding: 0 !important;
+  border-radius: 14px !important;
+  overflow: hidden !important;
+  border: 1px solid rgba(128, 128, 128, 0.42) !important;
+  background: transparent !important;
+  display: block !important;
+  box-sizing: border-box !important;
+  isolation: isolate;
 }
 
 .prose figure.aidellex-article-figure > img {
   width: 100% !important;
   height: auto !important;
   max-width: 100% !important;
+  aspect-ratio: auto !important;
   object-fit: contain !important;
   object-position: center;
   image-rendering: auto;
   display: block !important;
   margin: 0 !important;
+  padding: 0 !important;
   border: 0 !important;
   border-radius: 0 !important;
 }
@@ -350,6 +356,15 @@ img {
   height: auto !important;
   max-width: 100% !important;
   margin: 0 auto !important;
+}
+
+@media (max-width: 600px) {
+  .prose figure.aidellex-article-figure {
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 1rem auto !important;
+    border-radius: 12px !important;
+  }
 }
 
 /* Prevent accidental nested <br> elements from causing colossal gaps */
