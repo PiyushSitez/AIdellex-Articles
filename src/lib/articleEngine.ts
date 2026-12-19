@@ -2232,9 +2232,9 @@ ${entry.compiledJs}${candidateExportBlock}
         if (!img || img.getAttribute('data-aidellex-sb-opt') === '1') return;
         var rawSrc = (img.getAttribute('src') || '').trim();
         if (!rawSrc || img.getAttribute('srcset')) return;
-        if (!/^https:\/\/[a-z0-9-]+\.supabase\.co\/storage\/v1\/object\/public\//i.test(rawSrc)) return;
         var cleanPath = rawSrc.split('?')[0].toLowerCase();
-        if (cleanPath.endsWith('.gif') || cleanPath.endsWith('.svg')) return;
+        if (cleanPath.indexOf('https://') !== 0 || cleanPath.indexOf('.supabase.co/storage/v1/object/public/') === -1) return;
+        if (cleanPath.slice(-4) === '.gif' || cleanPath.slice(-4) === '.svg') return;
 
         var renderBase = rawSrc.split('?')[0].replace(
           '/storage/v1/object/public/',
