@@ -670,12 +670,14 @@ export function ArticleDetail({
           </div>
         </div>
 
-        {/* SPLIT LAYOUT: ARTICLE BODY VS RELATED SIDEBAR */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12">
-          
+        {/* CENTERED ARTICLE LAYOUT WITH EQUAL LEFT/RIGHT RAILS FOR FUTURE VERTICAL ADS */}
+        <div className="grid grid-cols-1 xl:grid-cols-[160px_minmax(0,1fr)_160px] xl:gap-6 items-start">
+          {/* Left rail reserved for future vertical ad */}
+          <div className="hidden xl:block" aria-hidden="true" />
+
           {/* ARTICLE BODY */}
           <article
-            className="lg:col-span-8 flex flex-col"
+            className="w-full max-w-[848px] mx-auto flex flex-col min-w-0"
             itemScope
             itemType="https://schema.org/Article"
           >
@@ -729,87 +731,100 @@ export function ArticleDetail({
 
           </article>
 
-          {/* SIDEBAR ZONE */}
-          <aside className="lg:col-span-4 space-y-6">
-            
-            {/* Related Articles */}
-            {relatedArticles.length > 0 && (
-              <div className="p-6 rounded-[24px] bg-[#F4F6F9] dark:bg-[#111217] border border-gray-200 dark:border-white/10 space-y-5 transition-colors duration-300">
-                <h3 className="font-display font-bold text-base text-[#1967D2] dark:text-[#8AB4F8] pb-3 border-b border-gray-200 dark:border-white/10 text-left">
-                  Related Articles
-                </h3>
-                
-                <div className="space-y-4">
-                  {relatedArticles.map((art) => (
-                    <Link
-                      key={art.id}
-                      href={getArticleLink(art)}
-                      className="block group"
-                    >
-                      <div className="flex gap-3.5 items-start">
-                        <img
-                          src={art.thumbnail}
-                          alt={art.title}
-                          referrerPolicy="no-referrer"
-                          className="h-16 w-16 rounded-xl object-cover shrink-0 bg-gray-200 dark:bg-zinc-900"
-                        />
-                        <div className="space-y-1 text-left">
-                          <h4
-                            className="font-display font-semibold text-sm text-[#1F1F1F] dark:text-zinc-100 group-hover:text-[#1967D2] dark:group-hover:text-[#8AB4F8] transition-colors line-clamp-2 leading-snug"
-                            style={getArticleHeadingFontCss(art) ? { fontFamily: getArticleHeadingFontCss(art) } : undefined}
-                          >
-                            {art.title}
-                          </h4>
-                          <div className="text-xs font-sans text-[#5F6368] dark:text-zinc-400">
-                            {art.publishDate}
-                          </div>
-                        </div>
-                      </div>
-                    </Link>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Trending Articles */}
-            {trendingArticles.length > 0 && (
-              <div className="p-6 rounded-[24px] bg-[#F4F6F9] dark:bg-[#111217] border border-gray-200 dark:border-white/10 space-y-5 transition-colors duration-300">
-                <h3 className="font-display font-bold text-base text-[#1F1F1F] dark:text-white pb-3 border-b border-gray-200 dark:border-white/10 text-left">
-                  Trending Articles
-                </h3>
-
-                <div className="space-y-5">
-                  {trendingArticles.map((art, index) => (
-                    <Link
-                      key={art.id}
-                      href={getArticleLink(art)}
-                      className="block group"
-                    >
-                      <div className="flex gap-4 items-start">
-                        <span className="font-display text-xl font-bold text-[#1967D2]/75 dark:text-[#8AB4F8]/75 group-hover:text-[#1967D2] dark:group-hover:text-[#8AB4F8] transition-colors leading-none pt-0.5 shrink-0">
-                          0{index + 1}
-                        </span>
-                        <div className="space-y-1 text-left">
-                          <h4
-                            className="font-display font-semibold text-sm text-[#1F1F1F] dark:text-zinc-100 group-hover:text-[#1967D2] dark:group-hover:text-[#8AB4F8] transition-colors leading-snug line-clamp-2"
-                            style={getArticleHeadingFontCss(art) ? { fontFamily: getArticleHeadingFontCss(art) } : undefined}
-                          >
-                            {art.title}
-                          </h4>
-                          <div className="text-xs font-sans text-[#5F6368] dark:text-zinc-400">
-                            {art.publishDate}
-                          </div>
-                        </div>
-                      </div>
-                    </Link>
-                  ))}
-                </div>
-              </div>
-            )}
-
-          </aside>
-
+          {/* Right rail reserved for future vertical ad */}
+          <div className="hidden xl:block" aria-hidden="true" />
         </div>
+
+        {/* BOTTOM RECOMMENDATIONS: RELATED & TRENDING ARTICLES */}
+        {(relatedArticles.length > 0 || trendingArticles.length > 0) && (
+          <section
+            aria-label="More articles"
+            className="mt-14 pt-10 border-t border-gray-200/80 dark:border-white/10"
+          >
+            <div
+              className={`grid grid-cols-1 gap-6 ${
+                relatedArticles.length > 0 && trendingArticles.length > 0
+                  ? 'md:grid-cols-2'
+                  : 'max-w-[848px] mx-auto'
+              }`}
+            >
+              {/* Related Articles */}
+              {relatedArticles.length > 0 && (
+                <div className="p-6 rounded-[24px] bg-[#F4F6F9] dark:bg-[#111217] border border-gray-200 dark:border-white/10 space-y-5 transition-colors duration-300">
+                  <h3 className="font-display font-bold text-base text-[#1967D2] dark:text-[#8AB4F8] pb-3 border-b border-gray-200 dark:border-white/10 text-left">
+                    Related Articles
+                  </h3>
+                  
+                  <div className="space-y-4">
+                    {relatedArticles.map((art) => (
+                      <Link
+                        key={art.id}
+                        href={getArticleLink(art)}
+                        className="block group"
+                      >
+                        <div className="flex gap-3.5 items-start">
+                          <img
+                            src={art.thumbnail}
+                            alt={art.title}
+                            referrerPolicy="no-referrer"
+                            className="h-16 w-16 rounded-xl object-cover shrink-0 bg-gray-200 dark:bg-zinc-900"
+                          />
+                          <div className="space-y-1 text-left">
+                            <h4
+                              className="font-display font-semibold text-sm text-[#1F1F1F] dark:text-zinc-100 group-hover:text-[#1967D2] dark:group-hover:text-[#8AB4F8] transition-colors line-clamp-2 leading-snug"
+                              style={getArticleHeadingFontCss(art) ? { fontFamily: getArticleHeadingFontCss(art) } : undefined}
+                            >
+                              {art.title}
+                            </h4>
+                            <div className="text-xs font-sans text-[#5F6368] dark:text-zinc-400">
+                              {art.publishDate}
+                            </div>
+                          </div>
+                        </div>
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Trending Articles */}
+              {trendingArticles.length > 0 && (
+                <div className="p-6 rounded-[24px] bg-[#F4F6F9] dark:bg-[#111217] border border-gray-200 dark:border-white/10 space-y-5 transition-colors duration-300">
+                  <h3 className="font-display font-bold text-base text-[#1F1F1F] dark:text-white pb-3 border-b border-gray-200 dark:border-white/10 text-left">
+                    Trending Articles
+                  </h3>
+
+                  <div className="space-y-5">
+                    {trendingArticles.map((art, index) => (
+                      <Link
+                        key={art.id}
+                        href={getArticleLink(art)}
+                        className="block group"
+                      >
+                        <div className="flex gap-4 items-start">
+                          <span className="font-display text-xl font-bold text-[#1967D2]/75 dark:text-[#8AB4F8]/75 group-hover:text-[#1967D2] dark:group-hover:text-[#8AB4F8] transition-colors leading-none pt-0.5 shrink-0">
+                            0{index + 1}
+                          </span>
+                          <div className="space-y-1 text-left">
+                            <h4
+                              className="font-display font-semibold text-sm text-[#1F1F1F] dark:text-zinc-100 group-hover:text-[#1967D2] dark:group-hover:text-[#8AB4F8] transition-colors leading-snug line-clamp-2"
+                              style={getArticleHeadingFontCss(art) ? { fontFamily: getArticleHeadingFontCss(art) } : undefined}
+                            >
+                              {art.title}
+                            </h4>
+                            <div className="text-xs font-sans text-[#5F6368] dark:text-zinc-400">
+                              {art.publishDate}
+                            </div>
+                          </div>
+                        </div>
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </section>
+        )}
 
       </div>
 
