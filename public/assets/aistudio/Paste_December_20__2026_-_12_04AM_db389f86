@@ -1,0 +1,1470 @@
+<article class="aidellex-article" data-aidellex-mode="preview">
+
+<style>
+.aidellex-article {
+  width:100%;
+  color:inherit;
+  font-family:inherit;
+  font-size:16px;
+  line-height:1.75;
+}
+.aidellex-article * {box-sizing:border-box}
+.aidellex-article p {margin:15px 0;color:inherit}
+.aidellex-article h3 {font-size:17px;margin:22px 0 10px;color:inherit}
+.aidellex-article .article-title {
+  font-size:clamp(26px,4vw,35px);
+  line-height:1.2;
+  font-weight:800;
+  letter-spacing:-.8px;
+  margin:0 0 10px;
+}
+.aidellex-article .article-description {
+  font-size:15px;opacity:.72;margin:0 0 16px;
+}
+.aidellex-article .article-meta {
+  display:flex;flex-wrap:wrap;gap:18px;
+  font-size:12px;opacity:.65;
+}
+.aidellex-article .article-header-divider {
+  border:0;height:1px;background:currentColor;
+  opacity:.25;margin:20px 0 23px;
+}
+
+/* 16:9 GRADIENT REFERENCE CARD — TEXT ONLY */
+.aidellex-article .reference-card {
+  width:100%;
+  aspect-ratio:16/9;
+  border-radius:8px;
+  overflow:hidden;
+  position:relative;
+  margin:0 0 32px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  text-align:center;
+  color:#fff;
+  background:linear-gradient(110deg,#30234f 0%,#344d7c 100%);
+}
+.aidellex-article .reference-card-content {
+  position:relative;
+  z-index:1;
+  width:100%;
+  padding:7% 5%;
+  text-align:center;
+  color:#fff;
+}
+.aidellex-article .reference-card .reference-eyebrow {
+  display:block;
+  margin:0 0 34px;
+  color:rgba(224,220,255,.88);
+  font-size:clamp(9px,1.15vw,12px);
+  line-height:1.3;
+  font-weight:800;
+  letter-spacing:2px;
+}
+.aidellex-article .reference-card h2 {
+  color:#fff;
+  font-size:clamp(23px,3.3vw,36px);
+  line-height:1.2;
+  margin:0;
+  padding:0 12px 17px;
+  font-weight:800;
+  border-bottom:1px solid rgba(255,255,255,.13);
+}
+.aidellex-article .reference-card p {
+  color:rgba(255,255,255,.72);
+  font-size:clamp(12px,1.7vw,17px);
+  line-height:1.4;
+  margin:15px 10px 0;
+}
+
+/* SECTION HEADINGS */
+
+.aidellex-article .article-section {
+  width:100%;margin:31px 0 40px;
+}
+.aidellex-article .section-heading {
+  text-align:center;text-transform:uppercase;
+  font-size:20px;line-height:1.35;
+  font-weight:800;letter-spacing:.3px;
+  color:inherit;margin:0;padding:12px 4px;
+}
+.aidellex-article .heading-line {
+  width:100%;height:2px;border:0;margin:0;
+  background:linear-gradient(
+    to right,transparent 0%,
+    currentColor 10%,currentColor 90%,transparent 100%
+  );
+  opacity:.45;
+}
+
+/* SECTION IMAGES */
+
+.aidellex-article .section-image {
+  width:100%;aspect-ratio:16/9;
+  object-fit:cover;display:block;
+  border-radius:12px;margin:14px 0 19px;
+}
+.aidellex-article .section-image[hidden] {display:none}
+
+/* TABLES — clean dark striped layout */
+.aidellex-article .table-wrap {
+  width:100%;
+  overflow:hidden;
+  border:1px solid rgba(255,255,255,.10);
+  border-radius:15px;
+  margin:18px 0;
+  background:#121216;
+  color:#e9e9ed;
+}
+.aidellex-article table {
+  width:100%;
+  min-width:0;
+  table-layout:fixed;
+  border-collapse:collapse;
+  text-align:left;
+  font-size:13px;
+  line-height:1.45;
+  color:#e9e9ed;
+  background:#121216;
+}
+.aidellex-article thead th {
+  padding:15px 17px;
+  border:0;
+  border-bottom:1px solid rgba(255,255,255,.12);
+  background:#1b1b20;
+  color:#e8e8ec;
+  font-size:12px;
+  font-weight:800;
+  letter-spacing:.25px;
+  text-transform:uppercase;
+}
+.aidellex-article tbody td {
+  padding:14px 17px;
+  border:0;
+  border-bottom:1px solid rgba(255,255,255,.065);
+  vertical-align:middle;
+  color:#bfc0c7;
+  overflow-wrap:anywhere;
+}
+.aidellex-article tbody tr:nth-child(odd) td {background:#151519}
+.aidellex-article tbody tr:nth-child(even) td {background:#1a1a1e}
+.aidellex-article tbody tr:last-child td {border-bottom:0}
+.aidellex-article tbody td:first-child {
+  color:#e6e6eb;
+  font-weight:700;
+}
+/* BORDERLESS INFORMATION BOXES */
+
+.aidellex-article .info-grid {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:12px;margin:17px 0;
+}
+.aidellex-article .info-box {
+  padding:15px;
+  border:0;border-radius:11px;
+  background:rgba(128,128,128,.09);
+  min-width:0;
+}
+.aidellex-article .info-label {
+  display:block;font-size:12px;
+  opacity:.65;margin-bottom:5px;
+}
+.aidellex-article .info-value {
+  display:block;font-size:16px;
+  font-weight:750;overflow-wrap:anywhere;
+}
+.aidellex-article ul {padding-left:22px}
+.aidellex-article li {margin:7px 0}
+.aidellex-article .note {
+  padding:12px 15px;
+  background:rgba(128,128,128,.08);
+  border-radius:9px;font-size:13px;
+  opacity:.85;margin:16px 0;
+}
+
+
+/* SPECIFICATIONS CENTER-FOCUS CAROUSEL */
+.aidellex-article .aid-specs-carousel {
+  --spec-gap:14px;
+  position:relative;
+  width:100%;
+  margin:20px 0 10px;
+  overflow:hidden;
+  padding:12px 0 18px;
+  touch-action:pan-y;
+}
+.aidellex-article .aid-specs-track {
+  display:flex;
+  align-items:stretch;
+  gap:var(--spec-gap);
+  width:max-content;
+  margin:0 auto;
+  transform:translateX(0);
+  transition:transform .42s cubic-bezier(.2,.75,.25,1);
+  will-change:transform;
+}
+.aidellex-article .aid-spec-card {
+  width:min(72vw,330px);
+  min-height:260px;
+  flex:0 0 min(72vw,330px);
+  padding:22px 20px;
+  border-radius:18px;
+  color:#fff;
+  opacity:.48;
+  transform:scale(.88);
+  transition:transform .42s ease,opacity .42s ease,filter .42s ease;
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  overflow:hidden;
+  user-select:none;
+  -webkit-user-select:none;
+  box-shadow:0 12px 32px rgba(0,0,0,.14);
+}
+.aidellex-article .aid-spec-card.is-active {
+  opacity:1;
+  transform:scale(1);
+  filter:none;
+}
+.aidellex-article .aid-spec-card h3 {
+  color:#fff;
+  text-align:center;
+  font-size:19px;
+  line-height:1.3;
+  font-weight:800;
+  margin:0 0 18px;
+}
+.aidellex-article .aid-spec-card p {
+  color:rgba(255,255,255,.9);
+  font-size:14px;
+  line-height:1.65;
+  margin:7px 0;
+}
+.aidellex-article .aid-spec-card .spec-big {
+  display:block;
+  text-align:center;
+  font-size:27px;
+  line-height:1.2;
+  font-weight:850;
+  margin:5px 0;
+}
+.aidellex-article .aid-spec-card .spec-small {
+  display:block;
+  text-align:center;
+  font-size:12px;
+  opacity:.8;
+  margin:3px 0 12px;
+}
+.aidellex-article .aid-spec-card .spec-points {
+  list-style:none;
+  padding:0;
+  margin:0;
+}
+.aidellex-article .aid-spec-card .spec-points li {
+  font-size:13px;
+  line-height:1.55;
+  margin:8px 0;
+  padding-left:15px;
+  position:relative;
+}
+.aidellex-article .aid-spec-card .spec-points li::before {
+  content:"";
+  width:5px;height:5px;border-radius:50%;
+  background:rgba(255,255,255,.9);
+  position:absolute;left:0;top:.62em;
+}
+.aidellex-article .aid-spec-card.price-card {
+  justify-content:flex-start;
+}
+.aidellex-article .aid-spec-card .price-options {
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:10px;
+  margin-top:4px;
+}
+.aidellex-article .aid-spec-card .price-option {
+  padding:15px 9px;
+  border-radius:12px;
+  background:rgba(255,255,255,.13);
+  text-align:center;
+}
+.aidellex-article .aid-spec-card .price-value {
+  display:block;
+  font-size:22px;
+  line-height:1.25;
+  font-weight:850;
+  white-space:nowrap;
+}
+.aidellex-article .aid-spec-card .price-variant {
+  display:block;
+  font-size:11px;
+  line-height:1.4;
+  margin-top:8px;
+  opacity:.9;
+}
+.aidellex-article .aid-spec-controls {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:18px;
+  margin-top:8px;
+}
+.aidellex-article .aid-spec-arrow {
+  width:38px;height:38px;
+  border:1px solid currentColor;
+  border-radius:50%;
+  background:transparent;
+  color:inherit;
+  font-size:21px;
+  line-height:1;
+  cursor:pointer;
+  opacity:.8;
+}
+.aidellex-article .aid-spec-arrow:disabled {
+  opacity:.25;
+  cursor:default;
+}
+.aidellex-article .aid-spec-dots {
+  display:flex;
+  gap:6px;
+  align-items:center;
+}
+.aidellex-article .aid-spec-dot {
+  width:6px;height:6px;
+  border-radius:99px;
+  background:currentColor;
+  opacity:.25;
+}
+.aidellex-article .aid-spec-dot.is-active {
+  width:19px;
+  opacity:.85;
+}
+@media(max-width:600px) {
+  .aidellex-article .aid-spec-card {
+    width:78vw;
+    flex-basis:78vw;
+    min-height:245px;
+    padding:19px 17px;
+  }
+  .aidellex-article .aid-spec-card h3 {font-size:18px}
+  .aidellex-article .aid-spec-card .spec-grid {gap:12px 10px}
+  .aidellex-article .aid-spec-card .spec-item small {font-size:10px}
+  .aidellex-article .aid-spec-card .spec-item strong {font-size:12px}
+  .aidellex-article .aid-spec-card .price-value {font-size:19px}
+}
+
+/* SPECIFICATION CARD CONTENT — paired labels and values, no bullet list */
+.aidellex-article .aid-spec-card .spec-grid {
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:15px 14px;
+  width:100%;
+}
+.aidellex-article .aid-spec-card .spec-item {
+  min-width:0;
+  display:flex;
+  flex-direction:column;
+  gap:5px;
+  text-align:left;
+}
+.aidellex-article .aid-spec-card .spec-item small,
+.aidellex-article .aid-spec-card .price-option small {
+  display:block;
+  color:rgba(255,255,255,.68);
+  font-size:11px;
+  line-height:1.35;
+}
+.aidellex-article .aid-spec-card .spec-item strong {
+  display:block;
+  color:#fff;
+  font-size:13px;
+  line-height:1.4;
+  font-weight:750;
+  overflow-wrap:anywhere;
+}
+.aidellex-article .aid-spec-card .spec-note {
+  margin:16px 0 0;
+  padding-top:10px;
+  border-top:1px solid rgba(255,255,255,.18);
+  color:rgba(255,255,255,.72);
+  font-size:11px;
+  line-height:1.4;
+}
+.aidellex-article .aid-spec-card.price-card .price-options {
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+  margin-top:3px;
+}
+.aidellex-article .aid-spec-card.price-card .price-option {
+  width:100%;
+  padding:13px 14px;
+  border-radius:12px;
+  background:rgba(255,255,255,.13);
+  text-align:left;
+}
+.aidellex-article .aid-spec-card.price-card .price-value {
+  display:block;
+  color:#fff;
+  font-size:22px;
+  line-height:1.3;
+  font-weight:850;
+  margin-top:5px;
+}
+.aidellex-article .aid-spec-card.price-card .price-variant {
+  display:inline-block;
+  margin:5px 12px 0 0;
+  color:rgba(255,255,255,.72);
+  font-size:11px;
+  line-height:1.35;
+}
+.aidellex-article .aid-spec-card.price-card .spec-note {
+  margin-top:12px;
+}
+
+/* MOBILE */
+
+@media(max-width:600px) {
+  .aidellex-article {font-size:14px;line-height:1.68}
+  .aidellex-article p {font-size:13.5px}
+  .aidellex-article .section-heading {font-size:17px}
+  .aidellex-article .info-grid {gap:9px}
+  .aidellex-article .info-box {padding:11px}
+  .aidellex-article table {font-size:10.5px}
+  .aidellex-article th,
+  .aidellex-article td {
+    padding:7px 6px;
+    overflow-wrap:anywhere;
+    word-break:normal;
+  }
+}
+
+
+@media(max-width:600px) {
+  .aidellex-article {font-size:14.5px;line-height:1.7}
+  .aidellex-article .table-wrap {border-radius:12px;margin:14px 0}
+  .aidellex-article table {font-size:11.5px}
+  .aidellex-article thead th {font-size:10.5px;padding:11px 9px}
+  .aidellex-article tbody td {padding:11px 9px;font-size:11.5px}
+  .aidellex-article .aid-spec-card .spec-points li {
+    font-size:12px;line-height:1.5;margin:7px 0;
+  }
+}
+
+/* FINAL SPEC CARD REFINEMENT */
+.aidellex-article .aid-spec-card {
+  width:min(78vw, 430px);
+  flex:0 0 min(78vw, 430px);
+  min-height:330px;
+  padding:30px 30px;
+  border-radius:20px;
+}
+.aidellex-article .aid-spec-card h3 {
+  font-size:27px;
+  line-height:1.25;
+  margin:0 0 25px;
+  letter-spacing:-.45px;
+}
+.aidellex-article .aid-spec-card .spec-points {
+  display:flex;
+  flex-direction:column;
+  gap:13px;
+}
+.aidellex-article .aid-spec-card .spec-points li {
+  display:flex;
+  flex-direction:column;
+  align-items:flex-start;
+  gap:3px;
+  font-size:14px;
+  line-height:1.35;
+  margin:0;
+  padding-left:17px;
+}
+.aidellex-article .aid-spec-card .spec-points li::before {
+  width:5px;
+  height:5px;
+  top:7px;
+}
+.aidellex-article .aid-spec-card .spec-points li strong {
+  display:block;
+  color:rgba(255,255,255,.98);
+  font-size:15px;
+  line-height:1.35;
+  font-weight:800;
+}
+.aidellex-article .aid-spec-card .spec-points li span {
+  display:block;
+  color:rgba(255,255,255,.70);
+  font-size:12px;
+  line-height:1.4;
+  font-weight:500;
+}
+.aidellex-article .aid-spec-card .spec-note {
+  margin-top:20px;
+  padding-top:12px;
+  font-size:12px;
+}
+.aidellex-article .aid-spec-card.price-card {
+  min-height:330px;
+  padding:27px 25px;
+}
+.aidellex-article .aid-spec-card.price-card h3 {
+  font-size:27px;
+  margin-bottom:19px;
+}
+.aidellex-article .aid-spec-card.price-card .price-option {
+  padding:12px 14px;
+}
+@media(max-width:600px) {
+  .aidellex-article .aid-spec-card {
+    width:84vw;
+    flex-basis:84vw;
+    min-height:320px;
+    padding:25px 22px;
+    border-radius:19px;
+  }
+  .aidellex-article .aid-spec-card h3 {
+    font-size:25px;
+    margin-bottom:22px;
+  }
+  .aidellex-article .aid-spec-card .spec-points {
+    gap:12px;
+  }
+  .aidellex-article .aid-spec-card .spec-points li strong {
+    font-size:14px;
+  }
+  .aidellex-article .aid-spec-card .spec-points li span {
+    font-size:11px;
+  }
+  .aidellex-article .aid-spec-card .spec-note {
+    font-size:11px;
+    margin-top:17px;
+  }
+  .aidellex-article .aid-spec-card.price-card h3 {
+    font-size:25px;
+  }
+}
+
+
+/* TABLE FINISH — ONE SINGLE ROUNDED OUTER BORDER */
+.aidellex-article .table-wrap {
+  width:100%;
+  overflow:hidden;
+  border:1px solid rgba(255,255,255,.13);
+  border-radius:17px;
+  background:#121216;
+  isolation:isolate;
+}
+.aidellex-article .table-wrap table {
+  display:table;
+  width:100%;
+  min-width:0;
+  margin:0;
+  border:0 !important;
+  border-radius:0 !important;
+  border-collapse:collapse !important;
+  border-spacing:0 !important;
+  overflow:visible;
+  background:#121216;
+}
+.aidellex-article .table-wrap thead th {
+  border-top:0 !important;
+  border-left:0 !important;
+  border-right:0 !important;
+  border-bottom:1px solid rgba(255,255,255,.12) !important;
+  border-radius:0 !important;
+}
+.aidellex-article .table-wrap tbody td {
+  border-top:0 !important;
+  border-left:0 !important;
+  border-right:0 !important;
+  border-bottom:1px solid rgba(255,255,255,.065) !important;
+  border-radius:0 !important;
+}
+.aidellex-article .table-wrap tbody tr:last-child td {
+  border-bottom:0 !important;
+}
+</style>
+
+<!-- ARTICLE HEADER -->
+
+<header class="article-header">
+  <h1 class="article-title">Xiaomi 18 Pro · Review</h1>
+  <p class="article-description">
+    A detailed review of Xiaomi's flagship smartphone featuring
+    dual 200MP Leica cameras, a dual-display design, Snapdragon
+    8 Elite Gen 6 performance and advanced AI capabilities.
+  </p>
+  <div class="article-meta">
+    <span>Technology</span>
+    <span>Product Review</span>
+    <span>12 min read</span>
+  </div>
+</header>
+
+<hr class="article-header-divider">
+
+<!-- 16:9 OPENING REFERENCE CARD -->
+
+<div class="reference-card">
+  <div class="reference-card-content">
+    <span class="reference-eyebrow">INTRODUCING THE NEXT PRO EXPERIENCE</span>
+    <h2>Xiaomi 18 Pro</h2>
+    <p>BACK FOR MORE</p>
+  </div>
+</div>
+
+<!-- INTRODUCTION -->
+
+<section class="article-section">
+<hr class="heading-line">
+<h2 class="section-heading">Introduction</h2>
+<hr class="heading-line">
+
+<div class="aidellex-section" data-aidellex-section="Introduction">
+<p>
+The Xiaomi 18 Pro brings a distinctive approach to flagship
+smartphone design with its combination of a compact 6.4-inch
+front display and an additional 2.7-inch AMOLED screen on
+the rear. Developed around Xiaomi's Leica camera partnership,
+the device combines two 200MP rear cameras, a 50MP ultra-wide
+camera and a Snapdragon 8 Elite Gen 6 processor.
+</p>
+<p>
+One of its most interesting features is the secondary rear
+display, which works as an additional interface for notifications,
+useful information and camera previews. It also allows users
+to frame selfies using the main rear camera system.
+</p>
+<p>
+The smartphone further features a 6,000mAh silicon-carbon
+battery, 90W wired charging, 50W wireless charging and
+Xiaomi HyperAI features with Google Gemini integration.
+Together, these specifications position the Xiaomi 18 Pro
+as a feature-focused compact flagship.
+</p>
+</div>
+</section>
+
+<!-- SPECIFICATIONS: intentionally excluded from automatic image controls -->
+<section class="article-section aid-specifications">
+<hr class="heading-line">
+<h2 class="section-heading">Specifications</h2>
+<hr class="heading-line">
+<div class="aid-specs-carousel" data-spec-carousel>
+  <div class="aid-specs-track">
+    <article class="aid-spec-card" style="background:linear-gradient(145deg,#183b66,#276b91)">
+      <h3>Display</h3>
+      <ul class="spec-points"><li><strong>Front</strong><span>6.4-inch AMOLED</span></li><li><strong>Rear</strong><span>2.7-inch AMOLED</span></li><li><strong>Refresh Rate</strong><span>1–120Hz</span></li><li><strong>Peak Brightness</strong><span>4,000 nits</span></li></ul>
+      <p class="spec-note">Dual Display Technology</p>
+    </article>
+    <article class="aid-spec-card" style="background:linear-gradient(145deg,#4b285e,#884b91)">
+      <h3>Back Display</h3>
+      <ul class="spec-points"><li><strong>Display Size</strong><span>2.7-inch AMOLED</span></li><li><strong>Resolution</strong><span>912 × 596</span></li><li><strong>Refresh Rate</strong><span>1–120Hz</span></li><li><strong>Peak Brightness</strong><span>4,000 nits</span></li><li><strong>Pixel Density</strong><span>400 PPI</span></li><li><strong>Protection</strong><span>Gorilla Glass Victus 2</span></li></ul>
+      
+    </article>
+    <article class="aid-spec-card" style="background:linear-gradient(145deg,#5a3425,#a65d38)">
+      <h3>Performance</h3>
+      <ul class="spec-points"><li><strong>Processor</strong><span>Snapdragon 8 Elite Gen 6</span></li><li><strong>Manufacturing</strong><span>2nm</span></li><li><strong>CPU</strong><span>2 + 6 Cores</span></li><li><strong>GPU</strong><span>Adreno GPU</span></li></ul>
+      <p class="spec-note">Qualcomm AI Engine</p>
+    </article>
+    <article class="aid-spec-card" style="background:linear-gradient(145deg,#203e40,#27645f)">
+      <h3>Rear Camera</h3>
+      <ul class="spec-points"><li><strong>Main Camera</strong><span>200MP</span></li><li><strong>Telephoto</strong><span>200MP</span></li><li><strong>Ultra-Wide</strong><span>50MP</span></li><li><strong>Camera Optics</strong><span>Leica Summilux</span></li></ul>
+      <p class="spec-note">OIS on Main &amp; Telephoto</p>
+    </article>
+    <article class="aid-spec-card" style="background:linear-gradient(145deg,#183b66,#276b91)">
+      <h3>Video Recording</h3>
+      <ul class="spec-points"><li><strong>Maximum Resolution</strong><span>8K at 30fps</span></li><li><strong>4K Dolby Vision</strong><span>Up to 120fps</span></li><li><strong>Slow Motion</strong><span>Up to 1920fps</span></li><li><strong>Video Format</strong><span>Dolby Vision / Log</span></li></ul>
+      
+    </article>
+    <article class="aid-spec-card" style="background:linear-gradient(145deg,#4b285e,#884b91)">
+      <h3>Front Camera</h3>
+      <ul class="spec-points"><li><strong>Resolution</strong><span>50MP</span></li><li><strong>Autofocus</strong><span>Supported</span></li><li><strong>Aperture</strong><span>f/2.2</span></li><li><strong>Video</strong><span>4K Dolby Vision</span></li></ul>
+      
+    </article>
+    <article class="aid-spec-card" style="background:linear-gradient(145deg,#5a3425,#a65d38)">
+      <h3>Battery</h3>
+      <ul class="spec-points"><li><strong>Capacity</strong><span>6,000mAh</span></li><li><strong>Battery Type</strong><span>Silicon-Carbon</span></li><li><strong>Wired Charging</strong><span>90W</span></li><li><strong>Wireless Charging</strong><span>50W</span></li></ul>
+      
+    </article>
+    <article class="aid-spec-card" style="background:linear-gradient(145deg,#203e40,#27645f)">
+      <h3>Charging</h3>
+      <ul class="spec-points"><li><strong>Wired</strong><span>90W HyperCharge</span></li><li><strong>Wireless</strong><span>50W HyperCharge</span></li><li><strong>Battery</strong><span>6,000mAh</span></li><li><strong>Charger</strong><span>Not Included</span></li></ul>
+      
+    </article>
+    <article class="aid-spec-card" style="background:linear-gradient(145deg,#183b66,#276b91)">
+      <h3>Storage</h3>
+      <ul class="spec-points"><li><strong>Variant 1</strong><span>12GB + 256GB</span></li><li><strong>Variant 2</strong><span>12GB + 512GB</span></li><li><strong>RAM Type</strong><span>LPDDR5X</span></li><li><strong>Storage Type</strong><span>UFS 4.1</span></li></ul>
+      
+    </article>
+    <article class="aid-spec-card" style="background:linear-gradient(145deg,#4b285e,#884b91)">
+      <h3>Connectivity</h3>
+      <ul class="spec-points"><li><strong>Wi-Fi</strong><span>Wi-Fi 7</span></li><li><strong>Bluetooth</strong><span>6.0</span></li><li><strong>NFC</strong><span>Supported</span></li><li><strong>SIM</strong><span>Dual SIM / eSIM</span></li></ul>
+      
+    </article>
+    <article class="aid-spec-card" style="background:linear-gradient(145deg,#5a3425,#a65d38)">
+      <h3>Software</h3>
+      <ul class="spec-points"><li><strong>Operating System</strong><span>HyperOS 4</span></li><li><strong>AI Features</strong><span>Xiaomi HyperAI</span></li><li><strong>AI Assistant</strong><span>Gemini</span></li><li><strong>Search</strong><span>Circle to Search</span></li></ul>
+      
+    </article>
+    <article class="aid-spec-card" style="background:linear-gradient(145deg,#203e40,#27645f)">
+      <h3>Design &amp; Protection</h3>
+      <ul class="spec-points"><li><strong>Protection</strong><span>IP68</span></li><li><strong>Fingerprint</strong><span>Ultrasonic</span></li><li><strong>Face Unlock</strong><span>AI Face Unlock</span></li><li><strong>Audio</strong><span>Dolby Atmos</span></li></ul>
+      
+    </article>
+    <article class="aid-spec-card price-card" style="background:linear-gradient(145deg,#303b50,#202938)">
+      <h3>Price</h3>
+      <div class="price-options">
+        <div class="price-option">
+          <small>12GB + 256GB</small>
+          <strong class="price-value">₹86,000</strong>
+          <span class="price-variant">CNY 5,999</span>
+          <span class="price-variant">256GB Storage</span>
+        </div>
+        <div class="price-option">
+          <small>12GB + 512GB</small>
+          <strong class="price-value">₹1,00,000</strong>
+          <span class="price-variant">CNY 6,999</span>
+          <span class="price-variant">512GB Storage</span>
+        </div>
+      </div>
+      <p class="spec-note">LPDDR5X RAM · UFS 4.1 Storage</p>
+    </article>
+  </div>
+  <div class="aid-spec-controls">
+    <button class="aid-spec-arrow" type="button" data-spec-prev aria-label="Previous specification">‹</button>
+    <div class="aid-spec-dots" data-spec-dots aria-hidden="true"></div>
+    <button class="aid-spec-arrow" type="button" data-spec-next aria-label="Next specification">›</button>
+  </div>
+</div>
+</section>
+
+<!-- DISPLAY -->
+
+<section class="article-section">
+<hr class="heading-line">
+<h2 class="section-heading">Display</h2>
+<hr class="heading-line">
+
+<div class="aidellex-section" data-aidellex-section="Display">
+  <figure className="aidellex-article-figure">
+    <img src="https://xftdvhmuzylwzdcmrefk.supabase.co/storage/v1/object/public/article-images/inline/1797704690440-87dc783673cb.webp" alt="Landscape Smartphone with Abstract Blue Wallpaper (1)" loading="lazy" decoding="async" />
+  </figure>
+<p>
+The Xiaomi 18 Pro uses a 6.4-inch Xiaomi Privacy Display
+with a resolution of 2436 × 1120 pixels. The LTPO panel
+supports an adaptive refresh rate from 1Hz to 120Hz,
+helping balance smooth visuals and power efficiency.
+</p>
+<p>
+The front display supports 12-bit colour depth, BT.2020
+colour gamut, HDR10+, Dolby Vision and Xiaomi HyperRGB 2.0.
+Its advertised multi-scenario peak brightness reaches
+4,000 nits. The screen also includes DC dimming and
+TÜV Rheinland eye-care certifications.
+</p>
+<p>
+The Xiaomi Privacy Display is designed to restrict viewing
+angles when required, helping protect sensitive information
+from people viewing the screen from the sides.
+</p>
+
+<h3>Front Display Specifications</h3>
+<div class="info-grid">
+<div class="info-box"><span class="info-label">Display Size</span><span class="info-value">6.4 inches</span></div>
+<div class="info-box"><span class="info-label">Resolution</span><span class="info-value">2436 × 1120</span></div>
+<div class="info-box"><span class="info-label">Refresh Rate</span><span class="info-value">1–120Hz LTPO</span></div>
+<div class="info-box"><span class="info-label">Peak Brightness</span><span class="info-value">4,000 nits</span></div>
+<div class="info-box"><span class="info-label">Colour Depth</span><span class="info-value">12-bit</span></div>
+<div class="info-box"><span class="info-label">Touch Sampling</span><span class="info-value">Up to 300Hz</span></div>
+</div>
+
+</div>
+</section>
+
+<!-- BACK DISPLAY -->
+
+<section class="article-section">
+<hr class="heading-line">
+<h2 class="section-heading">Back Display</h2>
+<hr class="heading-line">
+
+<div class="aidellex-section" data-aidellex-section="Back Display">
+<p>
+The Xiaomi 18 Pro includes a 2.7-inch AMOLED display on the rear,
+integrated into the camera module. It gives users quick access
+to useful information without opening the main display.
+</p>
+<p>
+The rear screen can show the time, weather and navigation information,
+while supported interactive features add quick controls and at-a-glance
+updates. It can also act as a live preview when taking photos or videos
+with the rear camera system.
+</p>
+<p>
+With a 1–120Hz refresh rate and up to 4,000 nits peak brightness,
+the secondary screen is designed to remain smooth and readable
+in different lighting conditions.
+</p>
+
+<h3>Back Display Specifications</h3>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Feature</th><th>Specifications</th></tr></thead>
+<tbody>
+<tr><td>Display Size</td><td>2.7 inches</td></tr>
+<tr><td>Display Type</td><td>AMOLED</td></tr>
+<tr><td>Resolution</td><td>912 × 596 pixels</td></tr>
+<tr><td>Refresh Rate</td><td>1–120Hz</td></tr>
+<tr><td>Peak Brightness</td><td>Up to 4,000 nits</td></tr>
+<tr><td>Protection</td><td>Corning Gorilla Glass Victus 2</td></tr>
+<tr><td>Useful Features</td><td>Time, weather, navigation information and interactive features</td></tr>
+<tr><td>Camera Function</td><td>Rear-camera photo and video preview</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</section>
+
+<!-- DESIGN -->
+
+<section class="article-section">
+<hr class="heading-line">
+<h2 class="section-heading">Design &amp; Build</h2>
+<hr class="heading-line">
+
+<div class="aidellex-section" data-aidellex-section="Design &amp; Build">
+<p>
+The Xiaomi 18 Pro features a compact body with a distinctive
+rear camera arrangement and a secondary AMOLED display.
+Its design combines an aluminium middle frame with
+a carefully shaped body and premium finishing.
+</p>
+<p>
+The phone measures 151.8mm in height and 72mm in width.
+Its thickness varies slightly depending on the selected
+colour, with the Cosmic Blue finish being marginally thicker.
+</p>
+
+<h3>Dimensions &amp; Weight</h3>
+<div class="info-grid">
+<div class="info-box"><span class="info-label">Height</span><span class="info-value">151.8mm</span></div>
+<div class="info-box"><span class="info-label">Width</span><span class="info-value">72mm</span></div>
+<div class="info-box"><span class="info-label">Thickness</span><span class="info-value">8.46–8.56mm</span></div>
+<div class="info-box"><span class="info-label">Weight</span><span class="info-value">198–203g</span></div>
+</div>
+
+<h3>Available Colours</h3>
+<div class="info-grid">
+<div class="info-box"><span class="info-label">Colour 01</span><span class="info-value">White</span></div>
+<div class="info-box"><span class="info-label">Colour 02</span><span class="info-value">Black</span></div>
+<div class="info-box"><span class="info-label">Colour 03</span><span class="info-value">Cosmic Blue</span></div>
+<div class="info-box"><span class="info-label">Colour 04</span><span class="info-value">Velvet Red</span></div>
+</div>
+<p>
+White, Black and Velvet Red versions weigh 198g and
+measure 8.46mm in thickness. Cosmic Blue measures
+8.56mm thick and weighs 203g.
+</p>
+</div>
+</section>
+
+<!-- CAMERA -->
+
+<section class="article-section">
+<hr class="heading-line">
+<h2 class="section-heading">Camera System</h2>
+<hr class="heading-line">
+
+<div class="aidellex-section" data-aidellex-section="Camera System">
+<p>
+The Xiaomi 18 Pro features a Leica Summilux triple-camera
+system with two 200MP sensors. The main camera is designed
+for detailed everyday photography, while the telephoto
+camera provides optical zoom and close-up photography.
+A 50MP ultra-wide camera completes the rear setup.
+</p>
+
+<h3>Rear Camera Specifications</h3>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Camera</th><th>Specifications</th></tr></thead>
+<tbody>
+<tr><td>Main Camera</td><td>200MP Light Fusion 960, f/1.67, 23mm, OIS, 1/1.28-inch sensor</td></tr>
+<tr><td>Telephoto</td><td>200MP Samsung HP5, f/2.4, 75mm, OIS, 3.2x optical zoom</td></tr>
+<tr><td>Ultra-Wide</td><td>50MP OmniVision OV51D, f/2.4, 102° field of view</td></tr>
+</tbody>
+</table>
+</div>
+
+<p>
+The main and telephoto cameras support 16-in-1 pixel
+combining. The telephoto camera additionally supports
+close focusing for telemacro photography.
+</p>
+
+<h3>Rear Camera Features</h3>
+<ul>
+<li>Leica Authentic Look and Leica Vibrant Look.</li>
+<li>Original photographic style and Leica filters.</li>
+<li>200MP high-resolution photography.</li>
+<li>Xiaomi ProFocus with motion and eye tracking.</li>
+<li>Portrait mode and portrait fill light.</li>
+<li>Super Macro and Supermoon modes.</li>
+<li>RAW and HEIF image capture.</li>
+<li>Digital zoom up to 120x.</li>
+<li>Back Display camera preview.</li>
+<li>Fastshot and Xiaomi ProCut.</li>
+</ul>
+
+<h3>Front Camera</h3>
+<p>
+The front camera uses a 50MP autofocus sensor with an
+f/2.2 aperture, a 21mm equivalent focal length and
+a 90-degree field of view. It supports HDR, portrait
+photography and several selfie capture options.
+</p>
+
+<div class="info-grid">
+<div class="info-box"><span class="info-label">Front Resolution</span><span class="info-value">50MP</span></div>
+<div class="info-box"><span class="info-label">Aperture</span><span class="info-value">f/2.2</span></div>
+<div class="info-box"><span class="info-label">Field of View</span><span class="info-value">90°</span></div>
+<div class="info-box"><span class="info-label">Autofocus</span><span class="info-value">Supported</span></div>
+</div>
+
+<h3>Front Camera Features</h3>
+<ul>
+<li>HDR and Portrait mode.</li>
+<li>Live Moment photography.</li>
+<li>Palm and voice shutter.</li>
+<li>Selfie timer and timed burst.</li>
+<li>Video teleprompter.</li>
+<li>Slow-motion and time-lapse selfie.</li>
+</ul>
+</div>
+</section>
+
+<!-- VIDEO -->
+
+<section class="article-section">
+<hr class="heading-line">
+<h2 class="section-heading">Video Recording</h2>
+<hr class="heading-line">
+
+<div class="aidellex-section" data-aidellex-section="Video Recording">
+<p>
+The Xiaomi 18 Pro supports high-resolution video recording
+across its rear camera system. The main and telephoto
+cameras support 8K recording, while selected rear cameras
+offer 4K recording at up to 120FPS.
+</p>
+
+<h3>Rear Video Recording</h3>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Resolution</th><th>Frame Rate</th></tr></thead>
+<tbody>
+<tr><td>8K</td><td>30FPS</td></tr>
+<tr><td>4K</td><td>30 / 60 / 120FPS</td></tr>
+<tr><td>2.8K</td><td>Up to 60FPS</td></tr>
+<tr><td>1080p</td><td>30 / 60FPS</td></tr>
+<tr><td>720p</td><td>30FPS</td></tr>
+</tbody>
+</table>
+</div>
+
+<h3>Slow Motion Recording</h3>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Resolution</th><th>Supported FPS</th></tr></thead>
+<tbody>
+<tr><td>1080p</td><td>120, 240, 960FPS</td></tr>
+<tr><td>720p</td><td>120, 240, 480, 960, 1920FPS</td></tr>
+</tbody>
+</table>
+</div>
+
+<h3>Front Video Recording</h3>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Resolution</th><th>Frame Rate</th></tr></thead>
+<tbody>
+<tr><td>4K</td><td>30 / 60FPS</td></tr>
+<tr><td>1080p</td><td>30 / 60FPS</td></tr>
+<tr><td>720p</td><td>30FPS</td></tr>
+</tbody>
+</table>
+</div>
+
+<p>
+The device also supports Dolby Vision recording on
+supported modes, video teleprompter, Night Video,
+Time-lapse, Multicam setup and a four-microphone array.
+</p>
+</div>
+</section>
+
+<!-- STORAGE -->
+
+<section class="article-section">
+<hr class="heading-line">
+<h2 class="section-heading">Storage</h2>
+<hr class="heading-line">
+
+<div class="aidellex-section" data-aidellex-section="Storage">
+<p>
+The Xiaomi 18 Pro uses LPDDR5X memory and UFS 4.1
+internal storage. These memory standards are designed
+to provide fast application loading, data transfers
+and smooth multitasking.
+</p>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Variant</th><th>RAM</th><th>Storage</th></tr></thead>
+<tbody>
+<tr><td>Base</td><td>12GB</td><td>256GB</td></tr>
+<tr><td>Higher Storage</td><td>12GB</td><td>512GB</td></tr>
+</tbody>
+</table>
+</div>
+<p>
+The published Global specifications list two configurations:
+12GB + 256GB and 12GB + 512GB. China-market configurations
+may differ. A microSD expansion slot is not listed.
+</p>
+</div>
+</section>
+
+<!-- PERFORMANCE -->
+
+<section class="article-section">
+<hr class="heading-line">
+<h2 class="section-heading">Performance</h2>
+<hr class="heading-line">
+
+<div class="aidellex-section" data-aidellex-section="Performance">
+<p>
+The Xiaomi 18 Pro is powered by the Snapdragon 8 Elite
+Gen 6 processor, manufactured using a 2nm process.
+Its octa-core CPU combines two Prime cores with six
+Performance cores to handle demanding applications
+and multitasking.
+</p>
+<div class="info-grid">
+<div class="info-box"><span class="info-label">Chipset</span><span class="info-value">Snapdragon 8 Elite Gen 6</span></div>
+<div class="info-box"><span class="info-label">Process</span><span class="info-value">2nm</span></div>
+<div class="info-box"><span class="info-label">CPU</span><span class="info-value">8-Core Oryon</span></div>
+<div class="info-box"><span class="info-label">AI Platform</span><span class="info-value">Qualcomm AI Engine</span></div>
+</div>
+<h3>CPU Architecture</h3>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Core Type</th><th>Configuration</th></tr></thead>
+<tbody>
+<tr><td>Prime Cores</td><td>2 Cores</td></tr>
+<tr><td>Performance Cores</td><td>6 Cores</td></tr>
+<tr><td>Total</td><td>8 Cores</td></tr>
+</tbody>
+</table>
+</div>
+<p>
+Graphics processing is handled by an Adreno GPU.
+The Xiaomi 3D IceLoop cooling system is designed to
+manage heat during demanding workloads. The exact
+GPU model and clock speeds should be checked against
+the final regional specification sheet.
+</p>
+</div>
+</section>
+
+<!-- GAMING -->
+
+<section class="article-section">
+<hr class="heading-line">
+<h2 class="section-heading">Gaming</h2>
+<hr class="heading-line">
+
+<div class="aidellex-section" data-aidellex-section="Gaming">
+<p>
+The Snapdragon 8 Elite Gen 6 platform gives the Xiaomi
+18 Pro a flagship-oriented gaming foundation. Its
+high-performance CPU and Adreno graphics platform
+are designed to handle demanding mobile games.
+</p>
+<p>
+The Xiaomi 3D IceLoop cooling system is an important
+part of its thermal management. However, sustained
+gaming performance depends on the game, graphics
+settings, room temperature and software optimisation.
+</p>
+<h3>Gaming Hardware</h3>
+<div class="info-grid">
+<div class="info-box"><span class="info-label">Processor</span><span class="info-value">Snapdragon 8 Elite Gen 6</span></div>
+<div class="info-box"><span class="info-label">Graphics</span><span class="info-value">Adreno GPU</span></div>
+<div class="info-box"><span class="info-label">Cooling</span><span class="info-value">3D IceLoop</span></div>
+<div class="info-box"><span class="info-label">Display Refresh</span><span class="info-value">Up to 120Hz</span></div>
+</div>
+<p>
+No independently verified game-by-game FPS results
+are included in Xiaomi's supplied specification sheet.
+Therefore, actual FPS performance should be evaluated
+through dedicated gameplay testing rather than estimated
+numbers.
+</p>
+</div>
+</section>
+
+<!-- BATTERY -->
+
+<section class="article-section">
+<hr class="heading-line">
+<h2 class="section-heading">Battery</h2>
+<hr class="heading-line">
+
+<div class="aidellex-section" data-aidellex-section="Battery">
+<p>
+The Xiaomi 18 Pro is equipped with a 6,000mAh
+silicon-carbon battery in its Global specification.
+This battery technology is designed to provide
+high energy density while accommodating a large
+capacity inside a compact smartphone.
+</p>
+<div class="info-grid">
+<div class="info-box"><span class="info-label">Capacity</span><span class="info-value">6,000mAh</span></div>
+<div class="info-box"><span class="info-label">Technology</span><span class="info-value">Silicon-Carbon</span></div>
+<div class="info-box"><span class="info-label">Wired Charging</span><span class="info-value">90W</span></div>
+<div class="info-box"><span class="info-label">Wireless Charging</span><span class="info-value">50W</span></div>
+</div>
+<p>
+The actual battery backup will depend on screen brightness,
+refresh rate, camera usage, gaming and network conditions.
+The China-market battery configuration is different
+from the Global specification.
+</p>
+</div>
+</section>
+
+<!-- CHARGING -->
+
+<section class="article-section">
+<hr class="heading-line">
+<h2 class="section-heading">Ports &amp; Charging</h2>
+<hr class="heading-line">
+
+<div class="aidellex-section" data-aidellex-section="Ports &amp; Charging">
+<p>
+The Xiaomi 18 Pro supports 90W wired HyperCharge
+and 50W wireless HyperCharge in the supplied
+Global and India specification. It also supports
+several charging protocols for compatible chargers.
+</p>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Charging Feature</th><th>Specification</th></tr></thead>
+<tbody>
+<tr><td>Wired Charging</td><td>90W HyperCharge</td></tr>
+<tr><td>Wireless Charging</td><td>50W HyperCharge</td></tr>
+<tr><td>Reverse Wireless</td><td>Supported</td></tr>
+<tr><td>Charging Protocols</td><td>QC 3+, QC 3.0, QC 2.0, PD 3.0, PD 2.0</td></tr>
+<tr><td>Charging Port</td><td>USB Type-C</td></tr>
+</tbody>
+</table>
+</div>
+<p>
+The China version advertises different wired charging
+specifications. Xiaomi notes that a power adapter is
+not included in certain regional retail packages.
+Buyers should check the local package contents before
+purchasing a charger separately.
+</p>
+</div>
+</section>
+
+<!-- SOFTWARE -->
+
+<section class="article-section">
+<hr class="heading-line">
+<h2 class="section-heading">Software &amp; OS</h2>
+<hr class="heading-line">
+
+<div class="aidellex-section" data-aidellex-section="Software &amp; OS">
+<p>
+The Xiaomi 18 Pro runs Xiaomi HyperOS 4 and integrates
+Xiaomi HyperAI features alongside Google Gemini.
+These features are designed to provide AI-assisted
+writing, searching, translation and creative tools.
+</p>
+<h3>AI Features</h3>
+<div class="info-grid">
+<div class="info-box"><span class="info-label">AI Writing</span><span class="info-value">Supported</span></div>
+<div class="info-box"><span class="info-label">Speech Recognition</span><span class="info-value">Supported</span></div>
+<div class="info-box"><span class="info-label">AI Interpreter</span><span class="info-value">Supported</span></div>
+<div class="info-box"><span class="info-label">AI Search</span><span class="info-value">Supported</span></div>
+<div class="info-box"><span class="info-label">AI Wallpapers</span><span class="info-value">Supported</span></div>
+<div class="info-box"><span class="info-label">AI Assistant</span><span class="info-value">Google Gemini</span></div>
+</div>
+<p>
+Additional features include Circle to Search with Google
+and AI Creativity Assistant tools. Feature availability
+may vary by language, region, device configuration
+and software version.
+</p>
+</div>
+</section>
+
+<!-- CONNECTIVITY -->
+
+<section class="article-section">
+<hr class="heading-line">
+<h2 class="section-heading">Connectivity &amp; Security</h2>
+<hr class="heading-line">
+
+<div class="aidellex-section" data-aidellex-section="Connectivity &amp; Security">
+<p>
+The Xiaomi 18 Pro supports modern wireless connectivity
+and several network technologies. Its connectivity
+package includes Wi-Fi 7 capability, Bluetooth 6.0,
+NFC and dual-SIM support, depending on regional
+availability.
+</p>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Feature</th><th>Details</th></tr></thead>
+<tbody>
+<tr><td>Wi-Fi</td><td>Wi-Fi 7 capability</td></tr>
+<tr><td>Bluetooth</td><td>Bluetooth 6.0</td></tr>
+<tr><td>NFC</td><td>Supported</td></tr>
+<tr><td>SIM</td><td>Dual Nano SIM / eSIM combinations by region</td></tr>
+<tr><td>Fingerprint</td><td>Ultrasonic In-Display</td></tr>
+<tr><td>Face Unlock</td><td>AI Face Unlock</td></tr>
+<tr><td>IR Blaster</td><td>Supported</td></tr>
+</tbody>
+</table>
+</div>
+<p>
+The device also includes GPS, Galileo, GLONASS, QZSS
+and NavIC positioning support, together with sensors
+such as an accelerometer, gyroscope, compass,
+proximity sensor and barometer.
+</p>
+</div>
+</section>
+
+<!-- DURABILITY -->
+
+<section class="article-section">
+<hr class="heading-line">
+<h2 class="section-heading">Durability</h2>
+<hr class="heading-line">
+
+<div class="aidellex-section" data-aidellex-section="Durability">
+<p>
+The Xiaomi 18 Pro carries an IP68 dust and water
+resistance rating under specified laboratory
+test conditions. The front display is protected
+by Xiaomi Shield Glass 3.0, while the secondary
+rear display uses Corning Gorilla Glass Victus 2.
+</p>
+<div class="info-grid">
+<div class="info-box"><span class="info-label">Water &amp; Dust Rating</span><span class="info-value">IP68</span></div>
+<div class="info-box"><span class="info-label">Front Protection</span><span class="info-value">Shield Glass 3.0</span></div>
+<div class="info-box"><span class="info-label">Rear Display Protection</span><span class="info-value">Victus 2</span></div>
+<div class="info-box"><span class="info-label">Frame</span><span class="info-value">Aluminium</span></div>
+</div>
+<p>
+The IP68 rating applies only under the specified
+laboratory conditions. Water resistance may reduce
+with normal wear, physical damage or repairs.
+It should not be treated as a guarantee against
+all types of liquid damage.
+</p>
+</div>
+</section>
+
+<!-- PRICE -->
+
+<section class="article-section">
+<hr class="heading-line">
+<h2 class="section-heading">Price in India</h2>
+<hr class="heading-line">
+
+<div class="aidellex-section" data-aidellex-section="Price in India">
+<p>
+The India price of the Xiaomi 18 Pro has not yet
+been officially announced in the supplied information.
+The advertised India launch date is January 7, 2027.
+Final pricing, bank offers and sale availability
+will determine its position in the Indian flagship market.
+</p>
+<div class="table-wrap">
+<table>
+<thead><tr><th>Pricing Information</th><th>Details</th></tr></thead>
+<tbody>
+<tr><td>India Launch Date</td><td>January 7, 2027</td></tr>
+<tr><td>India Price</td><td>Awaiting official announcement</td></tr>
+<tr><td>12GB + 256GB</td><td>Indian price not announced</td></tr>
+<tr><td>12GB + 512GB</td><td>Indian price not announced</td></tr>
+<tr><td>Sales Availability</td><td>To be confirmed by Xiaomi India</td></tr>
+</tbody>
+</table>
+</div>
+<p>
+European and Chinese pricing should not be treated
+as the official Indian price because regional taxes,
+duties, offers and configurations can differ.
+</p>
+</div>
+</section>
+
+<!-- PROS CONS -->
+
+<section class="article-section">
+<hr class="heading-line">
+<h2 class="section-heading">Pros &amp; Cons</h2>
+<hr class="heading-line">
+
+<div class="aidellex-section" data-aidellex-section="Pros &amp; Cons">
+<h3>Pros</h3>
+<ul>
+<li>Compact 6.4-inch flagship display.</li>
+<li>Additional 2.7-inch AMOLED rear display.</li>
+<li>Dual 200MP Leica camera system.</li>
+<li>50MP ultra-wide and 50MP autofocus front camera.</li>
+<li>8K rear video recording.</li>
+<li>4K video recording at up to 120FPS on supported rear cameras.</li>
+<li>6,000mAh silicon-carbon battery.</li>
+<li>90W wired and 50W wireless charging.</li>
+<li>LPDDR5X RAM and UFS 4.1 storage.</li>
+<li>IP68 dust and water resistance.</li>
+<li>Wi-Fi 7 and Bluetooth 6.0 capability.</li>
+<li>Google Gemini and Xiaomi HyperAI integration.</li>
+</ul>
+
+<h3>Cons</h3>
+<ul>
+<li>Official Indian pricing is not yet available.</li>
+<li>China and Global battery configurations differ.</li>
+<li>Some advanced AI features have regional restrictions.</li>
+<li>High-resolution camera and video files require considerable storage.</li>
+<li>Actual sustained gaming performance needs independent testing.</li>
+<li>Power adapter availability varies by retail region.</li>
+</ul>
+</div>
+</section>
+
+<!-- RESULT -->
+
+<section class="article-section">
+<hr class="heading-line">
+<h2 class="section-heading">Result</h2>
+<hr class="heading-line">
+
+<div class="aidellex-section" data-aidellex-section="Result">
+<p>
+AIDELLEX considers the Xiaomi 18 Pro a distinctive
+flagship smartphone, particularly because of its
+dual-display design and Leica camera system.
+The combination of two 200MP rear cameras, a 50MP
+ultra-wide sensor and a dedicated rear display
+makes its photography experience especially interesting.
+</p>
+<p>
+Its Snapdragon 8 Elite Gen 6 platform, 6,000mAh
+silicon-carbon battery and 90W wired charging
+also give it a strong advertised hardware foundation.
+The additional 50W wireless charging and IP68 rating
+make its overall specification package more complete.
+</p>
+<p>
+However, the final buying decision will depend on
+its official Indian price, real-world camera quality
+and sustained performance. From AIDELLEX's perspective,
+the Xiaomi 18 Pro has an appealing combination of
+compact design, advanced photography and modern
+flagship features, but its actual value should be
+judged after the Indian launch and independent testing.
+</p>
+</div>
+</section>
+
+
+
+
+<script>
+(function () {
+  document.querySelectorAll('.aidellex-article [data-spec-carousel]').forEach(function (carousel) {
+    if (carousel.dataset.initialized === 'true') return;
+    carousel.dataset.initialized = 'true';
+
+    const track = carousel.querySelector('.aid-specs-track');
+    const cards = Array.from(track.children);
+    const prev = carousel.querySelector('[data-spec-prev]');
+    const next = carousel.querySelector('[data-spec-next]');
+    const dotsWrap = carousel.querySelector('[data-spec-dots]');
+    let active = 0;
+    let startX = 0;
+    let dragX = 0;
+    let dragging = false;
+
+    cards.forEach(function (_, index) {
+      const dot = document.createElement('span');
+      dot.className = 'aid-spec-dot' + (index === 0 ? ' is-active' : '');
+      dotsWrap.appendChild(dot);
+    });
+    const dots = Array.from(dotsWrap.children);
+
+    function update() {
+      cards.forEach((card, index) => card.classList.toggle('is-active', index === active));
+      dots.forEach((dot, index) => dot.classList.toggle('is-active', index === active));
+      const card = cards[active];
+      const center = carousel.clientWidth / 2;
+      const cardCenter = card.offsetLeft + card.offsetWidth / 2;
+      track.style.transform = 'translateX(' + (center - cardCenter) + 'px)';
+      prev.disabled = active === 0;
+      next.disabled = active === cards.length - 1;
+    }
+    function goTo(index) {
+      active = Math.max(0, Math.min(cards.length - 1, index));
+      update();
+    }
+
+    prev.addEventListener('click', () => goTo(active - 1));
+    next.addEventListener('click', () => goTo(active + 1));
+
+    carousel.addEventListener('pointerdown', function (event) {
+      if (event.target.closest('button')) return;
+      dragging = true;
+      startX = event.clientX;
+      dragX = 0;
+      carousel.setPointerCapture(event.pointerId);
+      track.style.transition = 'none';
+    });
+    carousel.addEventListener('pointermove', function (event) {
+      if (!dragging) return;
+      dragX = event.clientX - startX;
+      const card = cards[active];
+      const center = carousel.clientWidth / 2;
+      const cardCenter = card.offsetLeft + card.offsetWidth / 2;
+      track.style.transform = 'translateX(' + (center - cardCenter + dragX) + 'px)';
+    });
+    function finishDrag() {
+      if (!dragging) return;
+      dragging = false;
+      track.style.transition = '';
+      if (dragX < -35) goTo(active + 1);
+      else if (dragX > 35) goTo(active - 1);
+      else update();
+    }
+    carousel.addEventListener('pointerup', finishDrag);
+    carousel.addEventListener('pointercancel', finishDrag);
+    carousel.addEventListener('lostpointercapture', finishDrag);
+    window.addEventListener('resize', update);
+    update();
+  });
+})();
+</script>
+
+</article>

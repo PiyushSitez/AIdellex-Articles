@@ -1706,7 +1706,6 @@ export default function AdminPanel({
         } else {
           const currentCode = formContentRef.current || '';
           const usesJsx =
-            detectCodeLanguages(currentCode).hasReactJsx ||
             looksLikeStandaloneReactModule(currentCode) ||
             splitMixedStyleAndReact(currentCode).isMixedOrStandaloneReact;
           const attrName = usesJsx ? 'className' : 'class';
@@ -1880,7 +1879,6 @@ export default function AdminPanel({
             : formContentRef.current || '';
         if (latestCodeSource.trim()) {
           const usesJsxAttr =
-            detectCodeLanguages(latestCodeSource).hasReactJsx ||
             looksLikeStandaloneReactModule(latestCodeSource) ||
             splitMixedStyleAndReact(latestCodeSource).isMixedOrStandaloneReact;
           const result = insertFigureIntoSectionHtml(

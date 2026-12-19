@@ -49,8 +49,8 @@ export function isReactOrJsxCode(code: string): boolean {
 
   // JSX attribute conventions or fragment syntax
   if (
-    /\bclassName\s*=/.test(src) ||
-    /\bhtmlFor\s*=/.test(src) ||
+    /<[a-zA-Z][a-zA-Z0-9_.-]*\b[^>]*\bclassName\s*=\s*["'{]/.test(src) ||
+    /<[a-zA-Z][a-zA-Z0-9_.-]*\b[^>]*\bhtmlFor\s*=\s*["'{]/.test(src) ||
     /\bon(?:Click|Change|Input|Submit|KeyDown|KeyUp|MouseEnter|MouseLeave)\s*=\s*\{/.test(src) ||
     /<>\s*[\s\S]*<\/>/.test(src) ||
     /return\s*(?:\(\s*)?<([A-Za-z][A-Za-z0-9_.-]*|>)/.test(src) ||

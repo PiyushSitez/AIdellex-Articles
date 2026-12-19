@@ -2111,7 +2111,8 @@ ${entry.compiledJs}${candidateExportBlock}
   ${isIPhone18ProVariant ? `<style data-aidellex-variant="iphone-18-pro">${IPHONE_18_PRO_ARTICLE_THEME_CSS}</style>` : ''}
   ${typographyCss ? `<style data-aidellex-typography="true">${typographyCss}</style>` : ''}
   <style data-aidellex-figure-frame="true">
-    #aidellex-article-root figure.aidellex-article-figure {
+    #aidellex-article-root figure.aidellex-article-figure,
+    #aidellex-article-root figure[classname~="aidellex-article-figure"] {
       display: block !important;
       width: min(100%, 560px) !important;
       max-width: min(100%, 560px) !important;
@@ -2126,10 +2127,12 @@ ${entry.compiledJs}${candidateExportBlock}
       box-sizing: border-box !important;
       isolation: isolate !important;
     }
-    #aidellex-article-root figure.aidellex-article-figure[data-aidellex-fit="true"] {
+    #aidellex-article-root figure.aidellex-article-figure[data-aidellex-fit="true"],
+    #aidellex-article-root figure[classname~="aidellex-article-figure"][data-aidellex-fit="true"] {
       width: fit-content !important;
     }
-    #aidellex-article-root figure.aidellex-article-figure > img {
+    #aidellex-article-root figure.aidellex-article-figure > img,
+    #aidellex-article-root figure[classname~="aidellex-article-figure"] > img {
       display: block !important;
       width: 100% !important;
       max-width: 100% !important;
@@ -2143,20 +2146,23 @@ ${entry.compiledJs}${candidateExportBlock}
       border-radius: 0 !important;
       image-rendering: auto !important;
     }
-    #aidellex-article-root figure.aidellex-article-figure > img[data-aidellex-no-upscale="true"] {
+    #aidellex-article-root figure.aidellex-article-figure > img[data-aidellex-no-upscale="true"],
+    #aidellex-article-root figure[classname~="aidellex-article-figure"] > img[data-aidellex-no-upscale="true"] {
       width: auto !important;
       height: auto !important;
       max-width: 100% !important;
       margin: 0 auto !important;
     }
     @media (max-width: 600px) {
-      #aidellex-article-root figure.aidellex-article-figure {
+      #aidellex-article-root figure.aidellex-article-figure,
+      #aidellex-article-root figure[classname~="aidellex-article-figure"] {
         width: 100% !important;
         max-width: 100% !important;
         margin: 1rem auto !important;
         border-radius: 12px !important;
       }
-      #aidellex-article-root figure.aidellex-article-figure[data-aidellex-fit="true"] {
+      #aidellex-article-root figure.aidellex-article-figure[data-aidellex-fit="true"],
+      #aidellex-article-root figure[classname~="aidellex-article-figure"][data-aidellex-fit="true"] {
         width: fit-content !important;
       }
     }
