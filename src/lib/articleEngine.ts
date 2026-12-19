@@ -244,38 +244,69 @@ export function sanitizeArticleCss(rawCss: string): {
     return '/* blocked external import */';
   });
 
-  // Neutralize legacy IE / script-bearing CSS properties
-  const dangerPatterns: RegExp[] = [
-    /expression\s*\(/gi,
-    /behavior\s*:/gi,
-    /-moz-binding\s*:/gi,
-    /@charset\s+[^;]+;/gi,
-  ];
-  for (const pattern of dangerPatterns) {
-    if (pattern.test(css)) {
-      sanitizedDangerCount++;
-      css = css.replace(pattern, '/* removed */');
-    }
-  }
+  // Remove standard @charset declarations cleanly (valid CSS, never a security warning)
+  css = css.replace(/@charset\s+[^;]+;/gi, '');
 
-  // Validate url(...) values inside CSS (allow https/http/safe raster data URIs, block javascript:/vbscript:/svg-data)
-  css = css.replace(/url\(\s*([^)]+)\s*\)/gi, (fullMatch, inner) => {
-    const cleaned = (inner || '').trim().replace(/^['"]|['"]$/g, '');
-    const compact = cleaned.replace(/[\u0000-\u001F\u007F\s]+/g, '').toLowerCase();
-    if (
-      compact.startsWith('javascript:') ||
-      compact.startsWith('vbscript:') ||
-      compact.startsWith('data:text/') ||
-      compact.startsWith('data:image/svg')
-    ) {
-      sanitizedDangerCount++;
-      return 'url("")';
-    }
-    return fullMatch;
-  });
+  // Neutralize genuinely unsafe CSS constructs outside comments and non-url quoted strings
+  // (avoids false positives on scroll-behavior, overscroll-behavior, custom properties, comments, and content strings)
+  css = css.replace(
+    /\/\*[\s\S]*?\*\/|url\(\s*("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^)]*)\s*\)|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(^|[;{]\s*)(?:behavior|-moz-binding)\s*:|(^|[\s:;,(])expression\s*\(/gi,
+    (token, urlInner, propPrefix, exprPrefix) => {
+      // Preserve CSS comments untouched
+      if (token.startsWith('/*')) return token;
 
-  // Prevent </style> tag breakout when embedded inside an HTML <style> element
-  css = css.replace(/<\/style/gi, '<\\/style');
+      // Validate url(...) values (allow https/http/relative/#anchors/safe image data URIs including static SVG icons/patterns)
+      if (/^url\(/i.test(token)) {
+        const cleaned = (urlInner || '').trim().replace(/^['"]|['"]$/g, '');
+        const compact = cleaned.replace(/[\u0000-\u001F\u007F\s]+/g, '').toLowerCase();
+
+        if (
+          compact.startsWith('javascript:') ||
+          compact.startsWith('vbscript:') ||
+          compact.startsWith('file:') ||
+          compact.startsWith('data:text/') ||
+          compact.startsWith('data:application/')
+        ) {
+          sanitizedDangerCount++;
+          return 'url("")';
+        }
+
+        if (compact.startsWith('data:image/svg')) {
+          let decoded = cleaned;
+          try {
+            decoded = decodeURIComponent(cleaned);
+          } catch {
+            decoded = cleaned;
+          }
+          if (
+            /<script\b|<foreignobject\b|\bjavascript:|(?:\s|\/)on[a-z]+\s*=/i.test(decoded)
+          ) {
+            sanitizedDangerCount++;
+            return 'url("")';
+          }
+        }
+
+        return token;
+      }
+
+      // Preserve quoted CSS strings (e.g. content: "...", font-family: "...") untouched
+      if (token.startsWith('"') || token.startsWith("'")) return token;
+
+      // Genuine standalone legacy IE `behavior:` or `-moz-binding:` declaration
+      if (propPrefix !== undefined) {
+        sanitizedDangerCount++;
+        return `${propPrefix}/* removed */`;
+      }
+
+      // Genuine legacy IE `expression(` call
+      if (exprPrefix !== undefined) {
+        sanitizedDangerCount++;
+        return `${exprPrefix}/* removed */(`;
+      }
+
+      return token;
+    }
+  );
 
   return {
     css: css.trim(),
