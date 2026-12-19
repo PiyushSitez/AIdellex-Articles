@@ -1,6 +1,7 @@
 import { supabase, supabaseUrl, supabaseAnonKey } from './supabase';
 import { Article } from '../types';
 import { INITIAL_ARTICLES } from '../data';
+import { optimizeImageForUpload, ImagePreset } from './imageOptimizer';
 
 // Safe global in-memory cache fallback to insulate against any LocalStorage quota limits
 let memoryArticlesCache: Article[] = [];
@@ -911,6 +912,9 @@ export async function trackSupabaseActiveSession(sessionId: string, currentPath:
 export interface SupabaseImageUploadOptions {
   folder?: string;
   onProgress?: (percent: number) => void;
+  preset?: ImagePreset;
+  quality?: number;
+  optimize?: boolean;
 }
 
 const ALLOWED_IMAGE_MIME_TYPES = new Set([
@@ -966,10 +970,34 @@ export async function uploadSupabaseImage(
     throw new Error(`Image size (${sizeMb} MB) exceeds the 10 MB limit.`);
   }
 
-  const safeExt = ALLOWED_IMAGE_EXTENSIONS.has(rawExt)
-    ? rawExt
-    : MIME_TO_EXT[mimeLower] || 'png';
-  const contentType = mimeLower || `image/${safeExt === 'jpg' ? 'jpeg' : safeExt}`;
+  options?.onProgress?.(4);
+
+  // Optimize high-resolution uploads cleanly (AVIF q=0.88 / WebP q=0.90, progressive downscaling,
+  // zero upscaling, and zero double compression of already-optimized AVIF/WebP/GIF files).
+  let uploadFile: File = file;
+  const shouldOptimize = options?.optimize !== false;
+  if (shouldOptimize && mimeLower !== 'image/gif') {
+    const defaultPreset: ImagePreset =
+      bucket === 'author-images'
+        ? 'avatar'
+        : options?.folder === 'inline'
+          ? 'article'
+          : 'hero';
+    const optResult = await optimizeImageForUpload(file, {
+      preset: options?.preset || defaultPreset,
+      quality: options?.quality,
+    });
+    if (optResult.wasOptimized && optResult.file) {
+      uploadFile = optResult.file;
+    }
+  }
+
+  const finalExtRaw = (uploadFile.name.split('.').pop() || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const finalMimeLower = (uploadFile.type || '').toLowerCase();
+  const safeExt = ALLOWED_IMAGE_EXTENSIONS.has(finalExtRaw)
+    ? finalExtRaw
+    : MIME_TO_EXT[finalMimeLower] || MIME_TO_EXT[mimeLower] || 'png';
+  const contentType = finalMimeLower || mimeLower || `image/${safeExt === 'jpg' ? 'jpeg' : safeExt}`;
 
   // Generate a distinct collision-free filename
   const randomToken =
@@ -982,7 +1010,7 @@ export async function uploadSupabaseImage(
     .replace(/[^a-z0-9_-]/g, '');
   const objectPath = cleanFolder ? `${cleanFolder}/${safeFilename}` : safeFilename;
 
-  options?.onProgress?.(4);
+  options?.onProgress?.(8);
 
   // Best-effort bucket verification (if permitted by API role)
   try {
@@ -1021,7 +1049,7 @@ export async function uploadSupabaseImage(
 
       xhr.upload.addEventListener('progress', (ev) => {
         if (ev.lengthComputable && ev.total > 0) {
-          const pct = Math.max(8, Math.min(96, Math.round((ev.loaded / ev.total) * 100)));
+          const pct = Math.max(10, Math.min(96, Math.round((ev.loaded / ev.total) * 100)));
           options.onProgress?.(pct);
         }
       });
@@ -1055,12 +1083,12 @@ export async function uploadSupabaseImage(
         reject(new Error('Image upload was cancelled.'));
       });
 
-      xhr.send(file);
+      xhr.send(uploadFile);
     });
   } else {
     const { error } = await supabase.storage
       .from(bucket)
-      .upload(objectPath, file, {
+      .upload(objectPath, uploadFile, {
         contentType,
         cacheControl: '31536000',
         upsert: false

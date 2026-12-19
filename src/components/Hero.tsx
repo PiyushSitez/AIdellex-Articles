@@ -761,6 +761,7 @@ export function Hero({
             onClick={(e) => { if (isEditMode && onSelectElement) { e.stopPropagation(); onSelectElement('hero_bg'); } }}
             src={customHeroBg}
             alt="Custom Hero Spotlight"
+            decoding="async"
             className={`w-full h-full object-cover select-none transition-all duration-500 ${isEditMode ? 'cursor-pointer pointer-events-auto border-2 border-white/30' : ''}`}
             referrerPolicy="no-referrer"
           />

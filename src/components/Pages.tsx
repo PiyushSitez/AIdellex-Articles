@@ -12,6 +12,7 @@ import { getCategorySlug, formatBrandUrl, getArticleBrand } from '../categories'
 import { checkAdultWords, playSafetyAlarmSound, getWordSimilarity, filterArticlesFuzzy } from '../lib/searchUtils';
 import { getArticleHeadingFontCss } from '../lib/articleEngine';
 import { sortArticlesByPublishDate } from '../lib/supabaseBlog';
+import { getResponsiveImageProps } from '../lib/imageOptimizer';
 
 interface PageProps {
   isEditMode?: boolean;
@@ -3139,7 +3140,7 @@ export function SmartPhonesPage({
                   >
                     <div className="relative aspect-video overflow-hidden w-full rounded-[20px] bg-black/5 dark:bg-zinc-900">
                       <img
-                        src={thumbnailSrc}
+                        {...getResponsiveImageProps(thumbnailSrc, 'card')}
                         alt={art.title}
                         loading="lazy"
                         className="w-full h-full object-cover"
@@ -3370,8 +3371,9 @@ export function SmartPhonesPage({
                 {/* Left Side: 1:1 image inside container */}
                 <div className="w-[98px] h-[98px] md:w-[118px] md:h-[118px] shrink-0 rounded-lg overflow-hidden border border-zinc-900/80 bg-black/50 relative">
                   <img
-                    src={brandImgUrl}
+                    {...getResponsiveImageProps(brandImgUrl, 'brand-tile')}
                     alt={`${brand.name} telemetry`}
+                    loading="lazy"
                     className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                     referrerPolicy="no-referrer"
                   />

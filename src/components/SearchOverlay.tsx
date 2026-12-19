@@ -5,6 +5,7 @@ import { Article } from '../types';
 import { Link } from './Link';
 import { getArticleLink, getArticleBrand } from '../categories';
 import { getArticleHeadingFontCss } from '../lib/articleEngine';
+import { getResponsiveImageProps } from '../lib/imageOptimizer';
 
 interface SearchOverlayProps {
   isOpen: boolean;
@@ -67,10 +68,9 @@ const SearchArticleCard = React.memo(function SearchArticleCard({
         {/* Top 16:9 Thumbnail Image */}
         <div className="aspect-video w-full overflow-hidden rounded-xl bg-black/10 dark:bg-black/40">
           <img
-            src={article.thumbnail}
+            {...getResponsiveImageProps(article.thumbnail, 'search-card')}
             alt={article.title}
             loading={eager ? 'eager' : 'lazy'}
-            decoding="async"
             referrerPolicy="no-referrer"
             className="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03]"
           />

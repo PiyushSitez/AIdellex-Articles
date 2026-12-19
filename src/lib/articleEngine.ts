@@ -1793,6 +1793,7 @@ export function buildIsolatedArticleSrcDoc(options: {
     :where(p) { margin-top: 0; margin-bottom: 1em; }
     :where(a) { color: var(--aidellex-link); text-decoration: underline; text-underline-offset: 3px; }
     :where(img, picture, svg, video) { max-width: 100%; height: auto; }
+    :where(img) { image-rendering: auto; }
     :where(ul, ol) { padding-left: 1.5rem; margin-top: 0.5rem; margin-bottom: 1rem; }
     :where(li) { margin-bottom: 0.35rem; }
     :where(blockquote) {
@@ -1856,7 +1857,9 @@ export function buildIsolatedArticleSrcDoc(options: {
       overflow: hidden;
       background: var(--aidellex-code-bg);
       border: 1px solid var(--aidellex-border);
-      display: block;
+      display: flex;
+      align-items: center;
+      justify-content: center;
     }
     .aidellex-article-figure > img {
       width: 100%;
@@ -1865,9 +1868,18 @@ export function buildIsolatedArticleSrcDoc(options: {
       aspect-ratio: 16 / 9;
       object-fit: cover;
       object-position: center;
+      image-rendering: auto;
       display: block;
       margin: 0;
       border: 0;
+    }
+    .aidellex-article-figure > img[data-aidellex-no-upscale="true"] {
+      width: auto;
+      height: auto;
+      max-width: 100%;
+      max-height: 100%;
+      aspect-ratio: auto;
+      object-fit: contain;
     }
     :where(details) {
       border: 1px solid var(--aidellex-border);
@@ -2203,11 +2215,31 @@ ${entry.compiledJs}${candidateExportBlock}
         }
       }
 
+      function guardImageUpscaling(img) {
+        if (!img || !img.naturalWidth || !img.naturalHeight) return;
+        var parent = img.parentElement;
+        if (!parent || !parent.classList || !parent.classList.contains('aidellex-article-figure')) return;
+        var boxW = parent.clientWidth || 600;
+        var boxH = parent.clientHeight || 338;
+        if (img.naturalWidth < boxW * 0.9 || img.naturalHeight < boxH * 0.9) {
+          img.setAttribute('data-aidellex-no-upscale', 'true');
+        } else {
+          img.removeAttribute('data-aidellex-no-upscale');
+        }
+      }
+
       function initImages() {
         var imgs = document.querySelectorAll('img');
         for (var i = 0; i < imgs.length; i++) {
           (function (img) {
+            if (!img.getAttribute('decoding')) {
+              img.setAttribute('decoding', 'async');
+            }
+            if (img.complete && img.naturalWidth > 0) {
+              guardImageUpscaling(img);
+            }
             img.addEventListener('load', function () {
+              guardImageUpscaling(img);
               measureHeight();
               markImageDecoded(img);
             });

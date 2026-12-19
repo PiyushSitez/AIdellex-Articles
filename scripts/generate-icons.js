@@ -29,9 +29,11 @@ async function generateIcons() {
       await sharp(favBuffer)
         .resize(target.size, target.size, {
           fit: 'contain',
+          kernel: sharp.kernel.lanczos3,
+          withoutEnlargement: true,
           background: { r: 0, g: 0, b: 0, alpha: 0 }
         })
-        .png()
+        .png({ compressionLevel: 9, adaptiveFiltering: true })
         .toFile(outputPath);
       console.log(`✓ Generated transparent ${target.name} (${target.size}x${target.size}) for browser tab`);
     }
@@ -49,8 +51,12 @@ async function generateIcons() {
     for (const target of appTargets) {
       const outputPath = path.join(publicDir, target.name);
       await sharp(logoBuffer)
-        .resize(target.size, target.size, { fit: 'cover' })
-        .png()
+        .resize(target.size, target.size, {
+          fit: 'cover',
+          kernel: sharp.kernel.lanczos3,
+          withoutEnlargement: true,
+        })
+        .png({ compressionLevel: 9, adaptiveFiltering: true })
         .toFile(outputPath);
       console.log(`✓ Generated app icon ${target.name} (${target.size}x${target.size}) for mobile/PWA`);
     }

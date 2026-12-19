@@ -182,6 +182,7 @@ export function Categories({ onSelectBrand }: CategoriesProps) {
                   src={brand.logoUrl}
                   alt={brand.name}
                   loading="lazy"
+                  decoding="async"
                   className={`w-full h-full object-contain ${brand.imgPadding || ''} transition-transform duration-300 group-hover:scale-105 select-none`}
                 />
               </div>

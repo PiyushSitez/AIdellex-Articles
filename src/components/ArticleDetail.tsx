@@ -11,6 +11,7 @@ import { IsolatedArticleRenderer } from './IsolatedArticleRenderer';
 import { isIPhone18ProArticle } from './IPhone18ProHeroBanner';
 import { getArticleHeadingFontCss } from '../lib/articleEngine';
 import { extractCleanSemanticBlocks } from '../lib/seoContentExtractor';
+import { getResponsiveImageProps } from '../lib/imageOptimizer';
 
 interface ArticleDetailProps {
   article: Article;
@@ -240,8 +241,12 @@ export function ArticleDetail({
           }}
         >
           <img
-            src={text}
+            {...(field === 'thumbnail'
+              ? getResponsiveImageProps(text, 'article-hero')
+              : { src: text, decoding: 'async' as const })}
             alt={field}
+            loading={field === 'thumbnail' ? 'eager' : 'lazy'}
+            fetchPriority={field === 'thumbnail' ? 'high' : undefined}
             style={imgStyle}
             className="w-full h-full object-cover object-center"
             referrerPolicy="no-referrer"
@@ -764,8 +769,9 @@ export function ArticleDetail({
                       >
                         <div className="flex gap-3.5 items-start">
                           <img
-                            src={art.thumbnail}
+                            {...getResponsiveImageProps(art.thumbnail, 'micro-thumb')}
                             alt={art.title}
+                            loading="lazy"
                             referrerPolicy="no-referrer"
                             className="h-16 w-16 rounded-xl object-cover shrink-0 bg-gray-200 dark:bg-zinc-900"
                           />

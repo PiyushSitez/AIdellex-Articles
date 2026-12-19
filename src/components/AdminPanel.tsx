@@ -1459,7 +1459,7 @@ export default function AdminPanel({
     setIsUploadingThumbnail(true);
     triggerNotify("UPLOADING: Core asset streaming to Supabase Storage...");
     try {
-      const url = await uploadSupabaseImage(file, 'article-images');
+      const url = await uploadSupabaseImage(file, 'article-images', { preset: 'hero' });
       setFormThumbnail(url);
       triggerNotify("SUCCESS: Hero featured image stored permanently.");
     } catch (err: any) {
@@ -1489,7 +1489,7 @@ export default function AdminPanel({
     setIsUploadingAuthorAvatar(true);
     triggerNotify("UPLOADING: Author profile streaming to Supabase Storage...");
     try {
-      const url = await uploadSupabaseImage(file, 'author-images');
+      const url = await uploadSupabaseImage(file, 'author-images', { preset: 'avatar' });
       setFormAuthorAvatar(url);
       triggerNotify("SUCCESS: Author profile picture stored permanently.");
     } catch (err: any) {
@@ -1690,6 +1690,7 @@ export default function AdminPanel({
 
         const publicUrl = await uploadSupabaseImage(file, 'article-images', {
           folder: 'inline',
+          preset: 'article',
           onProgress: (pct) => {
             const overall = Math.round(((i * 100 + pct) / selectedFiles.length));
             setInlineImageProgress(overall);
@@ -1818,6 +1819,7 @@ export default function AdminPanel({
     try {
       const publicUrl = await uploadSupabaseImage(file, 'article-images', {
         folder: 'inline',
+        preset: 'article',
         onProgress: (pct) => setUploadingSectionProgress(pct),
       });
 
@@ -2570,7 +2572,7 @@ export default function AdminPanel({
     try {
       triggerNotify(`Uploading new display visual to bucket...`);
       try {
-        const url = await uploadSupabaseImage(file, 'article-images');
+        const url = await uploadSupabaseImage(file, 'article-images', { preset: 'card' });
         const updatedPhone = { ...phone, image: url };
         await updateSmartphone(updatedPhone);
         playSpaceChime();
@@ -3165,8 +3167,9 @@ export default function AdminPanel({
                         <div className="flex items-center gap-4 bg-white dark:bg-[#0B0C10] border border-gray-200 dark:border-white/10 rounded-2xl p-4">
                           <div className="w-24 h-24 shrink-0 rounded-xl overflow-hidden bg-gray-100 dark:bg-zinc-900 border border-gray-200/80 dark:border-white/10">
                             <img
-                              src={smartphoneImage || 'https://images.unsplash.com/photo-1546054454-aa26e2b734c7?w=400&auto=format&fit=crop&q=80'}
+                              src={smartphoneImage || 'https://images.unsplash.com/photo-1546054454-aa26e2b734c7?w=400&auto=format&fit=crop&q=88'}
                               alt="Device preview"
+                              decoding="async"
                               className="w-full h-full object-cover"
                               referrerPolicy="no-referrer"
                             />
@@ -3187,7 +3190,7 @@ export default function AdminPanel({
                                       setIsUploadingSmartphoneImage(true);
                                       triggerNotify("Uploading device image...");
                                       try {
-                                        const url = await uploadSupabaseImage(file, 'article-images');
+                                        const url = await uploadSupabaseImage(file, 'article-images', { preset: 'card' });
                                         setSmartphoneImage(url);
                                         triggerNotify("Device image uploaded.");
                                       } catch (uploadErr) {
@@ -3305,6 +3308,8 @@ export default function AdminPanel({
                             <img
                               src={phone.image}
                               alt={phone.name}
+                              loading="lazy"
+                              decoding="async"
                               referrerPolicy="no-referrer"
                               className="w-full h-full object-cover"
                             />
@@ -3371,6 +3376,8 @@ export default function AdminPanel({
                             <img
                               src={phone.image}
                               alt={phone.name}
+                              loading="lazy"
+                              decoding="async"
                               className="w-full h-full object-cover"
                               referrerPolicy="no-referrer"
                             />
@@ -3780,6 +3787,7 @@ export default function AdminPanel({
                           <img
                             src={formThumbnail}
                             alt="Cover preview"
+                            decoding="async"
                             className="absolute inset-0 w-full h-full object-cover opacity-25 pointer-events-none"
                             referrerPolicy="no-referrer"
                           />
@@ -4640,10 +4648,11 @@ export default function AdminPanel({
                           <img
                             src={formThumbnail}
                             alt="Cover preview"
+                            decoding="async"
                             className="w-full h-full object-cover"
                             referrerPolicy="no-referrer"
                             onError={(e) => {
-                              (e.target as HTMLImageElement).src = 'https://images.unsplash.com/photo-1620712943543-bcc4688e7485?w=600&auto=format&fit=crop';
+                              (e.target as HTMLImageElement).src = 'https://images.unsplash.com/photo-1620712943543-bcc4688e7485?w=960&auto=format&fit=crop&q=88';
                             }}
                           />
                         </motion.div>

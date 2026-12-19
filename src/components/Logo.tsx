@@ -62,6 +62,9 @@ export function Logo({ size = 'md', className = '', hasRing = false }: LogoProps
         <img 
           src={customLogoUrl || '/logo.png'} 
           alt="Aidellex Logo" 
+          width={size === 'splash' ? 128 : size === 'lg' ? 56 : size === 'md' ? 44 : 32}
+          height={size === 'splash' ? 128 : size === 'lg' ? 56 : size === 'md' ? 44 : 32}
+          decoding="async"
           className="w-full h-full object-cover rounded-full select-none pointer-events-none scale-[1.15] transition-transform duration-200"
           loading="eager"
           onError={() => setCustomLogoUrl('/logo.png')}

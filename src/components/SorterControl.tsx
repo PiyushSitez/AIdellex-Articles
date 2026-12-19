@@ -10,6 +10,7 @@ import {
   getCategoryArticlesOrder, saveCategoryArticlesOrder,
   getCompanyArticlesOrder, saveCompanyArticlesOrder
 } from '../lib/supabaseSorter';
+import { getResponsiveImageProps } from '../lib/imageOptimizer';
 
 interface SorterControlProps {
   articles: Article[];
@@ -484,8 +485,9 @@ export default function SorterControl({ articles, onRefreshAll, onNavigate }: So
               >
                 <div className="w-full aspect-[16/10] bg-gray-200 dark:bg-[#0B0C10] overflow-hidden">
                   <img
-                    src={comp.image}
+                    {...getResponsiveImageProps(comp.image, 'sorter-card')}
                     alt={comp.name}
+                    loading="lazy"
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                     referrerPolicy="no-referrer"
                   />
@@ -589,8 +591,9 @@ export default function SorterControl({ articles, onRefreshAll, onNavigate }: So
                           {index + 1}
                         </span>
                         <img
-                          src={item.thumbnail}
+                          {...getResponsiveImageProps(item.thumbnail, 'sorter-thumb')}
                           alt={item.title}
+                          loading="lazy"
                           className="w-10 h-10 object-cover rounded-xl shrink-0 bg-gray-100 dark:bg-zinc-900"
                           referrerPolicy="no-referrer"
                         />
@@ -736,8 +739,9 @@ export default function SorterControl({ articles, onRefreshAll, onNavigate }: So
 
                         <div className="w-full aspect-video bg-gray-100 dark:bg-zinc-900 overflow-hidden">
                           <img
-                            src={cand.thumbnail}
+                            {...getResponsiveImageProps(cand.thumbnail, 'sorter-card')}
                             alt={cand.title}
+                            loading="lazy"
                             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                             referrerPolicy="no-referrer"
                           />

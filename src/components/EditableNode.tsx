@@ -133,6 +133,8 @@ export function EditableNode({
         <img
           src={finalSrc}
           alt={alt || id}
+          loading="lazy"
+          decoding="async"
           style={imgStyle}
           className="w-full h-full"
           referrerPolicy="no-referrer"
