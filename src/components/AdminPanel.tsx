@@ -1777,20 +1777,58 @@ export default function AdminPanel({
     img.decoding = 'async';
     figure.appendChild(img);
 
-    const headingEl = targetSection.querySelector('h1, h2, h3, h4, h5, h6');
-    if (headingEl && headingEl.parentNode) {
-      const headingParent = headingEl.parentElement;
-      if (
-        headingParent &&
-        headingParent.tagName === 'HEADER' &&
-        headingParent.parentElement === targetSection
-      ) {
-        headingParent.parentNode?.insertBefore(figure, headingParent.nextSibling);
-      } else {
-        headingEl.parentNode.insertBefore(figure, headingEl.nextSibling);
+    let headingEl: Element | null = null;
+    const sectionChildren: Element[] = Array.from(targetSection.children) as Element[];
+    for (const child of sectionChildren) {
+      if (child.tagName === 'HR') continue;
+      if (child.tagName === 'H1' || child.tagName === 'H2') {
+        headingEl = child;
+        break;
       }
+      if (child.tagName === 'HEADER') {
+        const headerChild = (Array.from(child.children) as Element[]).find(
+          (hc) => hc.tagName === 'H1' || hc.tagName === 'H2'
+        );
+        headingEl = headerChild || child;
+        break;
+      }
+      break;
+    }
+
+    if (headingEl && headingEl.parentNode) {
+      let refEl: Element = headingEl;
+      if (refEl.parentElement && refEl.parentElement.tagName === 'HEADER' && refEl.parentElement.parentElement === targetSection) {
+        refEl = refEl.parentElement;
+      }
+      while (refEl.nextElementSibling && refEl.nextElementSibling.tagName === 'HR') {
+        refEl = refEl.nextElementSibling;
+      }
+      while (
+        refEl.nextElementSibling &&
+        refEl.nextElementSibling.tagName === 'FIGURE' &&
+        refEl.nextElementSibling.classList.contains('aidellex-article-figure')
+      ) {
+        refEl = refEl.nextElementSibling;
+      }
+      refEl.parentNode?.insertBefore(figure, refEl.nextSibling);
     } else {
-      targetSection.insertBefore(figure, targetSection.firstChild);
+      let firstFig: Element | null = targetSection.firstElementChild;
+      if (
+        firstFig &&
+        firstFig.tagName === 'FIGURE' &&
+        firstFig.classList.contains('aidellex-article-figure')
+      ) {
+        while (
+          firstFig.nextElementSibling &&
+          firstFig.nextElementSibling.tagName === 'FIGURE' &&
+          firstFig.nextElementSibling.classList.contains('aidellex-article-figure')
+        ) {
+          firstFig = firstFig.nextElementSibling;
+        }
+        targetSection.insertBefore(figure, firstFig.nextSibling);
+      } else {
+        targetSection.insertBefore(figure, targetSection.firstChild);
+      }
     }
 
     if (visualInputTimerRef.current !== null) {

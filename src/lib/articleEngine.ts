@@ -924,22 +924,56 @@ export function insertFigureIntoSectionHtml(
     /<([a-zA-Z][a-zA-Z0-9-]*)\b[^>]*(?:\bdata-aidellex-section\s*=\s*(?:"([^"]*)"|'([^']*)'|\{["']([^"']*)["']\}|([^\s>]+))|\b(?:class|className)\s*=\s*(?:"[^"]*\baidellex-section\b[^"]*"|'[^']*\baidellex-section\b[^']*'))[^>]*>/gi;
   let matches = collectMatches(primaryRegex, false);
 
-  // Tier 2: Plain <section> wrappers (only when Tier 1 has none)
+  // Tier 2: Top-level <section> wrappers only (skip nested <section> tags to match getOrderedSections)
   if (matches.length === 0) {
-    const sectionTagRegex = /<(section)\b[^>]*>/gi;
-    matches = collectMatches(sectionTagRegex, false);
+    const sectionTagRegex = /<(\/)?(section)\b[^>]*>/gi;
+    let secDepth = 0;
+    let sm: RegExpExecArray | null;
+    while ((sm = sectionTagRegex.exec(source)) !== null) {
+      const isClose = Boolean(sm[1]);
+      const isSelfClose = sm[0].trimEnd().endsWith('/>');
+      if (isSelfClose) continue;
+      if (isClose) {
+        if (secDepth > 0) secDepth--;
+      } else {
+        if (secDepth === 0) {
+          matches.push({
+            index: sm.index,
+            length: sm[0].length,
+            tagName: 'section',
+            name: '',
+            isHeadingOnly: false,
+          });
+        }
+        secDepth++;
+      }
+    }
   }
 
-  // Tier 3: Top-level <h2> headings (only when Tier 1 and Tier 2 have none)
+  // Tier 3: Top-level <h2> headings (skip nav/footer/button and cap at 12 to match getOrderedSections)
   if (matches.length === 0) {
     const h2TagRegex = /<(h2)\b[^>]*>/gi;
-    matches = collectMatches(h2TagRegex, true);
+    matches = collectMatches(h2TagRegex, true)
+      .filter((item) => {
+        const before = source.slice(0, item.index);
+        const openBlocked = (before.match(/<(nav|footer|button)\b[^>]*>/gi) || []).length;
+        const closeBlocked = (before.match(/<\/(nav|footer|button)\s*>/gi) || []).length;
+        return openBlocked <= closeBlocked;
+      })
+      .slice(0, 12);
   }
 
-  // Tier 4: Top-level <h3> headings (only when Tiers 1-3 have none)
+  // Tier 4: Top-level <h3> headings (skip nav/footer/button and cap at 12 to match getOrderedSections)
   if (matches.length === 0) {
     const h3TagRegex = /<(h3)\b[^>]*>/gi;
-    matches = collectMatches(h3TagRegex, true);
+    matches = collectMatches(h3TagRegex, true)
+      .filter((item) => {
+        const before = source.slice(0, item.index);
+        const openBlocked = (before.match(/<(nav|footer|button)\b[^>]*>/gi) || []).length;
+        const closeBlocked = (before.match(/<\/(nav|footer|button)\s*>/gi) || []).length;
+        return openBlocked <= closeBlocked;
+      })
+      .slice(0, 12);
   }
 
   if (matches.length === 0) {
@@ -976,6 +1010,25 @@ export function insertFigureIntoSectionHtml(
   const resolvedName = targetMatch.name || expectedSectionName || `Section ${sectionIndex + 1}`;
   const openEndIdx = targetMatch.index + targetMatch.length;
 
+  const advancePastTrailingDecorations = (slice: string): number => {
+    let offset = 0;
+    while (offset < slice.length) {
+      const rest = slice.slice(offset);
+      const wsOrComment = rest.match(/^(?:\s+|<!--[\s\S]*?-->)+/);
+      if (wsOrComment) {
+        offset += wsOrComment[0].length;
+        continue;
+      }
+      const hrMatch = rest.match(/^<hr\b[^>]*\/?>/i);
+      if (hrMatch) {
+        offset += hrMatch[0].length;
+        continue;
+      }
+      break;
+    }
+    return offset;
+  };
+
   if (targetMatch.isHeadingOnly) {
     const closeMatch = new RegExp(`<\\/${escapeRegExpLiteral(targetMatch.tagName)}\\s*>`, 'i').exec(
       source.slice(openEndIdx)
@@ -984,6 +1037,7 @@ export function insertFigureIntoSectionHtml(
       return { html: source, inserted: false, sectionName: '' };
     }
     let insertAbsPos = openEndIdx + closeMatch.index + closeMatch[0].length;
+    insertAbsPos += advancePastTrailingDecorations(source.slice(insertAbsPos));
     const afterHeading = source.slice(insertAbsPos);
     const existingFigMatch = afterHeading.match(
       /^(\s*<figure\b[^>]*(?:class|className)\s*=\s*["'][^"']*aidellex-article-figure[^"']*["'][^>]*>[\s\S]*?<\/figure>)+/i
@@ -1014,21 +1068,54 @@ export function insertFigureIntoSectionHtml(
     .map((line) => `${baseIndent}${line}`)
     .join('\n');
 
-  // Find the first heading closing tag (`</h1>`..`</h6>`) inside this section
-  const headingCloseMatch = /<\/h[1-6]\s*>/i.exec(sectionInner);
+  // ONLY match a leading outer section heading (`<h1>` or `<h2>`), never nested `<h3>`–`<h6>`
+  // or headings appearing after body content (<p>, <table>, <ul>, <ol>, etc.).
+  // When `data-aidellex-section` is on an inner content `<div>`, no leading h1/h2 exists,
+  // so relativeInsertPos stays 0 (immediately below the outer heading & decorative line).
   let relativeInsertPos = 0;
+  let scanOffset = 0;
+  let insideLeadingHeader = false;
 
-  if (headingCloseMatch) {
-    relativeInsertPos = headingCloseMatch.index + headingCloseMatch[0].length;
-    // If heading is immediately closed by `</header>`, insert after `</header>` so header layout stays intact
-    const trailingSlice = sectionInner.slice(relativeInsertPos);
-    const headerCloseMatch = /^(\s*<\/header\s*>)/i.exec(trailingSlice);
-    if (headerCloseMatch) {
-      relativeInsertPos += headerCloseMatch[1].length;
+  while (scanOffset < sectionInner.length) {
+    const rest = sectionInner.slice(scanOffset);
+    const wsOrComment = rest.match(/^(?:\s+|<!--[\s\S]*?-->)+/);
+    if (wsOrComment) {
+      scanOffset += wsOrComment[0].length;
+      continue;
     }
+    const upperHr = rest.match(/^<hr\b[^>]*\/?>/i);
+    if (upperHr) {
+      scanOffset += upperHr[0].length;
+      continue;
+    }
+    const headerOpen = rest.match(/^<header\b[^>]*>/i);
+    if (headerOpen && !insideLeadingHeader) {
+      insideLeadingHeader = true;
+      scanOffset += headerOpen[0].length;
+      continue;
+    }
+    const titleOpen = rest.match(/^<(h[12])\b[^>]*>/i);
+    if (titleOpen) {
+      const titleTag = titleOpen[1].toLowerCase();
+      const afterTitleOpen = scanOffset + titleOpen[0].length;
+      const titleClose = new RegExp(`<\\/${titleTag}\\s*>`, 'i').exec(sectionInner.slice(afterTitleOpen));
+      if (titleClose) {
+        relativeInsertPos = afterTitleOpen + titleClose.index + titleClose[0].length;
+        if (insideLeadingHeader) {
+          const headerCloseMatch = /^(\s*<\/header\s*>)/i.exec(sectionInner.slice(relativeInsertPos));
+          if (headerCloseMatch) {
+            relativeInsertPos += headerCloseMatch[1].length;
+          }
+        }
+        relativeInsertPos += advancePastTrailingDecorations(sectionInner.slice(relativeInsertPos));
+      }
+      break;
+    }
+    // Any other leading element (e.g., <p>, <h3>, <table>, <div>) means this container holds body content
+    break;
   }
 
-  // If images were already added right below this heading, append after them inside the same section
+  // If images were already added right below this heading (or start of content div), append after them
   const afterAnchorSlice = sectionInner.slice(relativeInsertPos);
   const consecutiveFigures = afterAnchorSlice.match(
     /^(\s*<figure\b[^>]*(?:class|className)\s*=\s*["'][^"']*aidellex-article-figure[^"']*["'][^>]*>[\s\S]*?<\/figure>)+/i
@@ -1849,24 +1936,20 @@ export function buildIsolatedArticleSrcDoc(options: {
     }
     .aidellex-article-figure {
       width: 100%;
-      max-width: min(100%, 600px);
-      aspect-ratio: 16 / 9;
-      max-height: 338px;
-      margin: 1.35rem auto;
-      border-radius: 16px;
+      max-width: min(100%, 560px);
+      height: auto;
+      margin: 1.25rem auto;
+      border-radius: 14px;
       overflow: hidden;
-      background: var(--aidellex-code-bg);
-      border: 1px solid var(--aidellex-border);
-      display: flex;
-      align-items: center;
-      justify-content: center;
+      background: transparent;
+      border: 1px solid rgba(128, 128, 128, 0.35);
+      display: block;
     }
     .aidellex-article-figure > img {
       width: 100%;
-      height: 100%;
+      height: auto;
       max-width: 100%;
-      aspect-ratio: 16 / 9;
-      object-fit: cover;
+      object-fit: contain;
       object-position: center;
       image-rendering: auto;
       display: block;
@@ -1877,9 +1960,7 @@ export function buildIsolatedArticleSrcDoc(options: {
       width: auto;
       height: auto;
       max-width: 100%;
-      max-height: 100%;
-      aspect-ratio: auto;
-      object-fit: contain;
+      margin: 0 auto;
     }
     :where(details) {
       border: 1px solid var(--aidellex-border);
@@ -1938,9 +2019,7 @@ export function buildIsolatedArticleSrcDoc(options: {
     }
     ${
       enableSectionImageButtons
-        ? `#aidellex-article-root [data-aidellex-section],
-    #aidellex-article-root .aidellex-section,
-    #aidellex-article-root [data-aidellex-auto-section="true"] {
+        ? `#aidellex-article-root [data-aidellex-btn-anchor="true"] {
       margin-top: 60px !important;
     }`
         : ''
@@ -2219,9 +2298,8 @@ ${entry.compiledJs}${candidateExportBlock}
         if (!img || !img.naturalWidth || !img.naturalHeight) return;
         var parent = img.parentElement;
         if (!parent || !parent.classList || !parent.classList.contains('aidellex-article-figure')) return;
-        var boxW = parent.clientWidth || 600;
-        var boxH = parent.clientHeight || 338;
-        if (img.naturalWidth < boxW * 0.9 || img.naturalHeight < boxH * 0.9) {
+        var boxW = parent.clientWidth || 560;
+        if (img.naturalWidth < boxW) {
           img.setAttribute('data-aidellex-no-upscale', 'true');
         } else {
           img.removeAttribute('data-aidellex-no-upscale');
@@ -2379,6 +2457,59 @@ ${entry.compiledJs}${candidateExportBlock}
         return list;
       }
 
+      function findDirectSectionTitle(sec) {
+        if (!sec) return null;
+        if (sec.matches && sec.matches('h1, h2, h3, h4, h5, h6')) return sec;
+        var children = sec.children || [];
+        for (var i = 0; i < children.length; i++) {
+          var ch = children[i];
+          var tag = (ch.tagName || '').toUpperCase();
+          if (tag === 'HR') continue;
+          if (tag === 'H1' || tag === 'H2') return ch;
+          if (tag === 'HEADER') {
+            var headerKids = ch.children || [];
+            for (var hk = 0; hk < headerKids.length; hk++) {
+              var hTag = (headerKids[hk].tagName || '').toUpperCase();
+              if (hTag === 'H1' || hTag === 'H2') return headerKids[hk];
+            }
+            return ch;
+          }
+          break;
+        }
+        return null;
+      }
+
+      function resolveSectionAnchor(sec) {
+        if (!sec) return sec;
+        if (sec.matches && sec.matches('h1, h2, h3, h4, h5, h6')) return sec;
+        if (findDirectSectionTitle(sec)) return sec;
+        var parent = sec.parentElement;
+        if (parent && parent !== root && parent !== document.body && findDirectSectionTitle(parent)) {
+          return parent;
+        }
+        return sec;
+      }
+
+      function getInsertionRefAfterTitle(titleEl) {
+        var ref = titleEl;
+        if (ref && ref.parentElement && ref.parentElement.tagName === 'HEADER') {
+          ref = ref.parentElement;
+        }
+        while (ref && ref.nextElementSibling && ref.nextElementSibling.tagName === 'HR') {
+          ref = ref.nextElementSibling;
+        }
+        while (
+          ref &&
+          ref.nextElementSibling &&
+          ref.nextElementSibling.tagName === 'FIGURE' &&
+          ref.nextElementSibling.classList &&
+          ref.nextElementSibling.classList.contains('aidellex-article-figure')
+        ) {
+          ref = ref.nextElementSibling;
+        }
+        return ref;
+      }
+
       function applyDynamicSectionImages() {
         if (!root || !sectionImagesMap || typeof sectionImagesMap !== 'object') return;
         var keys = Object.keys(sectionImagesMap);
@@ -2388,10 +2519,10 @@ ${entry.compiledJs}${candidateExportBlock}
         for (var i = 0; i < secs.length; i++) {
           var sec = secs[i];
           var attrName = (sec.getAttribute('data-aidellex-section') || '').trim();
-          var headingEl = sec.matches('h1, h2, h3, h4, h5, h6')
-            ? sec
-            : sec.querySelector('h1, h2, h3, h4, h5, h6');
-          var headingText = headingEl ? (headingEl.textContent || '').trim() : '';
+          var headingEl = findDirectSectionTitle(sec);
+          var anchorEl = headingEl ? null : resolveSectionAnchor(sec);
+          var labelEl = headingEl || (anchorEl && anchorEl !== sec ? findDirectSectionTitle(anchorEl) : null);
+          var headingText = labelEl ? (labelEl.textContent || '').trim() : '';
           var secName = attrName || headingText || ('Section ' + (i + 1));
 
           var urls = sectionImagesMap[secName] || sectionImagesMap['__idx_' + i];
@@ -2415,14 +2546,30 @@ ${entry.compiledJs}${candidateExportBlock}
             fig.appendChild(im);
 
             if (headingEl && headingEl.parentNode) {
-              var hp = headingEl.parentElement;
-              if (hp && hp.tagName === 'HEADER' && hp.parentElement === sec) {
-                hp.parentNode.insertBefore(fig, hp.nextSibling);
-              } else {
-                headingEl.parentNode.insertBefore(fig, headingEl.nextSibling);
+              var refAfter = getInsertionRefAfterTitle(headingEl);
+              if (refAfter && refAfter.parentNode) {
+                refAfter.parentNode.insertBefore(fig, refAfter.nextSibling);
               }
             } else if (!sec.matches('h1, h2, h3, h4, h5, h6')) {
-              sec.insertBefore(fig, sec.firstChild);
+              var firstInsert = sec.firstElementChild;
+              if (
+                firstInsert &&
+                firstInsert.tagName === 'FIGURE' &&
+                firstInsert.classList &&
+                firstInsert.classList.contains('aidellex-article-figure')
+              ) {
+                while (
+                  firstInsert.nextElementSibling &&
+                  firstInsert.nextElementSibling.tagName === 'FIGURE' &&
+                  firstInsert.nextElementSibling.classList &&
+                  firstInsert.nextElementSibling.classList.contains('aidellex-article-figure')
+                ) {
+                  firstInsert = firstInsert.nextElementSibling;
+                }
+                sec.insertBefore(fig, firstInsert.nextSibling);
+              } else {
+                sec.insertBefore(fig, sec.firstChild);
+              }
             }
           }
         }
@@ -2434,19 +2581,16 @@ ${entry.compiledJs}${candidateExportBlock}
         var matched = getOrderedSections();
         for (var s = 0; s < matched.length; s++) {
           var sec = matched[s];
+          var anchorEl = resolveSectionAnchor(sec);
           var attrName = (sec.getAttribute('data-aidellex-section') || '').trim();
-          var headingEl = sec.matches('h1, h2, h3, h4, h5, h6')
-            ? sec
-            : sec.querySelector('h1, h2, h3, h4, h5, h6');
+          var headingEl = findDirectSectionTitle(anchorEl) || findDirectSectionTitle(sec);
           var headingText = headingEl ? (headingEl.textContent || '').trim() : '';
           var secName = attrName || headingText || ('Section ' + (s + 1));
 
-          if (!sec.hasAttribute('data-aidellex-section') && !(sec.classList && sec.classList.contains('aidellex-section'))) {
-            if (sec.getAttribute('data-aidellex-auto-section') !== 'true') {
-              sec.setAttribute('data-aidellex-auto-section', 'true');
-            }
+          if (anchorEl && anchorEl.getAttribute('data-aidellex-btn-anchor') !== 'true') {
+            anchorEl.setAttribute('data-aidellex-btn-anchor', 'true');
           }
-          sectionTargets.push({ el: sec, index: s, name: secName });
+          sectionTargets.push({ el: sec, anchorEl: anchorEl, index: s, name: secName });
         }
       }
 
@@ -2456,8 +2600,9 @@ ${entry.compiledJs}${candidateExportBlock}
         var parts = [];
         for (var s = 0; s < sectionTargets.length; s++) {
           var item = sectionTargets[s];
-          if (!item.el || !document.body.contains(item.el)) continue;
-          var r = item.el.getBoundingClientRect();
+          var targetEl = item.anchorEl && document.body.contains(item.anchorEl) ? item.anchorEl : item.el;
+          if (!targetEl || !document.body.contains(targetEl)) continue;
+          var r = targetEl.getBoundingClientRect();
           if (r.width === 0 && r.height === 0) continue;
           var topPx = Math.max(2, Math.round(r.top - 50));
           var leftPx = Math.round(r.left);
