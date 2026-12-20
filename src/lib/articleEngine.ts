@@ -1936,7 +1936,8 @@ export function buildIsolatedArticleSrcDoc(options: {
     }
     .aidellex-article-figure {
       width: min(100%, 560px);
-      max-width: min(100%, 560px);
+      max-width: 560px;
+      aspect-ratio: 16 / 9;
       height: auto;
       margin: 1.25rem auto;
       padding: 0;
@@ -1948,14 +1949,12 @@ export function buildIsolatedArticleSrcDoc(options: {
       box-sizing: border-box;
       isolation: isolate;
     }
-    .aidellex-article-figure[data-aidellex-fit="true"] {
-      width: fit-content;
-    }
     .aidellex-article-figure > img {
       width: 100%;
-      height: auto;
+      height: 100%;
       max-width: 100%;
-      object-fit: contain;
+      aspect-ratio: 16 / 9;
+      object-fit: cover;
       object-position: center;
       image-rendering: auto;
       display: block;
@@ -1963,12 +1962,6 @@ export function buildIsolatedArticleSrcDoc(options: {
       padding: 0;
       border: 0;
       border-radius: 0;
-    }
-    .aidellex-article-figure > img[data-aidellex-no-upscale="true"] {
-      width: auto;
-      height: auto;
-      max-width: 100%;
-      margin: 0 auto;
     }
     :where(details) {
       border: 1px solid var(--aidellex-border);
@@ -2115,9 +2108,9 @@ ${entry.compiledJs}${candidateExportBlock}
     #aidellex-article-root figure[classname~="aidellex-article-figure"] {
       display: block !important;
       width: min(100%, 560px) !important;
-      max-width: min(100%, 560px) !important;
+      max-width: 560px !important;
+      aspect-ratio: 16 / 9 !important;
       height: auto !important;
-      aspect-ratio: auto !important;
       margin: 1.25rem auto !important;
       padding: 0 !important;
       overflow: hidden !important;
@@ -2127,18 +2120,14 @@ ${entry.compiledJs}${candidateExportBlock}
       box-sizing: border-box !important;
       isolation: isolate !important;
     }
-    #aidellex-article-root figure.aidellex-article-figure[data-aidellex-fit="true"],
-    #aidellex-article-root figure[classname~="aidellex-article-figure"][data-aidellex-fit="true"] {
-      width: fit-content !important;
-    }
     #aidellex-article-root figure.aidellex-article-figure > img,
     #aidellex-article-root figure[classname~="aidellex-article-figure"] > img {
       display: block !important;
       width: 100% !important;
       max-width: 100% !important;
-      height: auto !important;
-      aspect-ratio: auto !important;
-      object-fit: contain !important;
+      height: 100% !important;
+      aspect-ratio: 16 / 9 !important;
+      object-fit: cover !important;
       object-position: center !important;
       margin: 0 !important;
       padding: 0 !important;
@@ -2146,24 +2135,20 @@ ${entry.compiledJs}${candidateExportBlock}
       border-radius: 0 !important;
       image-rendering: auto !important;
     }
-    #aidellex-article-root figure.aidellex-article-figure > img[data-aidellex-no-upscale="true"],
-    #aidellex-article-root figure[classname~="aidellex-article-figure"] > img[data-aidellex-no-upscale="true"] {
-      width: auto !important;
-      height: auto !important;
-      max-width: 100% !important;
-      margin: 0 auto !important;
-    }
     @media (max-width: 600px) {
       #aidellex-article-root figure.aidellex-article-figure,
       #aidellex-article-root figure[classname~="aidellex-article-figure"] {
         width: 100% !important;
         max-width: 100% !important;
+        aspect-ratio: 16 / 9 !important;
         margin: 1rem auto !important;
         border-radius: 12px !important;
       }
-      #aidellex-article-root figure.aidellex-article-figure[data-aidellex-fit="true"],
-      #aidellex-article-root figure[classname~="aidellex-article-figure"][data-aidellex-fit="true"] {
-        width: fit-content !important;
+      #aidellex-article-root figure.aidellex-article-figure > img,
+      #aidellex-article-root figure[classname~="aidellex-article-figure"] > img {
+        width: 100% !important;
+        height: 100% !important;
+        aspect-ratio: 16 / 9 !important;
       }
     }
   </style>
@@ -2359,27 +2344,18 @@ ${entry.compiledJs}${candidateExportBlock}
         }
       }
 
-      function guardImageUpscaling(img) {
-        if (!img || !img.naturalWidth || !img.naturalHeight) return;
-        var parent = img.parentElement;
-        if (!parent || !parent.classList || !parent.classList.contains('aidellex-article-figure')) return;
-        var boxW = Math.min(root && root.clientWidth ? root.clientWidth : 560, 560);
-        if (img.naturalWidth < boxW) {
-          img.setAttribute('data-aidellex-no-upscale', 'true');
-          parent.setAttribute('data-aidellex-fit', 'true');
-        } else {
-          img.removeAttribute('data-aidellex-no-upscale');
-          parent.removeAttribute('data-aidellex-fit');
-        }
-      }
-
       function optimizeInlineSupabaseImage(img) {
         if (!img || img.getAttribute('data-aidellex-sb-opt') === '1') return;
         var rawSrc = (img.getAttribute('src') || '').trim();
         if (!rawSrc || img.getAttribute('srcset')) return;
         var cleanPath = rawSrc.split('?')[0].toLowerCase();
         if (cleanPath.indexOf('https://') !== 0 || cleanPath.indexOf('.supabase.co/storage/v1/object/public/') === -1) return;
-        if (cleanPath.slice(-4) === '.gif' || cleanPath.slice(-4) === '.svg') return;
+        if (
+          cleanPath.slice(-4) === '.gif' ||
+          cleanPath.slice(-4) === '.svg' ||
+          cleanPath.slice(-5) === '.avif' ||
+          cleanPath.slice(-5) === '.webp'
+        ) return;
 
         var renderBase = rawSrc.split('?')[0].replace(
           '/storage/v1/object/public/',
@@ -2405,11 +2381,7 @@ ${entry.compiledJs}${candidateExportBlock}
               img.setAttribute('decoding', 'async');
             }
             optimizeInlineSupabaseImage(img);
-            if (img.complete && img.naturalWidth > 0) {
-              guardImageUpscaling(img);
-            }
             img.addEventListener('load', function () {
-              guardImageUpscaling(img);
               measureHeight();
               markImageDecoded(img);
             });

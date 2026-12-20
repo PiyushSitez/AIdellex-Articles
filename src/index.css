@@ -322,9 +322,9 @@ img {
 
 .prose figure.aidellex-article-figure {
   width: min(100%, 560px) !important;
-  max-width: min(100%, 560px) !important;
+  max-width: 560px !important;
+  aspect-ratio: 16 / 9 !important;
   height: auto !important;
-  aspect-ratio: auto !important;
   margin: 1.25rem auto !important;
   padding: 0 !important;
   border-radius: 14px !important;
@@ -338,10 +338,10 @@ img {
 
 .prose figure.aidellex-article-figure > img {
   width: 100% !important;
-  height: auto !important;
+  height: 100% !important;
   max-width: 100% !important;
-  aspect-ratio: auto !important;
-  object-fit: contain !important;
+  aspect-ratio: 16 / 9 !important;
+  object-fit: cover !important;
   object-position: center;
   image-rendering: auto;
   display: block !important;
@@ -351,19 +351,18 @@ img {
   border-radius: 0 !important;
 }
 
-.prose figure.aidellex-article-figure > img[data-aidellex-no-upscale="true"] {
-  width: auto !important;
-  height: auto !important;
-  max-width: 100% !important;
-  margin: 0 auto !important;
-}
-
 @media (max-width: 600px) {
   .prose figure.aidellex-article-figure {
     width: 100% !important;
     max-width: 100% !important;
+    aspect-ratio: 16 / 9 !important;
     margin: 1rem auto !important;
     border-radius: 12px !important;
+  }
+  .prose figure.aidellex-article-figure > img {
+    width: 100% !important;
+    height: 100% !important;
+    aspect-ratio: 16 / 9 !important;
   }
 }
 
