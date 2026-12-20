@@ -45,6 +45,75 @@ html.dark, html.dark body {
   color: #f4f4f5;
 }
 
+/* Custom Animated Bluish-Purple Gradient Text Selection Overlay */
+::selection,
+*::selection {
+  background: transparent !important;
+  background-color: transparent !important;
+  color: inherit !important;
+}
+
+::-moz-selection,
+*::-moz-selection {
+  background: transparent !important;
+  background-color: transparent !important;
+  color: inherit !important;
+}
+
+/* Keep text editing usable inside form inputs & editable regions */
+input::selection,
+textarea::selection,
+[contenteditable="true"]::selection,
+[contenteditable="true"] *::selection {
+  background: rgba(99, 102, 241, 0.32) !important;
+  color: inherit !important;
+}
+
+@keyframes aidellex-selection-flow {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+.aidellex-selection-layer {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 2147483000;
+  overflow: hidden;
+}
+
+.aidellex-selection-rect {
+  position: fixed;
+  pointer-events: none;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #3b82f6, #8b5cf6, #6366f1, #3b82f6);
+  background-size: 300% 100%;
+  animation: aidellex-selection-flow 4s ease-in-out infinite;
+  will-change: background-position;
+  opacity: 0.32;
+  mix-blend-mode: multiply;
+}
+
+html.dark .aidellex-selection-rect {
+  opacity: 0.48;
+  mix-blend-mode: screen;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aidellex-selection-rect {
+    animation: none;
+  }
+}
+
 /* Water-Droplet Circular Ripple Theme Transition (View Transitions API) */
 ::view-transition-old(root),
 ::view-transition-new(root) {

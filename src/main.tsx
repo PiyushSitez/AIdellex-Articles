@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
 import { initPwaAutoUpdater } from './lib/pwaAutoUpdater';
+import { initGradientSelection } from './lib/gradientSelection';
 
 declare global {
   interface Window {
@@ -116,6 +117,7 @@ if (typeof window !== 'undefined') {
 
 // Automatically keep installed mobile PWAs and all mobile/desktop browsers synced & refreshed on updates
 initPwaAutoUpdater();
+initGradientSelection();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

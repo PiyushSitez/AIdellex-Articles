@@ -1697,14 +1697,12 @@ export function buildIsolatedArticleSrcDoc(options: {
       sanitizeDomTree(doc.body, doc, sanitizeTrack);
       hasInlineHandlers = sanitizeTrack.hasInlineHandlers;
 
-      // 4.5. Prioritize the first two article images so opening visuals fetch & decode immediately
+      // 4.5. Eagerly fetch article images (with high priority on the first two) so long reviews like Xiaomi 18 Pro render immediately without scroll-delay
       const bodyImages = doc.body.querySelectorAll('img[data-aidellex-img-reveal="pending"]');
       bodyImages.forEach((imgEl, idx) => {
-        if (idx < 2) {
-          imgEl.setAttribute('loading', 'eager');
-          if (!imgEl.getAttribute('fetchpriority')) {
-            imgEl.setAttribute('fetchpriority', 'high');
-          }
+        imgEl.setAttribute('loading', 'eager');
+        if (idx < 2 && !imgEl.getAttribute('fetchpriority')) {
+          imgEl.setAttribute('fetchpriority', 'high');
         }
       });
 
@@ -1994,20 +1992,20 @@ export function buildIsolatedArticleSrcDoc(options: {
       color: var(--aidellex-text);
     }
 
-    /* Smooth GPU-composited reveal for article content images (zero pop-in / decode stutter) */
+    /* Fast, subtle GPU-composited reveal for article content images */
     img[data-aidellex-img-reveal="pending"] {
       opacity: 0 !important;
-      transform: translate3d(0, 22px, 0) scale(0.985) !important;
+      transform: translate3d(0, 8px, 0) scale(0.994) !important;
       will-change: opacity, transform;
     }
     img[data-aidellex-img-reveal="showing"] {
       transition:
-        opacity 660ms cubic-bezier(0.22, 1, 0.36, 1),
-        transform 760ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+        opacity 200ms ease-out,
+        transform 240ms cubic-bezier(0.22, 1, 0.36, 1) !important;
       will-change: opacity, transform;
     }
     img[data-aidellex-img-reveal="showing-subtle"] {
-      transition: opacity 280ms ease-out !important;
+      transition: opacity 150ms ease-out !important;
       will-change: opacity;
     }
     @media (prefers-reduced-motion: reduce) {
@@ -2015,7 +2013,7 @@ export function buildIsolatedArticleSrcDoc(options: {
         transform: none !important;
       }
       img[data-aidellex-img-reveal="showing"] {
-        transition: opacity 260ms ease-out !important;
+        transition: opacity 120ms ease-out !important;
       }
     }
     ${
@@ -2098,6 +2096,22 @@ ${entry.compiledJs}${candidateExportBlock}
   <meta http-equiv="Content-Security-Policy" content="${cspContent}" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  ${Array.from(
+    new Set(
+      (sanitizedBodyHtml.match(/https:\/\/[^"'\s)>]+/gi) || [])
+        .map((u) => {
+          try {
+            return new URL(u).origin;
+          } catch {
+            return '';
+          }
+        })
+        .filter((o) => o && o !== 'https://fonts.googleapis.com' && o !== 'https://fonts.gstatic.com')
+    )
+  )
+    .slice(0, 4)
+    .map((origin) => `<link rel="preconnect" href="${origin.replace(/"/g, '&quot;')}" crossorigin />`)
+    .join('\n  ')}
   ${fontLinkTags}
   <style data-aidellex-base="true">${baseZeroSpecificityCss}</style>
   ${authorCss ? `<style data-aidellex-author="true">${authorCss}</style>` : ''}
@@ -2149,6 +2163,61 @@ ${entry.compiledJs}${candidateExportBlock}
         width: 100% !important;
         height: 100% !important;
         aspect-ratio: 16 / 9 !important;
+      }
+    }
+  </style>
+  <style data-aidellex-selection="true">
+    ::selection,
+    *::selection {
+      background: transparent !important;
+      background-color: transparent !important;
+      color: inherit !important;
+    }
+    ::-moz-selection,
+    *::-moz-selection {
+      background: transparent !important;
+      background-color: transparent !important;
+      color: inherit !important;
+    }
+    input::selection,
+    textarea::selection,
+    [contenteditable="true"]::selection,
+    [contenteditable="true"] *::selection {
+      background: rgba(99, 102, 241, 0.32) !important;
+      color: inherit !important;
+    }
+    @keyframes aidellex-selection-flow {
+      0% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
+    }
+    .aidellex-selection-layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 2147483000;
+      overflow: hidden;
+    }
+    .aidellex-selection-rect {
+      position: absolute;
+      pointer-events: none;
+      border-radius: 3px;
+      background: linear-gradient(90deg, #3b82f6, #8b5cf6, #6366f1, #3b82f6);
+      background-size: 300% 100%;
+      animation: aidellex-selection-flow 4s ease-in-out infinite;
+      will-change: background-position;
+      opacity: 0.32;
+      mix-blend-mode: multiply;
+    }
+    html.dark .aidellex-selection-rect {
+      opacity: 0.48;
+      mix-blend-mode: screen;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .aidellex-selection-rect {
+        animation: none;
       }
     }
   </style>
@@ -2242,7 +2311,7 @@ ${entry.compiledJs}${candidateExportBlock}
           window.setTimeout(function () {
             img.removeEventListener('transitionend', onEnd);
             finishImage(img);
-          }, (isTiny ? 340 : 860) + delayMs);
+          }, (isTiny ? 200 : 300) + delayMs);
         });
       }
 
@@ -2275,7 +2344,7 @@ ${entry.compiledJs}${candidateExportBlock}
             settled = true;
             onDecoded();
           };
-          var safetyTimer = window.setTimeout(doneOnce, 350);
+          var safetyTimer = window.setTimeout(doneOnce, 60);
           try {
             img.decode().then(
               function () {
@@ -2298,9 +2367,8 @@ ${entry.compiledJs}${candidateExportBlock}
 
       function evaluateImages() {
         if (!vpSynced) return;
-        var revealMargin = Math.min(44, Math.round(vpHeight * 0.055));
-        var prefetchAhead = Math.max(700, Math.round(vpHeight * 0.9));
-        var batchIndex = 0;
+        var revealMargin = Math.min(24, Math.round(vpHeight * 0.03));
+        var prefetchAhead = Math.max(2400, Math.round(vpHeight * 2.5));
 
         for (var i = 0; i < trackedImgs.length; i++) {
           var img = trackedImgs[i];
@@ -2315,13 +2383,13 @@ ${entry.compiledJs}${candidateExportBlock}
 
           var rect = img.getBoundingClientRect();
 
-          // Pre-fetch upcoming images smoothly before they enter the reader's viewport
+          // Pre-fetch upcoming images well before they enter the reader's viewport
           if (rect.top <= vpBottom + prefetchAhead && img.getAttribute('loading') === 'lazy') {
             img.setAttribute('loading', 'eager');
             try { img.loading = 'eager'; } catch (e) {}
           }
 
-          // If image already finished downloading before we checked, trigger off-thread decode
+          // If image already finished downloading before we checked, trigger fast decode
           if (!m.ready && !m.decoding && img.complete && img.naturalWidth > 0) {
             markImageDecoded(img);
             continue;
@@ -2329,17 +2397,15 @@ ${entry.compiledJs}${candidateExportBlock}
 
           if (!m.ready) continue;
 
-          // Already scrolled past above the current viewport -> reveal immediately with no delay
+          // Already scrolled past above the current viewport -> reveal immediately
           if (rect.bottom < vpTop) {
             revealImage(img, 0);
             continue;
           }
 
-          // Entering or inside the visible parent viewport -> smooth staggered reveal
+          // Entering or inside the visible parent viewport -> reveal immediately with no stagger delay
           if (rect.top <= vpBottom - revealMargin && rect.bottom >= vpTop - 120) {
-            var stagger = Math.min(batchIndex * 75, 225);
-            batchIndex++;
-            revealImage(img, stagger);
+            revealImage(img, 0);
           }
         }
       }
@@ -2882,6 +2948,119 @@ ${entry.compiledJs}${candidateExportBlock}
         measureAll();
         scheduleEvaluate();
       }, 750);
+
+      // Animated gradient text selection overlay inside the article iframe
+      (function initArticleGradientSelection() {
+        var selLayer = document.createElement('div');
+        selLayer.id = 'aidellex-gradient-selection-layer';
+        selLayer.className = 'aidellex-selection-layer';
+        selLayer.setAttribute('aria-hidden', 'true');
+        document.body.appendChild(selLayer);
+
+        var selRaf = null;
+        var MAX_SEL_RECTS = 240;
+
+        function clearSelBoxes() {
+          if (selLayer.firstChild) selLayer.textContent = '';
+        }
+
+        function isEditableSel(sel) {
+          var anchor = sel.anchorNode;
+          var el = anchor && anchor.nodeType === 1 ? anchor : (anchor ? anchor.parentElement : null);
+          if (!el || !el.closest) return false;
+          return !!el.closest('input, textarea, [contenteditable="true"], [contenteditable=""]');
+        }
+
+        function getSelRects(range) {
+          var out = [];
+          var container = range.commonAncestorContainer;
+          if (container && container.nodeType === 3) {
+            return range.getClientRects();
+          }
+          if (!container || !document.createTreeWalker) {
+            return range.getClientRects();
+          }
+          var walker = document.createTreeWalker(container, 4);
+          var sub = document.createRange();
+          var node = walker.nextNode();
+          while (node && out.length < MAX_SEL_RECTS) {
+            var val = node.nodeValue || '';
+            if (val.trim().length > 0 && range.intersectsNode(node)) {
+              var start = node === range.startContainer ? range.startOffset : 0;
+              var end = node === range.endContainer ? range.endOffset : val.length;
+              if (end > start) {
+                sub.setStart(node, start);
+                sub.setEnd(node, end);
+                var nr = sub.getClientRects();
+                for (var ni = 0; ni < nr.length && out.length < MAX_SEL_RECTS; ni++) {
+                  out.push(nr[ni]);
+                }
+              }
+            }
+            node = walker.nextNode();
+          }
+          return out.length > 0 ? out : range.getClientRects();
+        }
+
+        function renderSel() {
+          selRaf = null;
+          var sel = window.getSelection ? window.getSelection() : null;
+          if (!sel || sel.isCollapsed || sel.rangeCount === 0 || isEditableSel(sel)) {
+            clearSelBoxes();
+            return;
+          }
+          var seen = {};
+          var frag = document.createDocumentFragment();
+          var count = 0;
+          var sx = window.scrollX || 0;
+          var sy = window.scrollY || 0;
+
+          for (var ri = 0; ri < sel.rangeCount; ri++) {
+            var rg = sel.getRangeAt(ri);
+            if (rg.collapsed) continue;
+            var rects = getSelRects(rg);
+            for (var j = 0; j < rects.length && count < MAX_SEL_RECTS; j++) {
+              var r = rects[j];
+              if (r.width < 1 || r.height < 1) continue;
+              var top = Math.round(r.top + sy);
+              var left = Math.round(r.left + sx);
+              var width = Math.round(r.width);
+              var height = Math.round(r.height);
+              var key = top + ':' + left + ':' + width + ':' + height;
+              if (seen[key]) continue;
+              seen[key] = true;
+              var box = document.createElement('div');
+              box.className = 'aidellex-selection-rect';
+              box.style.left = left + 'px';
+              box.style.top = top + 'px';
+              box.style.width = width + 'px';
+              box.style.height = height + 'px';
+              frag.appendChild(box);
+              count++;
+            }
+          }
+          selLayer.textContent = '';
+          if (count > 0) selLayer.appendChild(frag);
+        }
+
+        function scheduleSel() {
+          if (selRaf !== null) return;
+          selRaf = window.requestAnimationFrame(renderSel);
+        }
+
+        document.addEventListener('selectionchange', scheduleSel);
+        document.addEventListener('touchend', scheduleSel, { passive: true });
+        document.addEventListener('touchcancel', scheduleSel, { passive: true });
+        window.addEventListener('scroll', scheduleSel, { passive: true, capture: true });
+        window.addEventListener('resize', scheduleSel, { passive: true });
+        window.addEventListener('blur', function () {
+          if (selRaf !== null) {
+            window.cancelAnimationFrame(selRaf);
+            selRaf = null;
+          }
+          clearSelBoxes();
+        });
+      })();
     })();
   </script>
 </body>
