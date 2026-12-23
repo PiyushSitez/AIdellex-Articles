@@ -705,10 +705,98 @@ html.dark .affiliate-ambient-glow::after {
   will-change: transform;
 }
 
+/* ==========================================================================
+   GOOGLE AI STUDIO STYLE SERENE ANIMATED HAIRLINE BORDER (HERO SEARCH BAR)
+   Restrained cool sapphire -> ice blue -> soft periwinkle rim (zero RGB noise)
+   ========================================================================== */
+
+.hero-gemini-glow {
+  position: relative;
+  isolation: isolate;
+}
+
+.hero-gemini-glow::after {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  border-radius: 9999px;
+  background: linear-gradient(
+    90deg,
+    rgba(66, 133, 244, 0.22) 0%,
+    rgba(138, 180, 248, 0.18) 50%,
+    rgba(167, 139, 250, 0.20) 100%
+  );
+  filter: blur(20px);
+  opacity: 0;
+  z-index: -1;
+  pointer-events: none;
+  transition: opacity 280ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+html.dark .hero-gemini-glow::after {
+  opacity: 0.32;
+}
+
+.hero-gemini-glow:hover::after {
+  opacity: 0.38;
+}
+
+html.dark .hero-gemini-glow:hover::after,
+.hero-gemini-glow:focus-within::after {
+  opacity: 0.55;
+}
+
+.hero-gemini-border {
+  position: relative;
+  z-index: 1;
+  overflow: hidden;
+  padding: 1.5px;
+  border-radius: 9999px;
+  background: rgba(15, 23, 42, 0.10);
+  isolation: isolate;
+  transition: background-color 220ms ease;
+}
+
+html.dark .hero-gemini-border {
+  background: rgba(255, 255, 255, 0.11);
+}
+
+.hero-gemini-border::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 155%;
+  min-width: 780px;
+  aspect-ratio: 1 / 1;
+  background: conic-gradient(
+    from 0deg,
+    rgba(66, 133, 244, 0.08) 0deg,
+    rgba(66, 133, 244, 0.85) 48deg,
+    rgba(138, 180, 248, 0.95) 86deg,
+    rgba(167, 139, 250, 0.72) 128deg,
+    rgba(66, 133, 244, 0.06) 175deg,
+    rgba(66, 133, 244, 0.06) 360deg
+  );
+  animation: affiliate-border-spin 7.5s linear infinite;
+  will-change: transform;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.82;
+  transition: opacity 260ms ease;
+}
+
+.hero-gemini-glow:focus-within .hero-gemini-border::before,
+.hero-gemini-glow:hover .hero-gemini-border::before {
+  opacity: 1;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .affiliate-border-frame::before,
   .affiliate-cta-sheen::after,
-  .affiliate-cookie-spin {
+  .affiliate-cookie-spin,
+  .hero-gemini-border::before,
+  .hero-gemini-glow::after {
     animation: none;
   }
 }

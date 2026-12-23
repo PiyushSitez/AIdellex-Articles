@@ -1,11 +1,16 @@
-import React, { useState, useEffect, useRef, memo } from 'react';
-import { ArrowDown } from 'lucide-react';
+import React, { useState, useEffect, useRef, useMemo, memo } from 'react';
+import { ArrowDown, ArrowRight, Search, X } from 'lucide-react';
 import { EditableNode } from './EditableNode';
+import { Article } from '../types';
+import { getArticleLink, getArticleBrand } from '../categories';
+import { getResponsiveImageProps, handleResponsiveImageError } from '../lib/imageOptimizer';
 
 interface HeroProps {
+  articles?: Article[];
   onExploreAI?: () => void;
   onExploreArticles?: () => void;
   onExploreTrending: () => void;
+  onOpenSearch?: (initialQuery?: string) => void;
   onNavigate?: (href: string) => void;
   customizations?: any;
   isEditMode?: boolean;
@@ -278,17 +283,33 @@ function buildGridUVs(cols: number, rows: number): Float32Array {
   return data;
 }
 
-// Isolated memoized component so character typing never triggers re-renders on the Hero canvas parent
-const DiscoverTypingLine = memo(function DiscoverTypingLine({
+// Isolated memoized search bar with live instant results so typing never re-renders the Hero WebGL canvas
+const DiscoverSearchBar = memo(function DiscoverSearchBar({
   prefersReducedMotion,
+  articles = [],
+  onOpenSearch,
+  onNavigate,
+  isEditMode,
 }: {
   prefersReducedMotion: boolean;
+  articles?: Article[];
+  onOpenSearch?: (initialQuery?: string) => void;
+  onNavigate?: (href: string) => void;
+  isEditMode?: boolean;
 }) {
   const [companyIndex, setCompanyIndex] = useState(0);
   const [displayedCompany, setDisplayedCompany] = useState('APPLE');
   const [isDeleting, setIsDeleting] = useState(false);
+  const [query, setQuery] = useState('');
+  const [isFocused, setIsFocused] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const wrapperRef = useRef<HTMLFormElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
+  // Rotate brand typewriter only when input is empty
   useEffect(() => {
+    if (query.length > 0) return;
+
     const currentCompany = TECH_COMPANIES[companyIndex % TECH_COMPANIES.length];
 
     if (prefersReducedMotion) {
@@ -320,34 +341,313 @@ const DiscoverTypingLine = memo(function DiscoverTypingLine({
     }, timeoutDelay);
 
     return () => clearTimeout(timer);
-  }, [displayedCompany, isDeleting, companyIndex, prefersReducedMotion]);
+  }, [displayedCompany, isDeleting, companyIndex, prefersReducedMotion, query.length]);
+
+  // Close instant dropdown on outside click
+  useEffect(() => {
+    if (!isFocused) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) {
+        setIsFocused(false);
+        setActiveIndex(-1);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [isFocused]);
+
+  // Ctrl+K / Cmd+K quick focus shortcut
+  useEffect(() => {
+    const handleShortcut = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        const target = e.target as HTMLElement | null;
+        if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
+          return;
+        }
+        e.preventDefault();
+        inputRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', handleShortcut);
+    return () => window.removeEventListener('keydown', handleShortcut);
+  }, []);
+
+  // Fast instant matching across title, brand, category, keywords, summary
+  const instantResults = useMemo(() => {
+    const clean = query.trim().toLowerCase();
+    if (!clean || articles.length === 0) return [];
+    const tokens = clean.split(/[\s,._/#-]+/).filter(Boolean);
+    if (tokens.length === 0) return [];
+
+    const scored: Array<{ article: Article; score: number }> = [];
+    for (let i = 0; i < articles.length; i++) {
+      const art = articles[i];
+      const title = (art.title || '').toLowerCase();
+      const brand = getArticleBrand(art).toLowerCase();
+      const category = (art.category || '').toLowerCase();
+      const keywords = (art.seoKeywords || '').toLowerCase();
+      const summary = (art.summary || '').toLowerCase();
+
+      let score = 0;
+      let matched = 0;
+      for (let t = 0; t < tokens.length; t++) {
+        const tok = tokens[t];
+        let hit = false;
+        if (title.includes(tok)) { score += 180; hit = true; }
+        if (brand.includes(tok)) { score += 140; hit = true; }
+        if (category.includes(tok)) { score += 90; hit = true; }
+        if (keywords.includes(tok)) { score += 70; hit = true; }
+        if (summary.includes(tok)) { score += 40; hit = true; }
+        if (hit) matched++;
+      }
+      if (matched > 0) {
+        if (title.includes(clean)) score += 220;
+        scored.push({ article: art, score: score + matched * 100 });
+      }
+    }
+
+    return scored
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 6)
+      .map((item) => item.article);
+  }, [articles, query]);
+
+  const showDropdown = isFocused && query.trim().length > 0;
+
+  useEffect(() => {
+    setActiveIndex(-1);
+  }, [query]);
+
+  const openArticle = (article: Article) => {
+    setIsFocused(false);
+    setActiveIndex(-1);
+    const link = getArticleLink(article);
+    if (onNavigate) {
+      onNavigate(link);
+    } else if (typeof window !== 'undefined') {
+      window.location.href = link;
+    }
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isEditMode) return;
+    if (activeIndex >= 0 && instantResults[activeIndex]) {
+      openArticle(instantResults[activeIndex]);
+      return;
+    }
+    setIsFocused(false);
+    onOpenSearch?.(query.trim());
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Escape') {
+      setIsFocused(false);
+      setActiveIndex(-1);
+      inputRef.current?.blur();
+      return;
+    }
+    if (!showDropdown || instantResults.length === 0) return;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setActiveIndex((prev) => (prev + 1) % instantResults.length);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActiveIndex((prev) => (prev <= 0 ? instantResults.length - 1 : prev - 1));
+    }
+  };
 
   return (
-    <div
-      className="font-display font-bold tracking-tight text-[24px] sm:text-4xl lg:text-[44px] leading-[1.2] min-h-[1.25em] flex items-center justify-center flex-wrap gap-x-2 sm:gap-x-2.5 text-center mx-auto drop-shadow-[0_2px_14px_rgba(255,255,255,0.92)] dark:drop-shadow-[0_4px_20px_rgba(0,0,0,0.85)]"
-      aria-live="polite"
-      aria-atomic="true"
+    <form
+      ref={wrapperRef}
+      onSubmit={handleSubmit}
+      role="search"
+      aria-label="Search tech products and articles"
+      className={`relative w-full max-w-[680px] mx-auto px-1 sm:px-0 pt-1.5 sm:pt-2.5 ${
+        showDropdown ? 'z-40' : 'z-20'
+      }`}
     >
-      <span className="text-[#111827] dark:text-[#FFFFFF] transition-colors duration-300">Discover</span>
-      <span className="inline-flex items-center text-[#1967D2] dark:text-[#60A5FA] transition-colors duration-300">
-        <span>{displayedCompany}</span>
-        <span
-          aria-hidden="true"
-          className="aidellex-cursor ml-1 sm:ml-1.5 inline-block w-[2.5px] sm:w-[4px] h-[0.86em] bg-[#1967D2] dark:bg-[#60A5FA] rounded-full shrink-0 shadow-[0_0_12px_rgba(25,103,210,0.5)] dark:shadow-[0_0_12px_rgba(96,165,250,0.85)]"
-          style={{ animation: 'aidellex-cursor-blink 1s infinite' }}
-        />
-      </span>
+      <div className="hero-gemini-glow w-full rounded-full">
+        <div className="hero-gemini-border w-full rounded-full shadow-[0_1px_2px_rgba(15,23,42,0.05),0_12px_34px_-14px_rgba(25,103,210,0.22)] dark:shadow-[0_20px_50px_-18px_rgba(0,0,0,0.95)]">
+          <div
+            onClick={() => inputRef.current?.focus()}
+            className="relative z-10 flex items-center w-full h-[54px] sm:h-[60px] md:h-[64px] rounded-full bg-white dark:bg-[#13151A] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] transition-colors duration-200 cursor-text"
+          >
+            {/* Left Search icon */}
+            <Search
+              className={`shrink-0 ml-4 sm:ml-6 h-[18px] w-[18px] sm:h-5 sm:w-5 transition-colors duration-200 pointer-events-none ${
+                isFocused
+                  ? 'text-[#1A73E8] dark:text-[#8AB4F8]'
+                  : 'text-[#5F6368] dark:text-zinc-400'
+              }`}
+              aria-hidden="true"
+            />
+
+            {/* Real text input with serene rotating Discover brand prompt inside */}
+            <div className="relative flex-1 min-w-0 h-full flex items-center mx-3 sm:mx-4">
+              {query.length === 0 && (
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 flex items-center gap-1.5 font-sans text-[15px] sm:text-[17px] overflow-hidden select-none whitespace-nowrap"
+                >
+                  <span className="text-[#5F6368] dark:text-zinc-400 font-normal">Discover</span>
+                  <span className="inline-flex items-center font-semibold text-[#1A73E8] dark:text-[#8AB4F8]">
+                    <span>{displayedCompany}</span>
+                    {!isFocused && (
+                      <span
+                        className="aidellex-cursor ml-0.5 inline-block w-[1.5px] h-[0.95em] bg-[#1A73E8] dark:bg-[#8AB4F8] rounded-full shrink-0"
+                        style={{ animation: 'aidellex-cursor-blink 1s infinite' }}
+                      />
+                    )}
+                  </span>
+                </div>
+              )}
+
+              <input
+                ref={inputRef}
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onFocus={() => setIsFocused(true)}
+                onKeyDown={handleKeyDown}
+                autoComplete="off"
+                aria-label="Search Apple, Samsung, Xiaomi, OnePlus, Vivo, OPPO, Realme, Motorola, Google and more"
+                aria-expanded={showDropdown}
+                aria-controls={showDropdown ? 'hero-instant-search-results' : undefined}
+                className="relative z-10 w-full h-full bg-transparent border-0 outline-none text-[15px] sm:text-[17px] font-sans text-[#111827] dark:text-white caret-[#1A73E8] dark:caret-[#8AB4F8]"
+              />
+            </div>
+
+            {/* Clear button when typing, or subtle shortcut hint on desktop when empty */}
+            {query.length > 0 ? (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setQuery('');
+                  setActiveIndex(-1);
+                  inputRef.current?.focus();
+                }}
+                aria-label="Clear search"
+                className="shrink-0 mr-1.5 p-1.5 rounded-full text-[#5F6368] hover:text-[#111827] hover:bg-black/5 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-white/10 transition-colors cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            ) : (
+              <span
+                aria-hidden="true"
+                className="hidden sm:inline-flex items-center shrink-0 mr-2.5 px-2 py-0.5 text-[11px] font-mono text-[#5F6368]/80 dark:text-zinc-500 select-none"
+              >
+                Ctrl K
+              </span>
+            )}
+
+            {/* Crisp iconic submit button (Google Blue in Light, Pure White in Dark) */}
+            <button
+              type="submit"
+              aria-label="Search articles"
+              className="shrink-0 mr-1.5 sm:mr-2 h-10 w-10 sm:h-11 sm:w-11 rounded-full bg-[#1A73E8] hover:bg-[#1557B0] text-white dark:bg-white dark:hover:bg-zinc-200 dark:text-[#0B0D12] active:scale-[0.95] flex items-center justify-center transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1A73E8] dark:focus-visible:ring-[#8AB4F8] focus-visible:ring-offset-2"
+            >
+              <ArrowRight className="h-4 w-4 sm:h-[18px] sm:w-[18px]" />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Live Instant Results Dropdown — Rectangular Photo + Title Grid */}
+      {showDropdown && (
+        <div
+          id="hero-instant-search-results"
+          role="listbox"
+          aria-label="Matching devices and articles"
+          className="absolute left-1 right-1 sm:left-0 sm:right-0 top-full mt-2.5 rounded-[22px] bg-white dark:bg-[#13151A] border border-gray-200/90 dark:border-white/10 shadow-[0_18px_48px_-14px_rgba(15,23,42,0.2)] dark:shadow-[0_28px_68px_-14px_rgba(0,0,0,0.94)] overflow-hidden text-left z-50"
+        >
+          {instantResults.length > 0 ? (
+            <>
+              <div className="p-2.5 sm:p-3.5 grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3 max-h-[44svh] sm:max-h-[48svh] overflow-y-auto overscroll-contain">
+                {instantResults.map((article, idx) => {
+                  const isActive = idx === activeIndex;
+                  return (
+                    <button
+                      key={article.id}
+                      type="button"
+                      role="option"
+                      aria-selected={isActive}
+                      onMouseEnter={() => setActiveIndex(idx)}
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        openArticle(article);
+                      }}
+                      className={`group flex flex-col w-full rounded-[14px] p-1.5 sm:p-2 text-left border transition-all duration-150 cursor-pointer focus-visible:outline-none ${
+                        isActive
+                          ? 'bg-[#EEF4FE] dark:bg-white/[0.08] border-[#1A73E8]/35 dark:border-[#8AB4F8]/35'
+                          : 'bg-[#F8F9FC] dark:bg-white/[0.03] border-black/[0.05] dark:border-white/[0.06] hover:bg-[#F1F5FC] dark:hover:bg-white/[0.07] hover:border-[#1A73E8]/25 dark:hover:border-[#8AB4F8]/25'
+                      }`}
+                    >
+                      <div className="w-full aspect-[16/10] rounded-[10px] overflow-hidden bg-gray-100 dark:bg-zinc-900">
+                        <img
+                          {...getResponsiveImageProps(article.thumbnail, 'sorter-card')}
+                          alt={article.title}
+                          loading="lazy"
+                          referrerPolicy="no-referrer"
+                          onError={(e) => handleResponsiveImageError(e, article.thumbnail)}
+                          className="w-full h-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.04]"
+                        />
+                      </div>
+                      <p className="mt-2 px-0.5 font-display font-semibold text-[12px] sm:text-[13px] leading-[1.3] text-[#1F1F1F] dark:text-zinc-100 line-clamp-2">
+                        {article.title}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+              <button
+                type="submit"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  setIsFocused(false);
+                  onOpenSearch?.(query.trim());
+                }}
+                className="w-full px-4 py-2.5 border-t border-gray-100 dark:border-white/[0.07] flex items-center justify-between text-xs font-sans font-medium text-[#1A73E8] dark:text-[#8AB4F8] hover:bg-[#F5F8FE] dark:hover:bg-white/[0.04] transition-colors cursor-pointer"
+              >
+                <span className="truncate">See all results for “{query.trim()}”</span>
+                <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+              </button>
+            </>
+          ) : (
+            <div className="px-4 py-5 text-center space-y-1">
+              <p className="text-xs sm:text-sm font-sans font-medium text-[#1F1F1F] dark:text-zinc-200">
+                No quick matches for “{query.trim()}”
+              </p>
+              <button
+                type="submit"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  setIsFocused(false);
+                  onOpenSearch?.(query.trim());
+                }}
+                className="text-xs font-sans font-medium text-[#1A73E8] dark:text-[#8AB4F8] hover:underline cursor-pointer"
+              >
+                Search full archive
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
       <span className="sr-only">
-        Apple, Samsung, Xiaomi, OnePlus, Vivo, OPPO, Realme, Motorola, and Google.
+        Search tech products across Apple, Samsung, Xiaomi, OnePlus, Vivo, OPPO, Realme, Motorola, and Google.
       </span>
-    </div>
+    </form>
   );
 });
 
 export function Hero({
+  articles,
   onExploreAI,
   onExploreArticles,
   onExploreTrending,
+  onOpenSearch,
   onNavigate,
   customizations,
   isEditMode,
@@ -793,8 +1093,14 @@ export function Hero({
               </span>
             </h1>
 
-            {/* Memoized Discover Typing Line (isolated from Hero canvas re-renders) */}
-            <DiscoverTypingLine prefersReducedMotion={prefersReducedMotion} />
+            {/* Wide Interactive Search Bar with rotating Discover brand prompt & live instant results */}
+            <DiscoverSearchBar
+              prefersReducedMotion={prefersReducedMotion}
+              articles={articles}
+              onOpenSearch={onOpenSearch}
+              onNavigate={onNavigate}
+              isEditMode={isEditMode}
+            />
           </div>
 
           {/* Subtitle: Small & Short on Mobile, Full on Tablet & Desktop */}

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Search, Menu, X, ShieldCheck, LogOut } from 'lucide-react';
+import { Menu, X, ShieldCheck, LogOut } from 'lucide-react';
 import { Link } from './Link';
 import { Logo } from './Logo';
 import { terminateAdminSession } from '../data';
@@ -9,7 +9,7 @@ import { WebsiteCustomizations } from './VisualEditor';
 
 interface NavbarProps {
   currentPath: string;
-  onOpenSearch: () => void;
+  onOpenSearch?: () => void;
   activeCategory: string | null;
   onSelectCategory: (category: string | null) => void;
   isAdminAuthorized?: boolean;
@@ -26,7 +26,6 @@ interface NavbarProps {
 
 export function Navbar({ 
   currentPath, 
-  onOpenSearch, 
   onSelectCategory,
   isAdminAuthorized,
   onToggleEditMode,
@@ -101,7 +100,7 @@ export function Navbar({
             </Link>
           </div>
 
-          {/* DESKTOP NAV + LIGHT/DARK OPTION NEXT TO CONTACT */}
+          {/* DESKTOP NAV */}
           <nav className="hidden md:flex items-center gap-6">
             {menuItems.map((item) => {
               const active = isActive(item.path);
@@ -154,16 +153,6 @@ export function Navbar({
                 </Link>
               );
             })}
-
-            {/* Light / Dark Toggle right next to Contact (clean text only, no icon) */}
-            <button
-              id="theme-toggle-btn"
-              onClick={onToggleTheme}
-              className="flex items-center justify-center px-3.5 py-1.5 rounded-full font-sans text-xs font-medium bg-[#E8F0FE] text-[#174EA6] hover:bg-[#D2E3FC] dark:bg-white/[0.08] dark:text-zinc-200 dark:hover:bg-white/15 transition-colors duration-300 cursor-pointer whitespace-nowrap shrink-0"
-              title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-            >
-              <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>
-            </button>
           </nav>
 
           {/* RIGHT BUTTONS */}
@@ -210,20 +199,12 @@ export function Navbar({
               </div>
             )}
 
-            {/* Search Icon */}
+            {/* Light / Dark Toggle (shifted into the right Search slot) */}
             <button
-              id="search-btn"
-              onClick={onOpenSearch}
-              className="group relative p-2 text-[#5F6368] hover:text-[#1F1F1F] dark:text-zinc-300 dark:hover:text-white transition-colors cursor-pointer rounded-full hover:bg-black/5 dark:hover:bg-white/5"
-              aria-label="Search"
-            >
-              <Search className="relative h-5 w-5 transition-transform group-hover:scale-105" />
-            </button>
-
-            {/* Mobile Theme Toggle Button (clean text only, no icon) */}
-            <button
+              id="theme-toggle-btn"
               onClick={onToggleTheme}
-              className="md:hidden flex items-center justify-center px-3 py-1.5 rounded-full text-xs font-medium bg-[#E8F0FE] text-[#174EA6] dark:bg-white/10 dark:text-zinc-200 transition-colors cursor-pointer"
+              className="flex items-center justify-center px-3.5 py-1.5 rounded-full font-sans text-xs font-medium bg-[#E8F0FE] text-[#174EA6] hover:bg-[#D2E3FC] dark:bg-white/[0.08] dark:text-zinc-200 dark:hover:bg-white/15 transition-colors duration-300 cursor-pointer whitespace-nowrap shrink-0"
+              title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
               aria-label="Toggle Theme"
             >
               <span>{theme === 'dark' ? 'Light' : 'Dark'}</span>

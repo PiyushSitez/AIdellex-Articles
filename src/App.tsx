@@ -1084,7 +1084,8 @@ export default function App() {
         
         {/* HERO HEADER SECTION */}
         {visible.hero && (
-          <Hero 
+          <Hero
+            articles={articles}
             onExploreArticles={() => {
               const el = document.getElementById('top-categories') || document.getElementById('categories-section');
               if (el) {
@@ -1101,7 +1102,11 @@ export default function App() {
                 handleNavigate('/?scroll=categories');
               }
             }}
-            onExploreTrending={() => handleNavigate('/trending')} 
+            onExploreTrending={() => handleNavigate('/trending')}
+            onOpenSearch={(initialQuery) => {
+              setSearchQuery(initialQuery || '');
+              setSearchOpen(true);
+            }}
             onNavigate={handleNavigate}
             customizations={customizations}
             isEditMode={isEditMode}
