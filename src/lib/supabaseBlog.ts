@@ -322,6 +322,27 @@ export function mapRowToArticle(row: any): Article {
               }
             })()
           : []),
+    affiliateEnabled:
+      typeof row.affiliate_enabled === 'boolean'
+        ? row.affiliate_enabled
+        : Boolean(authorObj?.affiliateEnabled),
+    affiliateImage:
+      typeof row.affiliate_image === 'string' && row.affiliate_image.trim()
+        ? row.affiliate_image
+        : (typeof authorObj?.affiliateImage === 'string' ? authorObj.affiliateImage : ''),
+    affiliateProducts: (() => {
+      const rawProducts = row.affiliate_products ?? authorObj?.affiliateProducts;
+      if (Array.isArray(rawProducts)) return rawProducts;
+      if (typeof rawProducts === 'string' && rawProducts.trim().startsWith('[')) {
+        try {
+          const parsed = JSON.parse(rawProducts);
+          return Array.isArray(parsed) ? parsed : [];
+        } catch {
+          return [];
+        }
+      }
+      return [];
+    })(),
   };
 }
 
@@ -335,10 +356,19 @@ export function mapArticleToRow(article: Article): any {
       ? new Date(article.publishDate).toISOString()
       : new Date().toISOString());
 
+  const affiliateEnabled = Boolean(article.affiliateEnabled);
+  const affiliateImage = affiliateEnabled ? (article.affiliateImage || '') : '';
+  const affiliateProducts = affiliateEnabled && Array.isArray(article.affiliateProducts)
+    ? article.affiliateProducts
+    : [];
+
   const authorObj = {
     ...(article.author || { name: 'Admin', avatar: '', role: 'Author' }),
     productType: article.productType || '',
     publishedAt: resolvedPublishedAt,
+    affiliateEnabled,
+    affiliateImage,
+    affiliateProducts,
   };
 
   return {
@@ -361,7 +391,10 @@ export function mapArticleToRow(article: Article): any {
     latest: article.latest,
     highlights: article.highlights,
     navbar_categories: article.navbarCategories || [],
-    product_type: article.productType || 'smart-phone'
+    product_type: article.productType || 'smart-phone',
+    affiliate_enabled: affiliateEnabled,
+    affiliate_image: affiliateImage || null,
+    affiliate_products: affiliateProducts,
   };
 }
 
@@ -370,7 +403,7 @@ export function mapArticleToRow(article: Article): any {
    ========================================================================= */
 
 // Lightweight listing projection: omits heavy full HTML/Markdown body `content`
-export const ARTICLE_LIST_COLUMNS = 'id, slug, title, summary, category, thumbnail, author, publish_date, published_at, read_time, views, seo_title, seo_description, seo_keywords, trending, latest, highlights, navbar_categories, product_type, created_at';
+export const ARTICLE_LIST_COLUMNS = 'id, slug, title, summary, category, thumbnail, author, publish_date, published_at, read_time, views, seo_title, seo_description, seo_keywords, trending, latest, highlights, navbar_categories, product_type, affiliate_enabled, affiliate_image, affiliate_products, created_at';
 
 /**
  * Fetches lightweight Article metadata from Supabase sorted by published_at (newest publish date first).
@@ -553,7 +586,7 @@ export async function insertSupabaseArticle(article: Article): Promise<Article> 
     if (error && error.message && (error.message.includes('column') || error.message.includes('exist') || error.code === '42703')) {
       console.warn('Suppressing columns row insertion mismatch, retrying incrementally. Error details:', error.message);
       const fallbackRow = { ...row };
-      const optionalCols = ['published_at', 'navbar_categories', 'product_type'];
+      const optionalCols = ['affiliate_enabled', 'affiliate_image', 'affiliate_products', 'published_at', 'navbar_categories', 'product_type'];
       let retryResult: { data: any; error: any } = { data: null, error };
 
       for (const col of optionalCols) {
@@ -619,7 +652,7 @@ export async function updateSupabaseArticle(article: Article): Promise<Article> 
     if (error && error.message && (error.message.includes('column') || error.message.includes('exist') || error.code === '42703')) {
       console.warn('Suppressing columns row update mismatch, retrying incrementally. Error details:', error.message);
       const fallbackRow = { ...updateFields };
-      const optionalCols = ['published_at', 'navbar_categories', 'product_type'];
+      const optionalCols = ['affiliate_enabled', 'affiliate_image', 'affiliate_products', 'published_at', 'navbar_categories', 'product_type'];
       let retryResult: { data: any; error: any } = { data: null, error };
 
       for (const col of optionalCols) {

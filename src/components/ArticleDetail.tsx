@@ -12,6 +12,7 @@ import { isIPhone18ProArticle } from './IPhone18ProHeroBanner';
 import { getArticleHeadingFontCss } from '../lib/articleEngine';
 import { extractCleanSemanticBlocks } from '../lib/seoContentExtractor';
 import { getResponsiveImageProps, handleResponsiveImageError } from '../lib/imageOptimizer';
+import { AffiliateDisclosure, AffiliateProductBox } from './AffiliateProductBox';
 
 interface ArticleDetailProps {
   article: Article;
@@ -671,6 +672,10 @@ export function ArticleDetail({
                   </span>
                 </div>
               </div>
+
+              {article.affiliateEnabled && (
+                <AffiliateDisclosure className="-mt-3 px-2" />
+              )}
             </div>
 
           </div>
@@ -733,6 +738,16 @@ export function ArticleDetail({
                   </section>
                 )}
               </>
+            )}
+
+            {/* Borderless Affiliate Product Box (strictly shown only when owner toggled Affiliate ON) */}
+            {article.affiliateEnabled && (
+              <div className="mt-8 w-full">
+                <AffiliateProductBox
+                  image={article.affiliateImage}
+                  products={article.affiliateProducts}
+                />
+              </div>
             )}
 
           </article>

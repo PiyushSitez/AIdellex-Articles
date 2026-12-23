@@ -8,7 +8,7 @@ import {
   GripVertical, Save, X, ArrowUp, ArrowDown, Download, Lock, Shield, Laptop, Search, SlidersHorizontal, Calendar, Clock,
   AlignLeft, AlignCenter, AlignRight, AlignJustify, Code2, Type, AlertCircle, AlertTriangle, RotateCcw, ImagePlus, Loader2
 } from 'lucide-react';
-import { Article } from '../types';
+import { Article, AffiliateProduct } from '../types';
 import { getSecurityState, saveSecurityState, getAdminSession, terminateAdminSession } from '../data';
 import {
   uploadSupabaseImage,
@@ -45,6 +45,8 @@ import { isIPhone18ProArticle } from './IPhone18ProHeroBanner';
 import SorterControl from './SorterControl';
 import BrandingSettings from './BrandingSettings';
 import { Logo } from './Logo';
+import { AffiliateAdminSection } from './AffiliateAdminSection';
+import { AffiliateDisclosure, AffiliateProductBox } from './AffiliateProductBox';
 
 interface AdminPanelProps {
   articles: Article[];
@@ -123,6 +125,9 @@ export default function AdminPanel({
   const [formPublishDate, setFormPublishDate] = useState<string>(() => formatDateInputLocal(new Date()));
   const [formPublishTime, setFormPublishTime] = useState<string>(() => formatTimeInputLocal(new Date()));
   const [hasCustomPublishDateTime, setHasCustomPublishDateTime] = useState<boolean>(false);
+  const [formAffiliateEnabled, setFormAffiliateEnabled] = useState<boolean>(false);
+  const [formAffiliateImage, setFormAffiliateImage] = useState<string>('');
+  const [formAffiliateProducts, setFormAffiliateProducts] = useState<AffiliateProduct[]>([]);
   
   // Custom futuristic states
   const [dragActive, setDragActive] = useState(false);
@@ -731,6 +736,9 @@ export default function AdminPanel({
     setSeoTitle(article.seoTitle || article.title);
     setSeoDescription(article.seoDescription || article.summary);
     setSeoKeywords(article.seoKeywords || '');
+    setFormAffiliateEnabled(Boolean(article.affiliateEnabled));
+    setFormAffiliateImage(article.affiliateImage || '');
+    setFormAffiliateProducts(Array.isArray(article.affiliateProducts) ? article.affiliateProducts : []);
 
     // Set brand for smartphone category
     if (article.category === 'smart-phones') {
@@ -778,6 +786,13 @@ export default function AdminPanel({
           setFormPublishTime(fullDt.time);
           if (fullArticle.content) {
             applyLoadedContentToEditor(fullArticle.content, fullArticle.seoKeywords || article.seoKeywords);
+          }
+          if (fullArticle.affiliateEnabled !== undefined) {
+            setFormAffiliateEnabled(Boolean(fullArticle.affiliateEnabled));
+            setFormAffiliateImage(fullArticle.affiliateImage || '');
+            setFormAffiliateProducts(
+              Array.isArray(fullArticle.affiliateProducts) ? fullArticle.affiliateProducts : []
+            );
           }
         }
       } catch (err) {
@@ -2025,6 +2040,9 @@ export default function AdminPanel({
     setSeoTitle('');
     setSeoDescription('');
     setSeoKeywords('');
+    setFormAffiliateEnabled(false);
+    setFormAffiliateImage('');
+    setFormAffiliateProducts([]);
     
     setActiveTab('editor');
   };
@@ -2041,6 +2059,26 @@ export default function AdminPanel({
     if (!formTitle.trim() || !latestHtml.trim()) {
       triggerNotify("Title and content are required.");
       return;
+    }
+
+    const cleanedAffiliateProducts = formAffiliateProducts
+      .map((item) => ({
+        id: item.id,
+        name: (item.name || '').trim() || 'Visit Store',
+        url: (item.url || '').trim(),
+        discount: (item.discount || '').trim(),
+      }))
+      .filter((item) => item.url.length > 0);
+
+    if (formAffiliateEnabled) {
+      if (!formAffiliateImage.trim()) {
+        triggerNotify("Affiliate is ON: please upload a 1:1 product image.");
+        return;
+      }
+      if (cleanedAffiliateProducts.length === 0) {
+        triggerNotify("Affiliate is ON: click Add Product and enter a store link.");
+        return;
+      }
     }
 
     let finalSeoKeywords = seoKeywords || '';
@@ -2150,7 +2188,10 @@ export default function AdminPanel({
       },
       highlights: [resolvedSummary],
       navbarCategories: formNavbarCategories,
-      productType: formCategory === 'smart-phones' ? formProductType : undefined
+      productType: formCategory === 'smart-phones' ? formProductType : undefined,
+      affiliateEnabled: formAffiliateEnabled,
+      affiliateImage: formAffiliateEnabled ? formAffiliateImage.trim() : '',
+      affiliateProducts: formAffiliateEnabled ? cleanedAffiliateProducts : [],
     };
 
     setIsSavingArticle(true);
@@ -4521,6 +4562,17 @@ export default function AdminPanel({
                     )}
                   </div>
 
+                  {/* Affiliate Section */}
+                  <AffiliateAdminSection
+                    enabled={formAffiliateEnabled}
+                    onToggle={setFormAffiliateEnabled}
+                    image={formAffiliateImage}
+                    onImageChange={setFormAffiliateImage}
+                    products={formAffiliateProducts}
+                    onProductsChange={setFormAffiliateProducts}
+                    onNotify={triggerNotify}
+                  />
+
                   {/* Display Toggles */}
                   <div className="flex flex-wrap items-center gap-6 px-1">
                     <label className="flex items-center gap-2 cursor-pointer select-none">
@@ -4720,6 +4772,10 @@ export default function AdminPanel({
                       </div>
                     </div>
 
+                    {formAffiliateEnabled && (
+                      <AffiliateDisclosure className="-mt-3 px-1" />
+                    )}
+
                     {previewRuntimeError && (
                       <div className="flex items-start justify-between gap-2.5 rounded-xl border border-red-200 dark:border-red-500/35 bg-red-50 dark:bg-red-950/30 px-3 py-2 text-xs font-sans text-red-700 dark:text-red-300">
                         <span className="flex items-start gap-2 min-w-0">
@@ -4759,6 +4815,16 @@ export default function AdminPanel({
                           : undefined
                       }
                     />
+
+                    {formAffiliateEnabled && (
+                      <div className="pt-2">
+                        <AffiliateProductBox
+                          image={formAffiliateImage}
+                          products={formAffiliateProducts}
+                          isPreview
+                        />
+                      </div>
+                    )}
                   </div>
                 </div>
               )}

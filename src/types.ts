@@ -29,6 +29,16 @@ export interface Article {
   highlights: string[];
   navbarCategories?: string[];
   productType?: string;
+  affiliateEnabled?: boolean;
+  affiliateImage?: string;
+  affiliateProducts?: AffiliateProduct[];
+}
+
+export interface AffiliateProduct {
+  id: string;
+  name: string;
+  url: string;
+  discount?: string;
 }
 
 export interface SecurityState {
