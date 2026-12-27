@@ -1,7 +1,17 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
+import { flushSync } from 'react-dom';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-import { ChevronLeft, ChevronRight, X, Loader2, BookOpen } from 'lucide-react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  X,
+  Loader2,
+  BookOpen,
+  ZoomIn,
+  ZoomOut,
+  RotateCcw,
+} from 'lucide-react';
 import { Ebook } from '../types';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
@@ -13,15 +23,11 @@ interface EbookBookReaderProps {
 
 type FlipDirection = 'next' | 'prev';
 
-interface FlipState {
-  dir: FlipDirection;
-  progress: number; // 0 -> 1
-  isAnimating: boolean;
-  commitOnEnd: boolean;
-}
-
-const FLIP_DURATION_MS = 560;
-const FLIP_EASING = 'cubic-bezier(0.22, 0.9, 0.32, 1)';
+const MIN_ZOOM = 0.75;
+const MAX_ZOOM = 3.0;
+const ZOOM_STEP = 0.25;
+const FLIP_DURATION_MS = 520;
+const FLIP_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
 
 function clamp(val: number, min: number, max: number) {
   return Math.max(min, Math.min(max, val));
@@ -31,15 +37,15 @@ function EndpaperPage({ side }: { side: 'left' | 'right' }) {
   return (
     <div
       aria-hidden="true"
-      className="relative w-full h-full bg-[#FAF8F3] dark:bg-[#F3EFE6] overflow-hidden select-none"
+      className="relative w-full h-full bg-[#FAF7F0] overflow-hidden select-none"
     >
       <div
         className="pointer-events-none absolute inset-0"
         style={{
           background:
             side === 'left'
-              ? 'linear-gradient(to left, rgba(20,16,10,0.16) 0%, rgba(20,16,10,0.04) 8%, rgba(255,255,255,0) 24%)'
-              : 'linear-gradient(to right, rgba(20,16,10,0.16) 0%, rgba(20,16,10,0.04) 8%, rgba(255,255,255,0) 24%)',
+              ? 'linear-gradient(to left, rgba(20,16,10,0.18) 0%, rgba(20,16,10,0.05) 7%, rgba(255,255,255,0) 22%)'
+              : 'linear-gradient(to right, rgba(20,16,10,0.18) 0%, rgba(20,16,10,0.05) 7%, rgba(255,255,255,0) 22%)',
         }}
       />
     </div>
@@ -50,12 +56,10 @@ function RenderedPageFace({
   src,
   pageNumber,
   side,
-  loading,
 }: {
   src?: string;
   pageNumber: number | null;
   side: 'left' | 'right' | 'single';
-  loading?: boolean;
 }) {
   if (!pageNumber) {
     return <EndpaperPage side={side === 'left' ? 'left' : 'right'} />;
@@ -71,12 +75,12 @@ function RenderedPageFace({
           className="w-full h-full object-contain block pointer-events-none select-none bg-[#FFFDF9]"
         />
       ) : (
-        <div className="w-full h-full flex items-center justify-center bg-[#FAF8F3] text-zinc-400">
-          {loading !== false && <Loader2 className="h-5 w-5 animate-spin opacity-60" />}
+        <div className="w-full h-full flex items-center justify-center bg-[#FAF7F0] text-zinc-400">
+          <Loader2 className="h-5 w-5 animate-spin opacity-60" />
         </div>
       )}
 
-      {/* Realistic inner spine gutter crease */}
+      {/* Subtle realistic inner spine gutter shading */}
       {side !== 'single' && (
         <div
           aria-hidden="true"
@@ -84,19 +88,16 @@ function RenderedPageFace({
           style={{
             background:
               side === 'left'
-                ? 'linear-gradient(to left, rgba(24,18,12,0.22) 0%, rgba(24,18,12,0.07) 4.5%, rgba(255,255,255,0.08) 8.5%, rgba(255,255,255,0) 18%)'
-                : 'linear-gradient(to right, rgba(24,18,12,0.22) 0%, rgba(24,18,12,0.07) 4.5%, rgba(255,255,255,0.08) 8.5%, rgba(255,255,255,0) 18%)',
+                ? 'linear-gradient(to left, rgba(24,18,12,0.22) 0%, rgba(24,18,12,0.08) 4%, rgba(255,255,255,0.1) 8%, rgba(255,255,255,0) 17%)'
+                : 'linear-gradient(to right, rgba(24,18,12,0.22) 0%, rgba(24,18,12,0.08) 4%, rgba(255,255,255,0.1) 8%, rgba(255,255,255,0) 17%)',
           }}
         />
       )}
 
-      {/* Subtle page edge sheen */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0"
-        style={{
-          boxShadow: 'inset 0 0 0 1px rgba(0,0,0,0.04)',
-        }}
+        style={{ boxShadow: 'inset 0 0 0 1px rgba(0,0,0,0.045)' }}
       />
     </div>
   );
@@ -104,7 +105,7 @@ function RenderedPageFace({
 
 export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
   const [numPages, setNumPages] = useState(0);
-  const [pageAspect, setPageAspect] = useState(0.72); // width / height
+  const [pageAspect, setPageAspect] = useState(0.72);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isSpread, setIsSpread] = useState(() =>
@@ -115,39 +116,87 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
     h: typeof window !== 'undefined' ? window.innerHeight : 800,
   }));
 
-  // Single-page index (0-based) OR spread index (0-based, 2 pages per spread)
   const [currentIndex, setCurrentIndex] = useState(0);
   const [pageImages, setPageImages] = useState<Record<number, string>>({});
-  const [flip, setFlip] = useState<FlipState | null>(null);
+
+  // Which leaf direction is currently mounted for 3D folding (progress lives in DOM refs for 120fps)
+  const [activeFlipDir, setActiveFlipDir] = useState<FlipDirection | null>(null);
+
+  // Zoom & pan state (book-only zoom, NEVER browser page zoom)
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [isSmoothZoom, setIsSmoothZoom] = useState(false);
+
+  const zoomRef = useRef(1);
+  const panRef = useRef({ x: 0, y: 0 });
+  const currentIndexRef = useRef(0);
+  zoomRef.current = zoom;
+  panRef.current = pan;
+  currentIndexRef.current = currentIndex;
+
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const bookRef = useRef<HTMLDivElement | null>(null);
+
+  // Direct DOM refs for silky zero-rerender 3D page fold animation
+  const leafRef = useRef<HTMLDivElement | null>(null);
+  const frontShadeRef = useRef<HTMLDivElement | null>(null);
+  const backShadeRef = useRef<HTMLDivElement | null>(null);
+  const castShadowRef = useRef<HTMLDivElement | null>(null);
+  const flipRafRef = useRef<number | null>(null);
+  const pendingFlipRef = useRef<{
+    dir: FlipDirection;
+    progress: number;
+    animating: boolean;
+    commit: boolean;
+  } | null>(null);
 
   const pdfDocRef = useRef<pdfjsLib.PDFDocumentProxy | null>(null);
-  const renderedCacheRef = useRef<Map<number, string>>(new Map());
+  const renderedWidthRef = useRef<Map<number, number>>(new Map());
   const inFlightRef = useRef<Set<number>>(new Set());
-  const bookRef = useRef<HTMLDivElement | null>(null);
-  const flipTimerRef = useRef<number | null>(null);
 
-  // Drag tracking
+  // Multi-touch pinch & pointer drag state
+  const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pinchRef = useRef<{
+    initialDist: number;
+    initialZoom: number;
+    midX: number;
+    midY: number;
+    initialPanX: number;
+    initialPanY: number;
+  } | null>(null);
   const dragRef = useRef<{
     active: boolean;
+    mode: 'flip' | 'pan' | null;
     pointerId: number;
     startX: number;
+    startY: number;
     lastX: number;
     lastTime: number;
+    startPanX: number;
+    startPanY: number;
     dir: FlipDirection | null;
     progress: number;
-    width: number;
+    pageWidth: number;
     velocity: number;
   }>({
     active: false,
+    mode: null,
     pointerId: -1,
     startX: 0,
+    startY: 0,
     lastX: 0,
     lastTime: 0,
+    startPanX: 0,
+    startPanY: 0,
     dir: null,
     progress: 0,
-    width: 400,
+    pageWidth: 400,
     velocity: 0,
   });
+
+  const lastTapRef = useRef<{ time: number; x: number; y: number }>({ time: 0, x: 0, y: 0 });
+  const zoomSnapTimerRef = useRef<number | null>(null);
 
   const totalViews = isSpread ? Math.max(1, Math.ceil(numPages / 2)) : Math.max(1, numPages);
   const maxIndex = Math.max(0, totalViews - 1);
@@ -162,11 +211,11 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
       setIsSpread((prevSpread) => {
         if (prevSpread !== nextSpread) {
           setCurrentIndex((prevIdx) => {
-            // Preserve the reader's approximate page when resizing across breakpoint
             const currentPage = prevSpread ? prevIdx * 2 : prevIdx;
             return nextSpread ? Math.floor(currentPage / 2) : currentPage;
           });
-          setFlip(null);
+          setActiveFlipDir(null);
+          pendingFlipRef.current = null;
         }
         return nextSpread;
       });
@@ -176,20 +225,175 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  // Clamp index if page count or layout changes
   useEffect(() => {
     if (currentIndex > maxIndex && numPages > 0) {
       setCurrentIndex(maxIndex);
     }
   }, [currentIndex, maxIndex, numPages]);
 
-  // Lock background page scroll while reader is open
+  // Compute exact crisp book dimensions fitted inside viewport at 1x zoom
+  const topBarH = 60;
+  const bottomBarH = 74;
+  const sidePad = isSpread ? 56 : 14;
+  const vertPad = 20;
+  const availW = Math.max(240, viewport.w - sidePad * 2);
+  const availH = Math.max(220, viewport.h - topBarH - bottomBarH - vertPad * 2);
+
+  let pageW: number;
+  let pageH: number;
+  if (isSpread) {
+    const maxPageW = Math.min(availW / 2, 580);
+    pageH = availH;
+    pageW = pageH * pageAspect;
+    if (pageW > maxPageW) {
+      pageW = maxPageW;
+      pageH = pageW / pageAspect;
+    }
+  } else {
+    pageH = availH;
+    pageW = pageH * pageAspect;
+    if (pageW > availW) {
+      pageW = availW;
+      pageH = pageW / pageAspect;
+    }
+  }
+  pageW = Math.round(pageW);
+  pageH = Math.round(pageH);
+
+  const bookTotalW = isSpread ? pageW * 2 : pageW;
+  const bookTotalH = pageH;
+
+  // Clamp pan softly so zoomed book always stays reachable on screen
+  const clampPan = useCallback(
+    (nextX: number, nextY: number, z: number) => {
+      if (z <= 1.001) return { x: 0, y: 0 };
+      const scaledW = bookTotalW * z;
+      const scaledH = bookTotalH * z;
+      const stageW = viewport.w - 32;
+      const stageH = viewport.h - topBarH - bottomBarH - 24;
+      const maxX = Math.max(0, (scaledW - stageW) / 2 + 80);
+      const maxY = Math.max(0, (scaledH - stageH) / 2 + 80);
+      return {
+        x: clamp(nextX, -maxX, maxX),
+        y: clamp(nextY, -maxY, maxY),
+      };
+    },
+    [bookTotalW, bookTotalH, viewport.w, viewport.h]
+  );
+
+  // Smooth zoom helper anchored around a screen coordinate (defaults to center)
+  const applyZoom = useCallback(
+    (targetZoom: number, clientX?: number, clientY?: number, smooth = false) => {
+      const clampedZ = clamp(Math.round(targetZoom * 100) / 100, MIN_ZOOM, MAX_ZOOM);
+      const prevZ = zoomRef.current;
+      const prevPan = panRef.current;
+
+      if (Math.abs(clampedZ - prevZ) < 0.001 && clampedZ === 1) {
+        setIsSmoothZoom(smooth);
+        setPan({ x: 0, y: 0 });
+        return;
+      }
+
+      let nextX = prevPan.x;
+      let nextY = prevPan.y;
+
+      if (clampedZ <= 1.001) {
+        nextX = 0;
+        nextY = 0;
+      } else if (clientX !== undefined && clientY !== undefined && stageRef.current) {
+        const rect = stageRef.current.getBoundingClientRect();
+        const cx = clientX - (rect.left + rect.width / 2);
+        const cy = clientY - (rect.top + rect.height / 2);
+        const ratio = clampedZ / prevZ;
+        nextX = cx - (cx - prevPan.x) * ratio;
+        nextY = cy - (cy - prevPan.y) * ratio;
+      } else {
+        const ratio = clampedZ / prevZ;
+        nextX = prevPan.x * ratio;
+        nextY = prevPan.y * ratio;
+      }
+
+      const safePan = clampPan(nextX, nextY, clampedZ);
+      if (zoomSnapTimerRef.current) window.clearTimeout(zoomSnapTimerRef.current);
+      setIsSmoothZoom(smooth);
+      setZoom(clampedZ);
+      setPan(safePan);
+
+      if (smooth) {
+        zoomSnapTimerRef.current = window.setTimeout(() => {
+          setIsSmoothZoom(false);
+          zoomSnapTimerRef.current = null;
+        }, 240);
+      }
+    },
+    [clampPan]
+  );
+
+  // Lock background page scroll + prevent Safari/Chrome browser zoom gestures while reader is open
   useEffect(() => {
     const prevOverflow = document.body.style.overflow;
+    const prevOverscroll = document.body.style.overscrollBehavior;
     document.body.style.overflow = 'hidden';
+    document.body.style.overscrollBehavior = 'none';
+
+    const blockGesture = (e: Event) => {
+      e.preventDefault();
+    };
+    document.addEventListener('gesturestart', blockGesture, { passive: false });
+    document.addEventListener('gesturechange', blockGesture, { passive: false });
+    document.addEventListener('gestureend', blockGesture, { passive: false });
+
     return () => {
       document.body.style.overflow = prevOverflow;
+      document.body.style.overscrollBehavior = prevOverscroll;
+      document.removeEventListener('gesturestart', blockGesture);
+      document.removeEventListener('gesturechange', blockGesture);
+      document.removeEventListener('gestureend', blockGesture);
     };
+  }, []);
+
+  // Intercept Ctrl+Wheel / Trackpad pinch to zoom ONLY the book (NEVER the webpage)
+  useEffect(() => {
+    const el = dialogRef.current;
+    if (!el) return;
+
+    const handleWheel = (e: WheelEvent) => {
+      // Ctrl / Cmd + mouse wheel (or laptop trackpad pinch) -> ZOOM BOOK ONLY
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        e.stopPropagation();
+        const delta = clamp(-e.deltaY, -180, 180);
+        const factor = Math.exp(delta * 0.0038);
+        applyZoom(zoomRef.current * factor, e.clientX, e.clientY, false);
+        return;
+      }
+
+      // Normal wheel while zoomed in -> smooth pan across the enlarged book
+      if (zoomRef.current > 1.01) {
+        e.preventDefault();
+        const nextPan = clampPan(
+          panRef.current.x - e.deltaX,
+          panRef.current.y - e.deltaY,
+          zoomRef.current
+        );
+        setIsSmoothZoom(false);
+        setPan(nextPan);
+      }
+    };
+
+    el.addEventListener('wheel', handleWheel, { passive: false });
+    return () => el.removeEventListener('wheel', handleWheel);
+  }, [applyZoom, clampPan]);
+
+  // Also capture global window Ctrl+wheel while modal is mounted (safety net against browser zoom)
+  useEffect(() => {
+    const handleGlobalWheel = (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+      }
+    };
+    window.addEventListener('wheel', handleGlobalWheel, { passive: false });
+    return () => window.removeEventListener('wheel', handleGlobalWheel);
   }, []);
 
   // Load PDF document
@@ -199,8 +403,11 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
     setLoadError(null);
     setNumPages(0);
     setCurrentIndex(0);
-    setFlip(null);
-    renderedCacheRef.current.clear();
+    setActiveFlipDir(null);
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+    pendingFlipRef.current = null;
+    renderedWidthRef.current.clear();
     inFlightRef.current.clear();
     setPageImages({});
 
@@ -218,7 +425,6 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
         pdfDocRef.current = pdf;
         setNumPages(pdf.numPages);
 
-        // Read natural aspect ratio from page 1
         try {
           const firstPage = await pdf.getPage(1);
           const vp = firstPage.getViewport({ scale: 1 });
@@ -243,33 +449,32 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
 
     return () => {
       cancelled = true;
-      if (flipTimerRef.current) {
-        window.clearTimeout(flipTimerRef.current);
-      }
+      if (flipRafRef.current) cancelAnimationFrame(flipRafRef.current);
+      if (zoomSnapTimerRef.current) window.clearTimeout(zoomSnapTimerRef.current);
       pdfDocRef.current = null;
       loadingTask.destroy().catch(() => {});
     };
   }, [ebook.pdf_url]);
 
-  // Render a single PDF page to a cached Retina-sharp image URL
-  const renderPage = useCallback(async (pageNum: number) => {
+  // Render PDF page to crisp cached image (automatically upgrades sharpness when zoomed in!)
+  const renderPage = useCallback(async (pageNum: number, minTargetWidth = 960) => {
     const pdf = pdfDocRef.current;
     if (!pdf || pageNum < 1 || pageNum > pdf.numPages) return;
-    if (renderedCacheRef.current.has(pageNum) || inFlightRef.current.has(pageNum)) return;
+    const prevWidth = renderedWidthRef.current.get(pageNum) || 0;
+    if (prevWidth >= minTargetWidth - 80) return;
+    if (inFlightRef.current.has(pageNum)) return;
 
     inFlightRef.current.add(pageNum);
     try {
       const page = await pdf.getPage(pageNum);
       const baseViewport = page.getViewport({ scale: 1 });
-      const targetWidth = window.innerWidth >= 860 ? 960 : 880;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const desiredWidth = Math.min(1300, Math.round(targetWidth * Math.min(dpr, 1.5)));
-      const scale = desiredWidth / Math.max(1, baseViewport.width);
-      const viewport = page.getViewport({ scale });
+      const clampedW = Math.min(1800, Math.max(760, Math.round(minTargetWidth)));
+      const scale = clampedW / Math.max(1, baseViewport.width);
+      const vp = page.getViewport({ scale });
 
       const canvas = document.createElement('canvas');
-      canvas.width = Math.max(1, Math.floor(viewport.width));
-      canvas.height = Math.max(1, Math.floor(viewport.height));
+      canvas.width = Math.max(1, Math.floor(vp.width));
+      canvas.height = Math.max(1, Math.floor(vp.height));
       const ctx = canvas.getContext('2d', { alpha: false });
       if (!ctx) return;
 
@@ -278,13 +483,13 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
 
       await page.render({
         canvasContext: ctx,
-        viewport,
+        viewport: vp,
         canvas,
       }).promise;
 
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
-      renderedCacheRef.current.set(pageNum, dataUrl);
-      setPageImages((prev) => (prev[pageNum] ? prev : { ...prev, [pageNum]: dataUrl }));
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+      renderedWidthRef.current.set(pageNum, clampedW);
+      setPageImages((prev) => ({ ...prev, [pageNum]: dataUrl }));
     } catch (err) {
       console.error(`Error rendering PDF page ${pageNum}:`, err);
     } finally {
@@ -292,67 +497,204 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
     }
   }, []);
 
-  // Eagerly render current view and prefetch adjacent spreads so flips stay instantaneous
+  // Pre-render current view + adjacent spreads (sharper when zoomed in)
   useEffect(() => {
     if (!numPages || isLoading) return;
-    const pagesToLoad: number[] = [];
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+    const baseTarget = isSpread ? 960 : 880;
+    const activeTarget = Math.min(1800, Math.round(baseTarget * dpr * Math.min(zoom, 1.9)));
+
+    const currentPages: number[] = [];
+    const nearbyPages: number[] = [];
+
     if (isSpread) {
+      currentPages.push(currentIndex * 2 + 1, currentIndex * 2 + 2);
       const startSpread = Math.max(0, currentIndex - 1);
       const endSpread = Math.min(maxIndex, currentIndex + 2);
       for (let s = startSpread; s <= endSpread; s++) {
-        pagesToLoad.push(s * 2 + 1, s * 2 + 2);
+        nearbyPages.push(s * 2 + 1, s * 2 + 2);
       }
     } else {
+      currentPages.push(currentIndex + 1);
       const startP = Math.max(1, currentIndex);
       const endP = Math.min(numPages, currentIndex + 4);
-      for (let p = startP; p <= endP; p++) {
-        pagesToLoad.push(p);
-      }
+      for (let p = startP; p <= endP; p++) nearbyPages.push(p);
     }
-    pagesToLoad.forEach((p) => {
-      if (p >= 1 && p <= numPages) {
-        void renderPage(p);
+
+    currentPages.forEach((p) => {
+      if (p >= 1 && p <= numPages) void renderPage(p, activeTarget);
+    });
+    nearbyPages.forEach((p) => {
+      if (p >= 1 && p <= numPages && !currentPages.includes(p)) {
+        void renderPage(p, Math.min(1150, Math.round(baseTarget * dpr)));
       }
     });
-  }, [numPages, isLoading, currentIndex, isSpread, maxIndex, renderPage]);
+  }, [numPages, isLoading, currentIndex, isSpread, maxIndex, zoom, renderPage]);
 
-  const finishFlip = useCallback(
-    (dir: FlipDirection, commit: boolean) => {
-      if (flipTimerRef.current) {
-        window.clearTimeout(flipTimerRef.current);
-      }
-      setFlip({ dir, progress: commit ? 1 : 0, isAnimating: true, commitOnEnd: commit });
-      flipTimerRef.current = window.setTimeout(() => {
-        if (commit) {
-          setCurrentIndex((prev) =>
-            dir === 'next' ? Math.min(maxIndex, prev + 1) : Math.max(0, prev - 1)
-          );
+  // Direct DOM painter for silky 120fps folded paper physics (zero React rerenders per frame!)
+  const paintFold = useCallback(
+    (dir: FlipDirection, rawProgress: number) => {
+      const p = clamp(rawProgress, 0, 1);
+      const arc = Math.sin(p * Math.PI); // 0 -> 1 -> 0 overhead arc height
+      const leaf = leafRef.current;
+      const frontShade = frontShadeRef.current;
+      const backShade = backShadeRef.current;
+      const castShadow = castShadowRef.current;
+
+      if (leaf) {
+        if (isSpread) {
+          const deg = dir === 'next' ? -p * 180 : p * 180;
+          const liftZ = arc * 26;
+          // Subtle bow/skew gives the turning sheet a supple curved paper feel
+          const bendSkew = (dir === 'next' ? -1 : 1) * arc * 2.2;
+          const bendScaleY = 1 + arc * 0.016;
+          leaf.style.transform = `translate3d(0, 0, ${liftZ.toFixed(1)}px) rotateY(${deg.toFixed(2)}deg) skewY(${bendSkew.toFixed(2)}deg) scaleY(${bendScaleY.toFixed(4)})`;
+          leaf.style.opacity = '1';
+        } else {
+          const deg = dir === 'next' ? -p * 118 : -(1 - p) * 118;
+          const liftZ = arc * 18;
+          const bendSkew = -arc * 1.8;
+          leaf.style.transform = `translate3d(0, 0, ${liftZ.toFixed(1)}px) rotateY(${deg.toFixed(2)}deg) skewY(${bendSkew.toFixed(2)}deg)`;
+          if (dir === 'next') {
+            leaf.style.opacity = p > 0.84 ? String(clamp(1 - (p - 0.84) / 0.16, 0, 1)) : '1';
+          } else {
+            leaf.style.opacity = p < 0.16 ? String(clamp(p / 0.16, 0, 1)) : '1';
+          }
         }
-        setFlip(null);
-        flipTimerRef.current = null;
-      }, FLIP_DURATION_MS + 20);
+      }
+
+      // Dynamic curved paper sheen & fold crease shadow
+      if (frontShade) {
+        if (isSpread) {
+          frontShade.style.background =
+            dir === 'next'
+              ? `linear-gradient(to right, rgba(16,12,8,${(arc * 0.36).toFixed(3)}) 0%, rgba(255,255,255,${(arc * 0.16).toFixed(3)}) 34%, rgba(16,12,8,${(p * 0.22).toFixed(3)}) 78%, rgba(16,12,8,${(p * 0.32).toFixed(3)}) 100%)`
+              : `linear-gradient(to left, rgba(16,12,8,${(arc * 0.36).toFixed(3)}) 0%, rgba(255,255,255,${(arc * 0.16).toFixed(3)}) 34%, rgba(16,12,8,${(p * 0.22).toFixed(3)}) 78%, rgba(16,12,8,${(p * 0.32).toFixed(3)}) 100%)`;
+        } else {
+          const factor = dir === 'next' ? p : 1 - p;
+          frontShade.style.background = `linear-gradient(to left, rgba(16,12,8,${(factor * 0.34).toFixed(3)}) 0%, rgba(255,255,255,${(Math.sin(factor * Math.PI) * 0.14).toFixed(3)}) 42%, rgba(16,12,8,${(factor * 0.14).toFixed(3)}) 100%)`;
+        }
+      }
+
+      if (backShade) {
+        const tail = 1 - p;
+        backShade.style.background =
+          dir === 'next'
+            ? `linear-gradient(to left, rgba(16,12,8,${(arc * 0.34).toFixed(3)}) 0%, rgba(255,255,255,${(arc * 0.12).toFixed(3)}) 38%, rgba(16,12,8,${(tail * 0.22).toFixed(3)}) 100%)`
+            : `linear-gradient(to right, rgba(16,12,8,${(arc * 0.34).toFixed(3)}) 0%, rgba(255,255,255,${(arc * 0.12).toFixed(3)}) 38%, rgba(16,12,8,${(tail * 0.22).toFixed(3)}) 100%)`;
+      }
+
+      // Soft cast shadow sweeping over the opposite page underneath
+      if (castShadow) {
+        const shadowAlpha = isSpread ? arc * 0.38 : (dir === 'next' ? 1 - p : p) * 0.32;
+        if (isSpread) {
+          castShadow.style.background =
+            dir === 'next'
+              ? `linear-gradient(to left, rgba(12,10,6,${shadowAlpha.toFixed(3)}) 0%, rgba(12,10,6,${(shadowAlpha * 0.32).toFixed(3)}) 32%, transparent 68%)`
+              : `linear-gradient(to right, rgba(12,10,6,${shadowAlpha.toFixed(3)}) 0%, rgba(12,10,6,${(shadowAlpha * 0.32).toFixed(3)}) 32%, transparent 68%)`;
+        } else {
+          castShadow.style.background = `rgba(12,10,6,${shadowAlpha.toFixed(3)})`;
+        }
+      }
     },
-    [maxIndex]
+    [isSpread]
   );
 
+  // Immediately complete any in-progress animation cleanly (prevents stuck arrows!)
+  const settlePendingFlip = useCallback(() => {
+    if (flipRafRef.current) {
+      cancelAnimationFrame(flipRafRef.current);
+      flipRafRef.current = null;
+    }
+    const pending = pendingFlipRef.current;
+    pendingFlipRef.current = null;
+    if (!pending) return;
+
+    flushSync(() => {
+      if (pending.commit) {
+        const nextIdx =
+          pending.dir === 'next'
+            ? Math.min(maxIndex, currentIndexRef.current + 1)
+            : Math.max(0, currentIndexRef.current - 1);
+        currentIndexRef.current = nextIdx;
+        setCurrentIndex(nextIdx);
+      }
+      setActiveFlipDir(null);
+    });
+  }, [maxIndex]);
+
+  // Smooth rAF spring-eased page fold completion
+  const animateFlipTo = useCallback(
+    (dir: FlipDirection, startProgress: number, commit: boolean) => {
+      if (flipRafRef.current) {
+        cancelAnimationFrame(flipRafRef.current);
+        flipRafRef.current = null;
+      }
+      const targetProgress = commit ? 1 : 0;
+      const distance = Math.abs(targetProgress - startProgress);
+      const duration = Math.max(180, Math.round(FLIP_DURATION_MS * Math.max(0.42, distance)));
+      const startTime = performance.now();
+
+      pendingFlipRef.current = { dir, progress: startProgress, animating: true, commit };
+
+      const easeOutPaper = (t: number) => 1 - Math.pow(1 - t, 3.2);
+
+      const step = (now: number) => {
+        const elapsed = now - startTime;
+        const t = clamp(elapsed / duration, 0, 1);
+        const eased = easeOutPaper(t);
+        const curP = startProgress + (targetProgress - startProgress) * eased;
+        if (pendingFlipRef.current) pendingFlipRef.current.progress = curP;
+        paintFold(dir, curP);
+
+        if (t < 1) {
+          flipRafRef.current = requestAnimationFrame(step);
+        } else {
+          flipRafRef.current = null;
+          pendingFlipRef.current = null;
+          flushSync(() => {
+            if (commit) {
+              const nextIdx =
+                dir === 'next'
+                  ? Math.min(maxIndex, currentIndexRef.current + 1)
+                  : Math.max(0, currentIndexRef.current - 1);
+              currentIndexRef.current = nextIdx;
+              setCurrentIndex(nextIdx);
+            }
+            setActiveFlipDir(null);
+          });
+        }
+      };
+
+      flipRafRef.current = requestAnimationFrame(step);
+    },
+    [maxIndex, paintFold]
+  );
+
+  // Trigger smooth page fold from bottom arrow buttons or keyboard arrows
   const triggerFlip = useCallback(
     (dir: FlipDirection) => {
-      if (flip || isLoading || loadError || numPages === 0) return;
-      if (dir === 'next' && currentIndex >= maxIndex) return;
-      if (dir === 'prev' && currentIndex <= 0) return;
+      if (isLoading || loadError || numPages === 0) return;
 
-      // Start at 0 on frame 1, animate cleanly to 1 on next animation frame
-      setFlip({ dir, progress: 0, isAnimating: false, commitOnEnd: true });
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          finishFlip(dir, true);
-        });
+      // If user clicks arrows rapidly, finish current fold cleanly first so buttons NEVER feel stuck
+      if (pendingFlipRef.current) {
+        settlePendingFlip();
+      }
+
+      const curIdx = currentIndexRef.current;
+      const canGo = dir === 'next' ? curIdx < maxIndex : curIdx > 0;
+      if (!canGo) return;
+
+      flushSync(() => {
+        setActiveFlipDir(dir);
       });
+      paintFold(dir, 0);
+      animateFlipTo(dir, 0, true);
     },
-    [flip, isLoading, loadError, numPages, currentIndex, maxIndex, finishFlip]
+    [isLoading, loadError, numPages, maxIndex, settlePendingFlip, paintFold, animateFlipTo]
   );
 
-  // Keyboard navigation (ArrowLeft / ArrowRight / Escape)
+  // Keyboard shortcuts: ArrowLeft / ArrowRight / Escape / Ctrl+, Ctrl-, Ctrl+0
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -364,79 +706,229 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
         triggerFlip('prev');
+      } else if ((e.ctrlKey || e.metaKey) && (e.key === '+' || e.key === '=')) {
+        e.preventDefault();
+        applyZoom(zoomRef.current + ZOOM_STEP, undefined, undefined, true);
+      } else if ((e.ctrlKey || e.metaKey) && (e.key === '-' || e.key === '_')) {
+        e.preventDefault();
+        applyZoom(zoomRef.current - ZOOM_STEP, undefined, undefined, true);
+      } else if ((e.ctrlKey || e.metaKey) && e.key === '0') {
+        e.preventDefault();
+        applyZoom(1, undefined, undefined, true);
       }
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [onClose, triggerFlip]);
+  }, [onClose, triggerFlip, applyZoom]);
 
-  // Interactive Pointer Drag (works for BOTH desktop mouse hold-and-drag & mobile touch swipe)
-  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (flip || isLoading || loadError || numPages === 0) return;
+  // Pointer handlers:
+  // - 2 fingers: smooth pinch-to-zoom ONLY the book
+  // - 1 finger/mouse while zoomed in (>1.02x): smooth pan across the page
+  // - 1 finger/mouse at 1x zoom: silky real-book hold-and-drag page fold
+  // - Double tap / double click: toggle quick zoom (1x <-> 1.85x)
+  const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (isLoading || loadError || numPages === 0) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
-    const rect = bookRef.current?.getBoundingClientRect();
-    if (!rect || rect.width <= 0) return;
 
-    const relX = (e.clientX - rect.left) / rect.width;
-    let dir: FlipDirection | null = null;
-    if (isSpread) {
-      if (relX >= 0.5 && currentIndex < maxIndex) dir = 'next';
-      else if (relX < 0.5 && currentIndex > 0) dir = 'prev';
-    } else {
-      // On single mobile page, allow drag direction to determine next/prev dynamically
-      dir = null;
+    activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    // Start 2-finger touch pinch zoom
+    if (activePointersRef.current.size === 2) {
+      dragRef.current.active = false;
+      if (pendingFlipRef.current && !pendingFlipRef.current.animating) {
+        animateFlipTo(pendingFlipRef.current.dir, pendingFlipRef.current.progress, false);
+      }
+      const pts = Array.from(activePointersRef.current.values()) as Array<{ x: number; y: number }>;
+      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      pinchRef.current = {
+        initialDist: Math.max(10, dist),
+        initialZoom: zoomRef.current,
+        midX: (pts[0].x + pts[1].x) / 2,
+        midY: (pts[0].y + pts[1].y) / 2,
+        initialPanX: panRef.current.x,
+        initialPanY: panRef.current.y,
+      };
+      return;
     }
 
-    if (isSpread && !dir) return;
+    // Check double-tap / double-click zoom toggle
+    const now = performance.now();
+    const lastTap = lastTapRef.current;
+    if (
+      now - lastTap.time < 280 &&
+      Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 32
+    ) {
+      lastTapRef.current = { time: 0, x: 0, y: 0 };
+      const targetZ = zoomRef.current > 1.25 ? 1 : 1.85;
+      applyZoom(targetZ, e.clientX, e.clientY, true);
+      return;
+    }
+    lastTapRef.current = { time: now, x: e.clientX, y: e.clientY };
+
+    // If zoomed in, drag pans the enlarged book instead of flipping
+    if (zoomRef.current > 1.02) {
+      dragRef.current = {
+        active: true,
+        mode: 'pan',
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        lastX: e.clientX,
+        lastTime: now,
+        startPanX: panRef.current.x,
+        startPanY: panRef.current.y,
+        dir: null,
+        progress: 0,
+        pageWidth: pageW,
+        velocity: 0,
+      };
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore
+      }
+      return;
+    }
+
+    // Finish any prior flip smoothly if grabbing quickly
+    if (pendingFlipRef.current) {
+      settlePendingFlip();
+    }
+
+    const rect = bookRef.current?.getBoundingClientRect();
+    if (!rect || rect.width <= 0) return;
+    // Ensure pointer started reasonably near/on the book
+    if (
+      e.clientX < rect.left - 24 ||
+      e.clientX > rect.right + 24 ||
+      e.clientY < rect.top - 24 ||
+      e.clientY > rect.bottom + 24
+    ) {
+      return;
+    }
+
+    const relX = (e.clientX - rect.left) / rect.width;
+    let initialDir: FlipDirection | null = null;
+    if (isSpread) {
+      if (relX >= 0.5 && currentIndex < maxIndex) initialDir = 'next';
+      else if (relX < 0.5 && currentIndex > 0) initialDir = 'prev';
+      if (!initialDir) return;
+    }
 
     dragRef.current = {
       active: true,
+      mode: 'flip',
       pointerId: e.pointerId,
       startX: e.clientX,
+      startY: e.clientY,
       lastX: e.clientX,
-      lastTime: performance.now(),
-      dir,
+      lastTime: now,
+      startPanX: 0,
+      startPanY: 0,
+      dir: initialDir,
       progress: 0,
-      width: isSpread ? rect.width / 2 : rect.width,
+      pageWidth: isSpread ? rect.width / 2 : rect.width,
       velocity: 0,
     };
 
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {
-      // Ignore pointer capture errors
+      // Ignore
     }
   };
 
-  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+  const handleStagePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (activePointersRef.current.has(e.pointerId)) {
+      activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+
+    // Active 2-finger pinch zoom
+    if (activePointersRef.current.size === 2 && pinchRef.current) {
+      const pts = Array.from(activePointersRef.current.values()) as Array<{ x: number; y: number }>;
+      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      const scaleFactor = dist / pinchRef.current.initialDist;
+      const targetZ = clamp(pinchRef.current.initialZoom * scaleFactor, MIN_ZOOM, MAX_ZOOM);
+
+      if (stageRef.current) {
+        const rect = stageRef.current.getBoundingClientRect();
+        const cx = pinchRef.current.midX - (rect.left + rect.width / 2);
+        const cy = pinchRef.current.midY - (rect.top + rect.height / 2);
+        const ratio = targetZ / pinchRef.current.initialZoom;
+        const curMidX = (pts[0].x + pts[1].x) / 2;
+        const curMidY = (pts[0].y + pts[1].y) / 2;
+        const rawX =
+          cx - (cx - pinchRef.current.initialPanX) * ratio + (curMidX - pinchRef.current.midX);
+        const rawY =
+          cy - (cy - pinchRef.current.initialPanY) * ratio + (curMidY - pinchRef.current.midY);
+        const safePan = clampPan(rawX, rawY, targetZ);
+        setIsSmoothZoom(false);
+        setZoom(targetZ);
+        setPan(safePan);
+      }
+      return;
+    }
+
     const drag = dragRef.current;
     if (!drag.active || drag.pointerId !== e.pointerId) return;
 
-    const now = performance.now();
-    const dt = Math.max(8, now - drag.lastTime);
-    drag.velocity = (e.clientX - drag.lastX) / dt;
-    drag.lastX = e.clientX;
-    drag.lastTime = now;
-
-    const dx = e.clientX - drag.startX;
-
-    // On mobile single-page mode, lock direction after small drag threshold
-    if (!isSpread && !drag.dir) {
-      if (Math.abs(dx) < 8) return;
-      if (dx < 0 && currentIndex < maxIndex) drag.dir = 'next';
-      else if (dx > 0 && currentIndex > 0) drag.dir = 'prev';
-      else return;
+    if (drag.mode === 'pan') {
+      const nextPan = clampPan(
+        drag.startPanX + (e.clientX - drag.startX),
+        drag.startPanY + (e.clientY - drag.startY),
+        zoomRef.current
+      );
+      setIsSmoothZoom(false);
+      setPan(nextPan);
+      return;
     }
 
-    if (!drag.dir) return;
+    if (drag.mode === 'flip') {
+      const now = performance.now();
+      const dt = Math.max(8, now - drag.lastTime);
+      drag.velocity = (e.clientX - drag.lastX) / dt;
+      drag.lastX = e.clientX;
+      drag.lastTime = now;
 
-    const rawProgress = drag.dir === 'next' ? -dx / drag.width : dx / drag.width;
-    const progress = clamp(rawProgress, 0, 1);
-    drag.progress = progress;
-    setFlip({ dir: drag.dir, progress, isAnimating: false, commitOnEnd: false });
+      const dx = e.clientX - drag.startX;
+
+      if (!drag.dir) {
+        if (Math.abs(dx) < 8) return;
+        if (dx < 0 && currentIndex < maxIndex) drag.dir = 'next';
+        else if (dx > 0 && currentIndex > 0) drag.dir = 'prev';
+        else return;
+      }
+
+      const rawProgress = drag.dir === 'next' ? -dx / drag.pageWidth : dx / drag.pageWidth;
+      const progress = clamp(rawProgress, 0, 1);
+      drag.progress = progress;
+
+      // Mount turning leaf once synchronously on drag start, then paint directly via DOM ref!
+      if (!pendingFlipRef.current && progress > 0.005) {
+        pendingFlipRef.current = {
+          dir: drag.dir,
+          progress,
+          animating: false,
+          commit: false,
+        };
+        flushSync(() => {
+          setActiveFlipDir(drag.dir);
+        });
+      }
+
+      if (pendingFlipRef.current) {
+        pendingFlipRef.current.progress = progress;
+        paintFold(drag.dir, progress);
+      }
+    }
   };
 
-  const handlePointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+  const handleStagePointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    activePointersRef.current.delete(e.pointerId);
+    if (activePointersRef.current.size < 2) {
+      pinchRef.current = null;
+    }
+
     const drag = dragRef.current;
     if (!drag.active || drag.pointerId !== e.pointerId) return;
     drag.active = false;
@@ -447,48 +939,13 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
       // Ignore
     }
 
-    if (!drag.dir) {
-      setFlip(null);
-      return;
+    if (drag.mode === 'flip' && drag.dir && pendingFlipRef.current) {
+      const flicked =
+        drag.dir === 'next' ? drag.velocity < -0.32 : drag.velocity > 0.32;
+      const shouldCommit = drag.progress > 0.16 || (drag.progress > 0.05 && flicked);
+      animateFlipTo(drag.dir, drag.progress, shouldCommit);
     }
-
-    const flickedForward =
-      drag.dir === 'next' ? drag.velocity < -0.35 : drag.velocity > 0.35;
-    const shouldCommit = drag.progress > 0.18 || (drag.progress > 0.06 && flickedForward);
-    finishFlip(drag.dir, shouldCommit);
   };
-
-  // Compute exact crisp book dimensions fitted inside viewport
-  const topBarH = 60;
-  const bottomBarH = 76;
-  const sidePad = isSpread ? 56 : 16;
-  const vertPad = 24;
-  const availW = Math.max(240, viewport.w - sidePad * 2);
-  const availH = Math.max(240, viewport.h - topBarH - bottomBarH - vertPad * 2);
-
-  let pageW: number;
-  let pageH: number;
-
-  if (isSpread) {
-    // 2 pages side-by-side: total book width = 2 * pageW
-    const maxPageW = Math.min(availW / 2, 560);
-    pageH = availH;
-    pageW = pageH * pageAspect;
-    if (pageW > maxPageW) {
-      pageW = maxPageW;
-      pageH = pageW / pageAspect;
-    }
-  } else {
-    pageH = availH;
-    pageW = pageH * pageAspect;
-    if (pageW > availW) {
-      pageW = availW;
-      pageH = pageW / pageAspect;
-    }
-  }
-
-  pageW = Math.round(pageW);
-  pageH = Math.round(pageH);
 
   // Resolve page numbers for current & adjacent views
   const curLeftNum = isSpread ? currentIndex * 2 + 1 : null;
@@ -525,7 +982,7 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
       : null;
 
   const activeLabel = (() => {
-    if (!numPages) return '';
+    if (!numPages) return '—';
     if (isSpread) {
       const p1 = currentIndex * 2 + 1;
       const p2 = Math.min(numPages, p1 + 1);
@@ -534,38 +991,92 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
     return `${currentIndex + 1} / ${numPages}`;
   })();
 
-  const canPrev = currentIndex > 0 && !flip;
-  const canNext = currentIndex < maxIndex && !flip;
-  const flipProgress = flip?.progress ?? 0;
-  const castShadowOpacity = Math.sin(flipProgress * Math.PI) * 0.42;
+  const canPrev = currentIndex > 0;
+  const canNext = currentIndex < maxIndex;
+  const zoomPercent = Math.round(zoom * 100);
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label={`Reading ${ebook.title}`}
       className="fixed inset-0 z-[120] flex flex-col bg-[#111214] text-white select-none overflow-hidden"
     >
-      {/* Minimal Top Bar */}
-      <div className="shrink-0 h-[60px] px-4 sm:px-6 flex items-center justify-between gap-4 border-b border-white/[0.08] bg-[#111214]/95">
-        <div className="flex items-center gap-2.5 min-w-0">
+      {/* Top Bar: Title + Zoom Controls + Close */}
+      <div className="relative z-40 shrink-0 h-[60px] px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4 border-b border-white/[0.08] bg-[#111214]">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
           <BookOpen className="h-4 w-4 text-[#8AB4F8] shrink-0" />
           <h2 className="font-display font-semibold text-sm sm:text-base text-white truncate">
             {ebook.title}
           </h2>
         </div>
+
+        {/* Book Zoom Controls */}
+        {!isLoading && !loadError && (
+          <div className="flex items-center gap-1 bg-white/[0.06] rounded-full px-1 py-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => applyZoom(zoom - ZOOM_STEP, undefined, undefined, true)}
+              disabled={zoom <= MIN_ZOOM + 0.01}
+              aria-label="Zoom out book"
+              className="h-8 w-8 rounded-full hover:bg-white/[0.12] disabled:opacity-30 flex items-center justify-center text-zinc-200 transition-colors cursor-pointer touch-manipulation"
+            >
+              <ZoomOut className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => applyZoom(1, undefined, undefined, true)}
+              title="Reset zoom"
+              aria-label="Reset zoom to 100%"
+              className="min-w-[46px] px-1.5 h-8 rounded-full hover:bg-white/[0.1] text-xs font-sans font-medium text-zinc-200 tabular-nums transition-colors cursor-pointer touch-manipulation"
+            >
+              {zoomPercent}%
+            </button>
+            <button
+              type="button"
+              onClick={() => applyZoom(zoom + ZOOM_STEP, undefined, undefined, true)}
+              disabled={zoom >= MAX_ZOOM - 0.01}
+              aria-label="Zoom in book"
+              className="h-8 w-8 rounded-full hover:bg-white/[0.12] disabled:opacity-30 flex items-center justify-center text-zinc-200 transition-colors cursor-pointer touch-manipulation"
+            >
+              <ZoomIn className="h-4 w-4" />
+            </button>
+            {zoom !== 1 && (
+              <button
+                type="button"
+                onClick={() => applyZoom(1, undefined, undefined, true)}
+                aria-label="Fit book to screen"
+                className="hidden sm:flex h-8 w-8 rounded-full hover:bg-white/[0.12] items-center justify-center text-zinc-300 transition-colors cursor-pointer"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+        )}
+
         <button
           type="button"
           onClick={onClose}
           aria-label="Close reader"
-          className="h-9 w-9 rounded-full bg-white/[0.08] hover:bg-white/[0.16] active:scale-[0.95] flex items-center justify-center text-zinc-200 hover:text-white transition-all cursor-pointer shrink-0"
+          className="h-9 w-9 rounded-full bg-white/[0.08] hover:bg-white/[0.16] active:scale-[0.95] flex items-center justify-center text-zinc-200 hover:text-white transition-all cursor-pointer shrink-0 touch-manipulation"
         >
           <X className="h-4 w-4" />
         </button>
       </div>
 
-      {/* Center Book Stage */}
-      <div className="flex-1 flex items-center justify-center overflow-hidden px-3 sm:px-8">
+      {/* Center Book Stage (handles zoom, pan, pinch, and drag-to-fold) */}
+      <div
+        ref={stageRef}
+        onPointerDown={handleStagePointerDown}
+        onPointerMove={handleStagePointerMove}
+        onPointerUp={handleStagePointerEnd}
+        onPointerCancel={handleStagePointerEnd}
+        style={{ touchAction: 'none' }}
+        className={`relative z-10 flex-1 flex items-center justify-center overflow-hidden ${
+          zoom > 1.02 ? 'cursor-grab active:cursor-grabbing' : ''
+        }`}
+      >
         {isLoading ? (
           <div className="flex flex-col items-center gap-3 text-zinc-400">
             <Loader2 className="h-7 w-7 animate-spin text-[#8AB4F8]" />
@@ -582,348 +1093,307 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
               Close
             </button>
           </div>
-        ) : isSpread ? (
-          /* ================= DESKTOP 2-PAGE OPEN BOOK SPREAD ================= */
-          <div
-            ref={bookRef}
-            onPointerDown={handlePointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={handlePointerEnd}
-            onPointerCancel={handlePointerEnd}
-            style={{
-              width: pageW * 2,
-              height: pageH,
-              perspective: '2400px',
-              touchAction: 'pan-y',
-            }}
-            className="relative cursor-grab active:cursor-grabbing"
-          >
-            {/* Subtle Hardcover Outer Desk Shadow + Stacked Paper Thickness */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -inset-x-2.5 -inset-y-2 rounded-[10px] bg-[#1C1E22] shadow-[0_32px_70px_-14px_rgba(0,0,0,0.85)]"
-            />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -left-1 top-1 bottom-1 w-1.5 rounded-l-[3px] bg-gradient-to-r from-[#D5CEC2] to-[#F3EFE6]"
-            />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -right-1 top-1 bottom-1 w-1.5 rounded-r-[3px] bg-gradient-to-l from-[#D5CEC2] to-[#F3EFE6]"
-            />
-
-            {/* Static Base Left Page */}
-            <div
-              style={{ width: pageW, height: pageH }}
-              className="absolute top-0 left-0 overflow-hidden rounded-l-[4px]"
-            >
-              <RenderedPageFace
-                src={
-                  flip?.dir === 'prev'
-                    ? prevLeftNum
-                      ? pageImages[prevLeftNum]
-                      : undefined
-                    : curLeftNum
-                      ? pageImages[curLeftNum]
-                      : undefined
-                }
-                pageNumber={flip?.dir === 'prev' ? prevLeftNum : curLeftNum}
-                side="left"
-              />
-              {/* Soft cast shadow onto left page when flipping forward */}
-              {flip?.dir === 'next' && (
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0"
-                  style={{
-                    background: `linear-gradient(to left, rgba(15,12,8,${castShadowOpacity}) 0%, rgba(15,12,8,${castShadowOpacity * 0.25}) 28%, transparent 62%)`,
-                    transition: flip.isAnimating
-                      ? `background ${FLIP_DURATION_MS}ms ${FLIP_EASING}`
-                      : 'none',
-                  }}
-                />
-              )}
-            </div>
-
-            {/* Static Base Right Page */}
-            <div
-              style={{ width: pageW, height: pageH }}
-              className="absolute top-0 right-0 overflow-hidden rounded-r-[4px]"
-            >
-              <RenderedPageFace
-                src={
-                  flip?.dir === 'next'
-                    ? nextRightNum
-                      ? pageImages[nextRightNum]
-                      : undefined
-                    : curRightNum
-                      ? pageImages[curRightNum]
-                      : undefined
-                }
-                pageNumber={flip?.dir === 'next' ? nextRightNum : curRightNum}
-                side="right"
-              />
-              {/* Soft cast shadow onto right page when flipping backward */}
-              {flip?.dir === 'prev' && (
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0"
-                  style={{
-                    background: `linear-gradient(to right, rgba(15,12,8,${castShadowOpacity}) 0%, rgba(15,12,8,${castShadowOpacity * 0.25}) 28%, transparent 62%)`,
-                    transition: flip.isAnimating
-                      ? `background ${FLIP_DURATION_MS}ms ${FLIP_EASING}`
-                      : 'none',
-                  }}
-                />
-              )}
-            </div>
-
-            {/* 3D Turning Leaf (Forward: Right -> Left) */}
-            {flip?.dir === 'next' && (
-              <div
-                style={{
-                  width: pageW,
-                  height: pageH,
-                  left: pageW,
-                  transformOrigin: 'left center',
-                  transformStyle: 'preserve-3d',
-                  transform: `rotateY(${-flip.progress * 180}deg)`,
-                  transition: flip.isAnimating
-                    ? `transform ${FLIP_DURATION_MS}ms ${FLIP_EASING}`
-                    : 'none',
-                  zIndex: 20,
-                }}
-                className="pointer-events-none absolute top-0 will-change-transform"
-              >
-                {/* Front Face (current right page) */}
-                <div
-                  style={{ backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden' }}
-                  className="absolute inset-0 overflow-hidden rounded-r-[4px] shadow-[6px_0_24px_rgba(0,0,0,0.28)]"
-                >
-                  <RenderedPageFace
-                    src={curRightNum ? pageImages[curRightNum] : undefined}
-                    pageNumber={curRightNum}
-                    side="right"
-                  />
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0"
-                    style={{
-                      background: `linear-gradient(to right, rgba(0,0,0,${flip.progress * 0.34}) 0%, rgba(0,0,0,${flip.progress * 0.14}) 45%, rgba(255,255,255,${Math.sin(flip.progress * Math.PI) * 0.14}) 100%)`,
-                    }}
-                  />
-                </div>
-                {/* Back Face (next left page) */}
-                <div
-                  style={{
-                    backfaceVisibility: 'hidden',
-                    WebkitBackfaceVisibility: 'hidden',
-                    transform: 'rotateY(180deg)',
-                  }}
-                  className="absolute inset-0 overflow-hidden rounded-l-[4px] shadow-[-6px_0_24px_rgba(0,0,0,0.28)]"
-                >
-                  <RenderedPageFace
-                    src={nextLeftNum ? pageImages[nextLeftNum] : undefined}
-                    pageNumber={nextLeftNum}
-                    side="left"
-                  />
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0"
-                    style={{
-                      background: `linear-gradient(to left, rgba(0,0,0,${(1 - flip.progress) * 0.34}) 0%, rgba(0,0,0,${(1 - flip.progress) * 0.12}) 45%, transparent 100%)`,
-                    }}
-                  />
-                </div>
-              </div>
-            )}
-
-            {/* 3D Turning Leaf (Backward: Left -> Right) */}
-            {flip?.dir === 'prev' && (
-              <div
-                style={{
-                  width: pageW,
-                  height: pageH,
-                  left: 0,
-                  transformOrigin: 'right center',
-                  transformStyle: 'preserve-3d',
-                  transform: `rotateY(${flip.progress * 180}deg)`,
-                  transition: flip.isAnimating
-                    ? `transform ${FLIP_DURATION_MS}ms ${FLIP_EASING}`
-                    : 'none',
-                  zIndex: 20,
-                }}
-                className="pointer-events-none absolute top-0 will-change-transform"
-              >
-                {/* Front Face (current left page) */}
-                <div
-                  style={{ backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden' }}
-                  className="absolute inset-0 overflow-hidden rounded-l-[4px] shadow-[-6px_0_24px_rgba(0,0,0,0.28)]"
-                >
-                  <RenderedPageFace
-                    src={curLeftNum ? pageImages[curLeftNum] : undefined}
-                    pageNumber={curLeftNum}
-                    side="left"
-                  />
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0"
-                    style={{
-                      background: `linear-gradient(to left, rgba(0,0,0,${flip.progress * 0.34}) 0%, rgba(0,0,0,${flip.progress * 0.14}) 45%, rgba(255,255,255,${Math.sin(flip.progress * Math.PI) * 0.14}) 100%)`,
-                    }}
-                  />
-                </div>
-                {/* Back Face (previous right page) */}
-                <div
-                  style={{
-                    backfaceVisibility: 'hidden',
-                    WebkitBackfaceVisibility: 'hidden',
-                    transform: 'rotateY(180deg)',
-                  }}
-                  className="absolute inset-0 overflow-hidden rounded-r-[4px] shadow-[6px_0_24px_rgba(0,0,0,0.28)]"
-                >
-                  <RenderedPageFace
-                    src={prevRightNum ? pageImages[prevRightNum] : undefined}
-                    pageNumber={prevRightNum}
-                    side="right"
-                  />
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0"
-                    style={{
-                      background: `linear-gradient(to right, rgba(0,0,0,${(1 - flip.progress) * 0.34}) 0%, rgba(0,0,0,${(1 - flip.progress) * 0.12}) 45%, transparent 100%)`,
-                    }}
-                  />
-                </div>
-              </div>
-            )}
-
-            {/* Center Spine Crease */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute top-0 bottom-0 left-1/2 -translate-x-1/2 w-[2px] bg-black/25 z-30"
-            />
-          </div>
         ) : (
-          /* ================= MOBILE 1-PAGE BOOK VIEW ================= */
+          /* Zoom & Pan Transform Layer (only the book zooms, never the webpage!) */
           <div
-            ref={bookRef}
-            onPointerDown={handlePointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={handlePointerEnd}
-            onPointerCancel={handlePointerEnd}
             style={{
-              width: pageW,
-              height: pageH,
-              perspective: '1800px',
-              touchAction: 'pan-y',
+              transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
+              transformOrigin: 'center center',
+              transition: isSmoothZoom ? `transform 220ms ${FLIP_EASING}` : 'none',
             }}
-            className="relative"
+            className="will-change-transform flex items-center justify-center"
           >
-            {/* Underneath Revealed Page */}
-            <div className="absolute inset-0 rounded-[8px] overflow-hidden shadow-[0_24px_60px_-14px_rgba(0,0,0,0.85)]">
-              <RenderedPageFace
-                src={
-                  flip?.dir === 'next'
-                    ? nextRightNum
-                      ? pageImages[nextRightNum]
-                      : undefined
-                    : curRightNum
-                      ? pageImages[curRightNum]
-                      : undefined
-                }
-                pageNumber={flip?.dir === 'next' ? nextRightNum : curRightNum}
-                side="single"
-              />
-              {flip?.dir === 'next' && (
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0"
-                  style={{
-                    backgroundColor: `rgba(0,0,0,${(1 - flip.progress) * 0.32})`,
-                    transition: flip.isAnimating
-                      ? `background-color ${FLIP_DURATION_MS}ms ${FLIP_EASING}`
-                      : 'none',
-                  }}
-                />
-              )}
-            </div>
-
-            {/* Active Turning Page (forward: peels left out of view) */}
-            {flip?.dir === 'next' && (
+            {isSpread ? (
+              /* ================= DESKTOP 2-PAGE OPEN BOOK SPREAD ================= */
               <div
+                ref={bookRef}
                 style={{
-                  transformOrigin: 'left center',
-                  transform: `rotateY(${-flip.progress * 115}deg)`,
-                  opacity: flip.progress > 0.85 ? 1 - (flip.progress - 0.85) / 0.15 : 1,
-                  transition: flip.isAnimating
-                    ? `transform ${FLIP_DURATION_MS}ms ${FLIP_EASING}, opacity ${FLIP_DURATION_MS}ms ease`
-                    : 'none',
-                  zIndex: 20,
+                  width: pageW * 2,
+                  height: pageH,
+                  perspective: '2600px',
                 }}
-                className="pointer-events-none absolute inset-0 rounded-[8px] overflow-hidden shadow-[14px_0_32px_rgba(0,0,0,0.45)] will-change-transform"
+                className="relative cursor-grab active:cursor-grabbing"
               >
-                <RenderedPageFace
-                  src={curRightNum ? pageImages[curRightNum] : undefined}
-                  pageNumber={curRightNum}
-                  side="single"
+                {/* Hardcover Outer Desk Shadow + Stacked Paper Thickness */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -inset-x-2.5 -inset-y-2 rounded-[10px] bg-[#1C1E22] shadow-[0_32px_72px_-12px_rgba(0,0,0,0.88)]"
                 />
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-0"
-                  style={{
-                    background: `linear-gradient(to left, rgba(0,0,0,${flip.progress * 0.38}) 0%, rgba(255,255,255,${Math.sin(flip.progress * Math.PI) * 0.12}) 45%, rgba(0,0,0,${flip.progress * 0.12}) 100%)`,
-                  }}
+                  className="pointer-events-none absolute -left-1.5 top-1 bottom-1 w-2 rounded-l-[3px] bg-gradient-to-r from-[#CFC7B9] via-[#E8E2D6] to-[#FAF7F0]"
+                />
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -right-1.5 top-1 bottom-1 w-2 rounded-r-[3px] bg-gradient-to-l from-[#CFC7B9] via-[#E8E2D6] to-[#FAF7F0]"
+                />
+
+                {/* Static Base Left Page */}
+                <div
+                  style={{ width: pageW, height: pageH }}
+                  className="absolute top-0 left-0 overflow-hidden rounded-l-[4px]"
+                >
+                  <RenderedPageFace
+                    src={
+                      activeFlipDir === 'prev'
+                        ? prevLeftNum
+                          ? pageImages[prevLeftNum]
+                          : undefined
+                        : curLeftNum
+                          ? pageImages[curLeftNum]
+                          : undefined
+                    }
+                    pageNumber={activeFlipDir === 'prev' ? prevLeftNum : curLeftNum}
+                    side="left"
+                  />
+                  {activeFlipDir === 'next' && (
+                    <div
+                      ref={castShadowRef}
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0"
+                    />
+                  )}
+                </div>
+
+                {/* Static Base Right Page */}
+                <div
+                  style={{ width: pageW, height: pageH }}
+                  className="absolute top-0 right-0 overflow-hidden rounded-r-[4px]"
+                >
+                  <RenderedPageFace
+                    src={
+                      activeFlipDir === 'next'
+                        ? nextRightNum
+                          ? pageImages[nextRightNum]
+                          : undefined
+                        : curRightNum
+                          ? pageImages[curRightNum]
+                          : undefined
+                    }
+                    pageNumber={activeFlipDir === 'next' ? nextRightNum : curRightNum}
+                    side="right"
+                  />
+                  {activeFlipDir === 'prev' && (
+                    <div
+                      ref={castShadowRef}
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0"
+                    />
+                  )}
+                </div>
+
+                {/* 3D Folding Leaf (Forward: Right -> Left) */}
+                {activeFlipDir === 'next' && (
+                  <div
+                    ref={leafRef}
+                    style={{
+                      width: pageW,
+                      height: pageH,
+                      left: pageW,
+                      transformOrigin: 'left center',
+                      transformStyle: 'preserve-3d',
+                      transform: 'translate3d(0,0,0) rotateY(0deg)',
+                      zIndex: 20,
+                    }}
+                    className="pointer-events-none absolute top-0 will-change-transform"
+                  >
+                    <div
+                      style={{ backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden' }}
+                      className="absolute inset-0 overflow-hidden rounded-r-[4px] shadow-[8px_0_28px_rgba(0,0,0,0.34)]"
+                    >
+                      <RenderedPageFace
+                        src={curRightNum ? pageImages[curRightNum] : undefined}
+                        pageNumber={curRightNum}
+                        side="right"
+                      />
+                      <div
+                        ref={frontShadeRef}
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0"
+                      />
+                    </div>
+                    <div
+                      style={{
+                        backfaceVisibility: 'hidden',
+                        WebkitBackfaceVisibility: 'hidden',
+                        transform: 'rotateY(180deg)',
+                      }}
+                      className="absolute inset-0 overflow-hidden rounded-l-[4px] shadow-[-8px_0_28px_rgba(0,0,0,0.34)]"
+                    >
+                      <RenderedPageFace
+                        src={nextLeftNum ? pageImages[nextLeftNum] : undefined}
+                        pageNumber={nextLeftNum}
+                        side="left"
+                      />
+                      <div
+                        ref={backShadeRef}
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* 3D Folding Leaf (Backward: Left -> Right) */}
+                {activeFlipDir === 'prev' && (
+                  <div
+                    ref={leafRef}
+                    style={{
+                      width: pageW,
+                      height: pageH,
+                      left: 0,
+                      transformOrigin: 'right center',
+                      transformStyle: 'preserve-3d',
+                      transform: 'translate3d(0,0,0) rotateY(0deg)',
+                      zIndex: 20,
+                    }}
+                    className="pointer-events-none absolute top-0 will-change-transform"
+                  >
+                    <div
+                      style={{ backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden' }}
+                      className="absolute inset-0 overflow-hidden rounded-l-[4px] shadow-[-8px_0_28px_rgba(0,0,0,0.34)]"
+                    >
+                      <RenderedPageFace
+                        src={curLeftNum ? pageImages[curLeftNum] : undefined}
+                        pageNumber={curLeftNum}
+                        side="left"
+                      />
+                      <div
+                        ref={frontShadeRef}
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0"
+                      />
+                    </div>
+                    <div
+                      style={{
+                        backfaceVisibility: 'hidden',
+                        WebkitBackfaceVisibility: 'hidden',
+                        transform: 'rotateY(180deg)',
+                      }}
+                      className="absolute inset-0 overflow-hidden rounded-r-[4px] shadow-[8px_0_28px_rgba(0,0,0,0.34)]"
+                    >
+                      <RenderedPageFace
+                        src={prevRightNum ? pageImages[prevRightNum] : undefined}
+                        pageNumber={prevRightNum}
+                        side="right"
+                      />
+                      <div
+                        ref={backShadeRef}
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* Center Spine Crease */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-0 bottom-0 left-1/2 -translate-x-1/2 w-[2px] bg-black/25 z-30"
                 />
               </div>
-            )}
-
-            {/* Incoming Previous Page (backward: sweeps in from left binding) */}
-            {flip?.dir === 'prev' && (
+            ) : (
+              /* ================= MOBILE 1-PAGE BOOK VIEW ================= */
               <div
+                ref={bookRef}
                 style={{
-                  transformOrigin: 'left center',
-                  transform: `rotateY(${-(1 - flip.progress) * 115}deg)`,
-                  opacity: flip.progress < 0.15 ? flip.progress / 0.15 : 1,
-                  transition: flip.isAnimating
-                    ? `transform ${FLIP_DURATION_MS}ms ${FLIP_EASING}, opacity ${FLIP_DURATION_MS}ms ease`
-                    : 'none',
-                  zIndex: 20,
+                  width: pageW,
+                  height: pageH,
+                  perspective: '2000px',
                 }}
-                className="pointer-events-none absolute inset-0 rounded-[8px] overflow-hidden shadow-[14px_0_32px_rgba(0,0,0,0.45)] will-change-transform"
+                className="relative"
               >
-                <RenderedPageFace
-                  src={prevRightNum ? pageImages[prevRightNum] : undefined}
-                  pageNumber={prevRightNum}
-                  side="single"
-                />
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0"
-                  style={{
-                    background: `linear-gradient(to left, rgba(0,0,0,${(1 - flip.progress) * 0.35}) 0%, transparent 60%)`,
-                  }}
-                />
+                {/* Underneath Revealed Page */}
+                <div className="absolute inset-0 rounded-[8px] overflow-hidden shadow-[0_24px_60px_-14px_rgba(0,0,0,0.88)]">
+                  <RenderedPageFace
+                    src={
+                      activeFlipDir === 'next'
+                        ? nextRightNum
+                          ? pageImages[nextRightNum]
+                          : undefined
+                        : curRightNum
+                          ? pageImages[curRightNum]
+                          : undefined
+                    }
+                    pageNumber={activeFlipDir === 'next' ? nextRightNum : curRightNum}
+                    side="single"
+                  />
+                  {activeFlipDir === 'next' && (
+                    <div
+                      ref={castShadowRef}
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0"
+                    />
+                  )}
+                </div>
+
+                {/* Turning Page Forward */}
+                {activeFlipDir === 'next' && (
+                  <div
+                    ref={leafRef}
+                    style={{
+                      transformOrigin: 'left center',
+                      transform: 'translate3d(0,0,0) rotateY(0deg)',
+                      zIndex: 20,
+                    }}
+                    className="pointer-events-none absolute inset-0 rounded-[8px] overflow-hidden shadow-[14px_0_34px_rgba(0,0,0,0.48)] will-change-transform"
+                  >
+                    <RenderedPageFace
+                      src={curRightNum ? pageImages[curRightNum] : undefined}
+                      pageNumber={curRightNum}
+                      side="single"
+                    />
+                    <div
+                      ref={frontShadeRef}
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0"
+                    />
+                  </div>
+                )}
+
+                {/* Incoming Previous Page Backward */}
+                {activeFlipDir === 'prev' && (
+                  <div
+                    ref={leafRef}
+                    style={{
+                      transformOrigin: 'left center',
+                      transform: 'translate3d(0,0,0) rotateY(-118deg)',
+                      zIndex: 20,
+                    }}
+                    className="pointer-events-none absolute inset-0 rounded-[8px] overflow-hidden shadow-[14px_0_34px_rgba(0,0,0,0.48)] will-change-transform"
+                  >
+                    <RenderedPageFace
+                      src={prevRightNum ? pageImages[prevRightNum] : undefined}
+                      pageNumber={prevRightNum}
+                      side="single"
+                    />
+                    <div
+                      ref={frontShadeRef}
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0"
+                    />
+                  </div>
+                )}
               </div>
             )}
           </div>
         )}
       </div>
 
-      {/* Bottom Arrow Controls */}
-      <div className="shrink-0 h-[76px] px-4 flex items-center justify-center gap-6 border-t border-white/[0.08] bg-[#111214]/95">
+      {/* Bottom Arrow Controls (always above zoomed book layer, safe-area aware) */}
+      <div className="relative z-40 shrink-0 px-4 pt-3 pb-[max(0.9rem,env(safe-area-inset-bottom))] flex items-center justify-center gap-6 border-t border-white/[0.08] bg-[#111214]">
         <button
           type="button"
           onClick={() => triggerFlip('prev')}
           disabled={!canPrev}
           aria-label="Previous page"
-          className="h-11 w-11 rounded-full bg-white/[0.1] hover:bg-white/[0.18] disabled:opacity-30 disabled:pointer-events-none active:scale-[0.94] flex items-center justify-center text-white transition-all cursor-pointer"
+          className="h-12 w-12 rounded-full bg-white/[0.12] hover:bg-white/[0.22] disabled:opacity-25 disabled:pointer-events-none active:scale-[0.92] flex items-center justify-center text-white transition-all cursor-pointer touch-manipulation"
         >
           <ChevronLeft className="h-5 w-5" />
         </button>
 
-        <span className="min-w-[84px] text-center font-sans text-xs sm:text-sm font-medium text-zinc-300 tabular-nums">
-          {activeLabel || '—'}
+        <span className="min-w-[88px] text-center font-sans text-xs sm:text-sm font-medium text-zinc-200 tabular-nums">
+          {activeLabel}
         </span>
 
         <button
@@ -931,7 +1401,7 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
           onClick={() => triggerFlip('next')}
           disabled={!canNext}
           aria-label="Next page"
-          className="h-11 w-11 rounded-full bg-white/[0.1] hover:bg-white/[0.18] disabled:opacity-30 disabled:pointer-events-none active:scale-[0.94] flex items-center justify-center text-white transition-all cursor-pointer"
+          className="h-12 w-12 rounded-full bg-white/[0.12] hover:bg-white/[0.22] disabled:opacity-25 disabled:pointer-events-none active:scale-[0.92] flex items-center justify-center text-white transition-all cursor-pointer touch-manipulation"
         >
           <ChevronRight className="h-5 w-5" />
         </button>
