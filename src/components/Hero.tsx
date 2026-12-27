@@ -290,12 +290,14 @@ const DiscoverSearchBar = memo(function DiscoverSearchBar({
   onOpenSearch,
   onNavigate,
   isEditMode,
+  onDropdownOpenChange,
 }: {
   prefersReducedMotion: boolean;
   articles?: Article[];
   onOpenSearch?: (initialQuery?: string) => void;
   onNavigate?: (href: string) => void;
   isEditMode?: boolean;
+  onDropdownOpenChange?: (isOpen: boolean) => void;
 }) {
   const [companyIndex, setCompanyIndex] = useState(0);
   const [displayedCompany, setDisplayedCompany] = useState('APPLE');
@@ -303,8 +305,12 @@ const DiscoverSearchBar = memo(function DiscoverSearchBar({
   const [query, setQuery] = useState('');
   const [isFocused, setIsFocused] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
+  const [dropdownMaxHeight, setDropdownMaxHeight] = useState<number | null>(null);
   const wrapperRef = useRef<HTMLFormElement>(null);
+  const pillRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const hasScrolledForQueryRef = useRef(false);
+  const itemRefs = useRef<Array<HTMLDivElement | null>>([]);
 
   // Rotate brand typewriter only when input is empty
   useEffect(() => {
@@ -408,15 +414,81 @@ const DiscoverSearchBar = memo(function DiscoverSearchBar({
 
     return scored
       .sort((a, b) => b.score - a.score)
-      .slice(0, 6)
       .map((item) => item.article);
   }, [articles, query]);
 
   const showDropdown = isFocused && query.trim().length > 0;
 
   useEffect(() => {
+    onDropdownOpenChange?.(showDropdown);
+  }, [showDropdown, onDropdownOpenChange]);
+
+  useEffect(() => {
+    return () => {
+      onDropdownOpenChange?.(false);
+    };
+  }, [onDropdownOpenChange]);
+
+  // Compute dropdown max height dynamically so results fit cleanly beneath navbar on every screen
+  useEffect(() => {
+    if (!showDropdown) return;
+
+    const updateMaxHeight = () => {
+      const headerEl = document.querySelector('header');
+      const headerHeight = headerEl ? headerEl.getBoundingClientRect().height : 64;
+      const pillHeight = pillRef.current ? pillRef.current.getBoundingClientRect().height : 60;
+      const viewportHeight = window.visualViewport?.height || window.innerHeight;
+      const available = Math.floor(viewportHeight - (headerHeight + 12 + pillHeight + 24));
+      setDropdownMaxHeight(Math.max(220, available));
+    };
+
+    updateMaxHeight();
+    window.addEventListener('resize', updateMaxHeight, { passive: true });
+    window.visualViewport?.addEventListener('resize', updateMaxHeight);
+    return () => {
+      window.removeEventListener('resize', updateMaxHeight);
+      window.visualViewport?.removeEventListener('resize', updateMaxHeight);
+    };
+  }, [showDropdown]);
+
+  // Smoothly scroll search bar right under the sticky navbar when user starts typing (never on focus/click)
+  const scrollSearchUnderNavbar = () => {
+    if (typeof window === 'undefined') return;
+    const anchor = pillRef.current || wrapperRef.current;
+    if (!anchor) return;
+    const headerEl = document.querySelector('header');
+    const headerHeight = headerEl ? headerEl.getBoundingClientRect().height : 64;
+    const gap = 12;
+    const targetTop = Math.max(0, window.scrollY + anchor.getBoundingClientRect().top - (headerHeight + gap));
+    window.scrollTo({
+      top: targetTop,
+      behavior: prefersReducedMotion ? 'auto' : 'smooth',
+    });
+  };
+
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (trimmed.length === 0) {
+      hasScrolledForQueryRef.current = false;
+      return;
+    }
+    if (!hasScrolledForQueryRef.current) {
+      hasScrolledForQueryRef.current = true;
+      requestAnimationFrame(() => {
+        scrollSearchUnderNavbar();
+      });
+    }
+  }, [query, prefersReducedMotion]);
+
+  useEffect(() => {
     setActiveIndex(-1);
   }, [query]);
+
+  useEffect(() => {
+    if (activeIndex >= 0 && itemRefs.current[activeIndex]) {
+      itemRefs.current[activeIndex]?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+  }, [activeIndex]);
 
   const openArticle = (article: Article) => {
     setIsFocused(false);
@@ -467,7 +539,7 @@ const DiscoverSearchBar = memo(function DiscoverSearchBar({
         showDropdown ? 'z-40' : 'z-20'
       }`}
     >
-      <div className="hero-gemini-glow w-full rounded-full">
+      <div ref={pillRef} className="hero-gemini-glow w-full rounded-full">
         <div className="hero-gemini-border w-full rounded-full shadow-[0_1px_2px_rgba(15,23,42,0.05),0_12px_34px_-14px_rgba(25,103,210,0.22)] dark:shadow-[0_20px_50px_-18px_rgba(0,0,0,0.95)]">
           <div
             onClick={() => inputRef.current?.focus()}
@@ -554,70 +626,73 @@ const DiscoverSearchBar = memo(function DiscoverSearchBar({
         </div>
       </div>
 
-      {/* Live Instant Results Dropdown — Rectangular Photo + Title Grid */}
+      {/* Live Instant Results Dropdown — Borderless Photo + Title + Read Button Grid */}
       {showDropdown && (
         <div
           id="hero-instant-search-results"
           role="listbox"
           aria-label="Matching devices and articles"
-          className="absolute left-1 right-1 sm:left-0 sm:right-0 top-full mt-2.5 rounded-[22px] bg-white dark:bg-[#13151A] border border-gray-200/90 dark:border-white/10 shadow-[0_18px_48px_-14px_rgba(15,23,42,0.2)] dark:shadow-[0_28px_68px_-14px_rgba(0,0,0,0.94)] overflow-hidden text-left z-50"
+          className="absolute left-1 right-1 sm:left-0 sm:right-0 top-full mt-3 rounded-[24px] bg-white dark:bg-[#13151A] shadow-[0_20px_54px_-12px_rgba(15,23,42,0.22)] dark:shadow-[0_28px_72px_-12px_rgba(0,0,0,0.94)] overflow-hidden text-left z-50"
         >
           {instantResults.length > 0 ? (
-            <>
-              <div className="p-2.5 sm:p-3.5 grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3 max-h-[44svh] sm:max-h-[48svh] overflow-y-auto overscroll-contain">
-                {instantResults.map((article, idx) => {
-                  const isActive = idx === activeIndex;
-                  return (
-                    <button
-                      key={article.id}
-                      type="button"
-                      role="option"
-                      aria-selected={isActive}
-                      onMouseEnter={() => setActiveIndex(idx)}
-                      onMouseDown={(e) => {
-                        e.preventDefault();
-                        openArticle(article);
-                      }}
-                      className={`group flex flex-col w-full rounded-[14px] p-1.5 sm:p-2 text-left border transition-all duration-150 cursor-pointer focus-visible:outline-none ${
-                        isActive
-                          ? 'bg-[#EEF4FE] dark:bg-white/[0.08] border-[#1A73E8]/35 dark:border-[#8AB4F8]/35'
-                          : 'bg-[#F8F9FC] dark:bg-white/[0.03] border-black/[0.05] dark:border-white/[0.06] hover:bg-[#F1F5FC] dark:hover:bg-white/[0.07] hover:border-[#1A73E8]/25 dark:hover:border-[#8AB4F8]/25'
-                      }`}
-                    >
-                      <div className="w-full aspect-[16/10] rounded-[10px] overflow-hidden bg-gray-100 dark:bg-zinc-900">
-                        <img
-                          {...getResponsiveImageProps(article.thumbnail, 'sorter-card')}
-                          alt={article.title}
-                          loading="lazy"
-                          referrerPolicy="no-referrer"
-                          onError={(e) => handleResponsiveImageError(e, article.thumbnail)}
-                          className="w-full h-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.04]"
-                        />
-                      </div>
-                      <p className="mt-2 px-0.5 font-display font-semibold text-[12px] sm:text-[13px] leading-[1.3] text-[#1F1F1F] dark:text-zinc-100 line-clamp-2">
-                        {article.title}
-                      </p>
-                    </button>
-                  );
-                })}
-              </div>
-              <button
-                type="submit"
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  setIsFocused(false);
-                  onOpenSearch?.(query.trim());
-                }}
-                className="w-full px-4 py-2.5 border-t border-gray-100 dark:border-white/[0.07] flex items-center justify-between text-xs font-sans font-medium text-[#1A73E8] dark:text-[#8AB4F8] hover:bg-[#F5F8FE] dark:hover:bg-white/[0.04] transition-colors cursor-pointer"
-              >
-                <span className="truncate">See all results for “{query.trim()}”</span>
-                <ArrowRight className="h-3.5 w-3.5 shrink-0" />
-              </button>
-            </>
+            <div
+              style={{ maxHeight: dropdownMaxHeight ? `${dropdownMaxHeight}px` : '62dvh' }}
+              className="p-3 sm:p-4 grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-4 sm:gap-x-4 sm:gap-y-5 overflow-y-auto overscroll-contain"
+            >
+              {instantResults.map((article, idx) => {
+                const isActive = idx === activeIndex;
+                return (
+                  <div
+                    key={article.id}
+                    ref={(el) => {
+                      itemRefs.current[idx] = el;
+                    }}
+                    role="option"
+                    aria-selected={isActive}
+                    onMouseEnter={() => setActiveIndex(idx)}
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                    }}
+                    className={`flex flex-col w-full h-full rounded-[14px] p-1 sm:p-1.5 text-left border-0 outline-none transition-colors duration-150 select-none ${
+                      isActive
+                        ? 'bg-[#F1F5FC] dark:bg-white/[0.06]'
+                        : 'bg-transparent'
+                    }`}
+                  >
+                    <div className="w-full aspect-[16/10] rounded-[12px] overflow-hidden bg-gray-100 dark:bg-zinc-900 cursor-default">
+                      <img
+                        {...getResponsiveImageProps(article.thumbnail, 'sorter-card')}
+                        alt={article.title}
+                        loading="lazy"
+                        draggable={false}
+                        referrerPolicy="no-referrer"
+                        onError={(e) => handleResponsiveImageError(e, article.thumbnail)}
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                    <p className="mt-2.5 px-0.5 font-display font-semibold text-[12.5px] sm:text-[13.5px] leading-[1.35] text-[#1F1F1F] dark:text-zinc-100 line-clamp-2 cursor-default">
+                      {article.title}
+                    </p>
+                    <div className="mt-auto pt-2.5 w-full">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openArticle(article);
+                        }}
+                        className="inline-flex w-full items-center justify-center rounded-full border-0 bg-[#1A73E8] hover:bg-[#1666CC] active:bg-[#1557B0] active:scale-[0.98] dark:bg-[#2B7EF2] dark:hover:bg-[#1E6FE0] px-4 py-1.5 sm:py-2 text-[12px] sm:text-[13px] font-sans font-medium text-white transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1A73E8] dark:focus-visible:ring-[#8AB4F8] focus-visible:ring-offset-1"
+                      >
+                        Read
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           ) : (
-            <div className="px-4 py-5 text-center space-y-1">
+            <div className="px-4 py-6 text-center space-y-1.5">
               <p className="text-xs sm:text-sm font-sans font-medium text-[#1F1F1F] dark:text-zinc-200">
-                No quick matches for “{query.trim()}”
+                No matches found for “{query.trim()}”
               </p>
               <button
                 type="submit"
@@ -655,6 +730,7 @@ export function Hero({
   onSelectElement,
 }: HeroProps) {
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
+  const [isSearchDropdownOpen, setIsSearchDropdownOpen] = useState(false);
 
   const sectionRef = useRef<HTMLElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -1009,7 +1085,9 @@ export function Hero({
     <section
       ref={sectionRef}
       aria-label="Aidellex Technology Products and News Hero"
-      className="relative overflow-hidden bg-[#FFFFFF] dark:bg-[#000000] border-b border-gray-200 dark:border-white/[0.08] min-h-[calc(100svh-56px)] sm:min-h-[calc(100svh-64px)] flex flex-col justify-center items-center py-14 sm:py-20 md:py-24 z-10 w-full transition-colors duration-300"
+      className={`relative overflow-x-clip bg-[#FFFFFF] dark:bg-[#000000] border-b border-gray-200 dark:border-white/[0.08] min-h-[calc(100svh-56px)] sm:min-h-[calc(100svh-64px)] flex flex-col justify-center items-center py-14 sm:py-20 md:py-24 w-full transition-colors duration-300 ${
+        isSearchDropdownOpen ? 'z-30' : 'z-10'
+      }`}
     >
       <style>{`
         @keyframes aidellex-cursor-blink {
@@ -1100,6 +1178,7 @@ export function Hero({
               onOpenSearch={onOpenSearch}
               onNavigate={onNavigate}
               isEditMode={isEditMode}
+              onDropdownOpenChange={setIsSearchDropdownOpen}
             />
           </div>
 

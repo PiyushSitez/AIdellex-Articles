@@ -47,6 +47,8 @@ import BrandingSettings from './BrandingSettings';
 import { Logo } from './Logo';
 import { AffiliateAdminSection } from './AffiliateAdminSection';
 import { AffiliateDisclosure, AffiliateProductBox } from './AffiliateProductBox';
+import { EbooksAdminSection } from './EbooksAdminSection';
+import { getSupabaseEbooks } from '../lib/supabaseEbooks';
 
 interface AdminPanelProps {
   articles: Article[];
@@ -73,9 +75,10 @@ export default function AdminPanel({
   });
 
   // Editor states
-  const [activeTab, setActiveTab] = useState<'overview' | 'manage' | 'editor' | 'logs' | 'smartphones' | 'data-center' | 'sorter-control' | 'branding'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'manage' | 'ebooks' | 'editor' | 'logs' | 'smartphones' | 'data-center' | 'sorter-control' | 'branding'>('overview');
   const [selectedArticleId, setSelectedArticleId] = useState<string | null>(null);
   const [adminSearchQuery, setAdminSearchQuery] = useState('');
+  const [ebooksCount, setEbooksCount] = useState<number>(0);
 
   // Secure data extraction states
   const [dataCenterPin, setDataCenterPin] = useState('');
@@ -647,6 +650,17 @@ export default function AdminPanel({
       onNavigate('/admin-financerevealex/piyushsharma');
     }
   }, [currentPath, isAuthenticated]);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    let active = true;
+    getSupabaseEbooks().then(({ ebooks: list }) => {
+      if (active) setEbooksCount(list.length);
+    });
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated]);
 
   const triggerNotify = (text: string) => {
     setNotification(text);
@@ -2794,9 +2808,10 @@ export default function AdminPanel({
   }
 
   // Dashboard Control Interface
-  const navTabs: { id: 'overview' | 'manage' | 'smartphones' | 'sorter-control' | 'data-center' | 'branding'; label: string; count?: number }[] = [
+  const navTabs: { id: 'overview' | 'manage' | 'ebooks' | 'smartphones' | 'sorter-control' | 'data-center' | 'branding'; label: string; count?: number }[] = [
     { id: 'overview', label: 'Overview' },
     { id: 'manage', label: 'Articles', count: articles.length },
+    { id: 'ebooks', label: 'Ebooks', count: ebooksCount },
     { id: 'smartphones', label: 'Devices', count: smartphones.length },
     { id: 'sorter-control', label: 'Order' },
     { id: 'data-center', label: 'Backup' },
@@ -3153,6 +3168,14 @@ export default function AdminPanel({
               </div>
             );
           })()}
+
+          {/* TAB: EBOOKS */}
+          {activeTab === 'ebooks' && (
+            <EbooksAdminSection
+              onNotify={triggerNotify}
+              onCountChange={setEbooksCount}
+            />
+          )}
 
           {/* TAB: DEVICES */}
           {activeTab === 'smartphones' && (

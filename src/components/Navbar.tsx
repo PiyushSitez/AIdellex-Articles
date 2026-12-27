@@ -74,6 +74,7 @@ export function Navbar({
   const menuItems = [
     { label: 'Home', path: '/' },
     { label: 'Latest', path: '/latest' },
+    { label: 'Ebooks', path: '/ebooks' },
     { label: 'About', path: '/about' },
     { label: 'Contact', path: '/contact' },
   ];

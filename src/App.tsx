@@ -31,6 +31,7 @@ import AdminPanel from './components/AdminPanel';
 import { AboutPage, SmartPhonesPage } from './components/Pages';
 import { PrivacyPage, TermsPage } from './components/LegalPages';
 import { ContactPage } from './components/ContactWizardPage';
+import { EbooksPage } from './components/EbooksPage';
 import { Footer } from './components/Footer';
 import { Link } from './components/Link';
 import { ArrowLeft, ChevronDown, ChevronRight } from 'lucide-react';
@@ -757,6 +758,7 @@ export default function App() {
     const isAllowedStatic =
       lowLogicalForSeo === '/' ||
       lowLogicalForSeo === '/latest' ||
+      lowLogicalForSeo === '/ebooks' ||
       lowLogicalForSeo === '/trending' ||
       lowLogicalForSeo === '/about' ||
       lowLogicalForSeo === '/contact' ||
@@ -1044,6 +1046,10 @@ export default function App() {
           )}
         </div>
       );
+    }
+
+    if (lowLogical === '/ebooks') {
+      return <EbooksPage />;
     }
 
     if (lowLogical === '/trending') {

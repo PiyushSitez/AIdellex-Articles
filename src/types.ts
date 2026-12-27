@@ -78,3 +78,13 @@ export interface Smartphone {
   created_at?: string;
   sort_order?: number;
 }
+
+export interface Ebook {
+  id: string;
+  title: string;
+  cover_url: string;
+  pdf_url: string;
+  file_size?: number | null;
+  page_count?: number | null;
+  created_at?: string;
+}
