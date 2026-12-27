@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
-import { flushSync } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import {
@@ -152,8 +152,12 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
   } | null>(null);
 
   const pdfDocRef = useRef<pdfjsLib.PDFDocumentProxy | null>(null);
+  const docVersionRef = useRef(0);
   const renderedWidthRef = useRef<Map<number, number>>(new Map());
   const inFlightRef = useRef<Set<number>>(new Set());
+  const queuedTargetRef = useRef<Map<number, number>>(new Map());
+  const blobUrlsRef = useRef<Map<number, string>>(new Map());
+  const zoomRenderTimerRef = useRef<number | null>(null);
 
   // Multi-touch pinch & pointer drag state
   const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
@@ -259,6 +263,9 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
   }
   pageW = Math.round(pageW);
   pageH = Math.round(pageH);
+
+  const scaledPageW = Math.round(pageW * zoom);
+  const scaledPageH = Math.round(pageH * zoom);
 
   const bookTotalW = isSpread ? pageW * 2 : pageW;
   const bookTotalH = pageH;
@@ -399,6 +406,9 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
   // Load PDF document
   useEffect(() => {
     let cancelled = false;
+    docVersionRef.current += 1;
+    const myVersion = docVersionRef.current;
+
     setIsLoading(true);
     setLoadError(null);
     setNumPages(0);
@@ -409,16 +419,18 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
     pendingFlipRef.current = null;
     renderedWidthRef.current.clear();
     inFlightRef.current.clear();
+    queuedTargetRef.current.clear();
+    blobUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+    blobUrlsRef.current.clear();
     setPageImages({});
 
     const loadingTask = pdfjsLib.getDocument({
       url: ebook.pdf_url,
-      cMapPacked: true,
     });
 
     loadingTask.promise
       .then(async (pdf) => {
-        if (cancelled) {
+        if (cancelled || docVersionRef.current !== myVersion) {
           await loadingTask.destroy().catch(() => {});
           return;
         }
@@ -428,20 +440,21 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
         try {
           const firstPage = await pdf.getPage(1);
           const vp = firstPage.getViewport({ scale: 1 });
-          if (!cancelled && vp.width > 0 && vp.height > 0) {
+          if (!cancelled && docVersionRef.current === myVersion && vp.width > 0 && vp.height > 0) {
             setPageAspect(clamp(vp.width / vp.height, 0.56, 1.45));
           }
         } catch {
           // Keep default aspect ratio
         }
 
-        if (!cancelled) {
+        if (!cancelled && docVersionRef.current === myVersion) {
           setIsLoading(false);
         }
       })
       .catch((err) => {
+        if (cancelled || err?.name === 'RenderingCancelledException') return;
         console.error('Failed to load ebook PDF:', err);
-        if (!cancelled) {
+        if (!cancelled && docVersionRef.current === myVersion) {
           setLoadError('Could not load this PDF right now. Please try again.');
           setIsLoading(false);
         }
@@ -449,60 +462,109 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
 
     return () => {
       cancelled = true;
+      docVersionRef.current += 1;
       if (flipRafRef.current) cancelAnimationFrame(flipRafRef.current);
       if (zoomSnapTimerRef.current) window.clearTimeout(zoomSnapTimerRef.current);
+      if (zoomRenderTimerRef.current) window.clearTimeout(zoomRenderTimerRef.current);
       pdfDocRef.current = null;
       loadingTask.destroy().catch(() => {});
+      blobUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+      blobUrlsRef.current.clear();
     };
   }, [ebook.pdf_url]);
 
-  // Render PDF page to crisp cached image (automatically upgrades sharpness when zoomed in!)
-  const renderPage = useCallback(async (pageNum: number, minTargetWidth = 960) => {
+  // Render PDF page to crisp lossless PNG Blob URL (stays razor-sharp up to 3x zoom!)
+  const renderPage = useCallback(async (pageNum: number, minTargetWidth = 1080) => {
     const pdf = pdfDocRef.current;
+    const myVersion = docVersionRef.current;
     if (!pdf || pageNum < 1 || pageNum > pdf.numPages) return;
+
+    const MAX_CANVAS_WIDTH = 3400;
+    const MAX_CANVAS_PIXELS = 12_000_000; // Safe ceiling for iOS Safari / mobile GPUs
+    const clampedTarget = Math.min(MAX_CANVAS_WIDTH, Math.max(820, Math.round(minTargetWidth)));
+
     const prevWidth = renderedWidthRef.current.get(pageNum) || 0;
-    if (prevWidth >= minTargetWidth - 80) return;
-    if (inFlightRef.current.has(pageNum)) return;
+    if (prevWidth >= clampedTarget - 60) return;
+
+    // If a lower-res render is currently in flight, queue the sharper target so we upgrade right after
+    if (inFlightRef.current.has(pageNum)) {
+      const existingQueued = queuedTargetRef.current.get(pageNum) || 0;
+      if (clampedTarget > existingQueued) {
+        queuedTargetRef.current.set(pageNum, clampedTarget);
+      }
+      return;
+    }
 
     inFlightRef.current.add(pageNum);
     try {
       const page = await pdf.getPage(pageNum);
+      if (docVersionRef.current !== myVersion || !pdfDocRef.current) return;
+
       const baseViewport = page.getViewport({ scale: 1 });
-      const clampedW = Math.min(1800, Math.max(760, Math.round(minTargetWidth)));
-      const scale = clampedW / Math.max(1, baseViewport.width);
-      const vp = page.getViewport({ scale });
+      const rawScale = clampedTarget / Math.max(1, baseViewport.width);
+      let vp = page.getViewport({ scale: rawScale });
+
+      // Respect mobile canvas pixel-area safety limit while keeping maximum sharpness
+      const totalPixels = vp.width * vp.height;
+      if (totalPixels > MAX_CANVAS_PIXELS) {
+        const shrink = Math.sqrt(MAX_CANVAS_PIXELS / totalPixels);
+        vp = page.getViewport({ scale: rawScale * shrink });
+      }
 
       const canvas = document.createElement('canvas');
       canvas.width = Math.max(1, Math.floor(vp.width));
       canvas.height = Math.max(1, Math.floor(vp.height));
-      const ctx = canvas.getContext('2d', { alpha: false });
-      if (!ctx) return;
 
-      ctx.fillStyle = '#FFFDF9';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-
+      // Official pdfjs-dist v6 API: pass canvas only (never both canvas and canvasContext)
       await page.render({
-        canvasContext: ctx,
-        viewport: vp,
         canvas,
+        viewport: vp,
+        background: '#FFFDF9',
       }).promise;
 
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
-      renderedWidthRef.current.set(pageNum, clampedW);
-      setPageImages((prev) => ({ ...prev, [pageNum]: dataUrl }));
-    } catch (err) {
-      console.error(`Error rendering PDF page ${pageNum}:`, err);
+      if (docVersionRef.current !== myVersion || !pdfDocRef.current) return;
+
+      const blob = await new Promise<Blob | null>((resolve) => {
+        canvas.toBlob((b) => resolve(b), 'image/png');
+      });
+      if (!blob || docVersionRef.current !== myVersion) return;
+
+      const objectUrl = URL.createObjectURL(blob);
+      const prevUrl = blobUrlsRef.current.get(pageNum);
+      blobUrlsRef.current.set(pageNum, objectUrl);
+      renderedWidthRef.current.set(pageNum, canvas.width);
+
+      setPageImages((prev) => ({ ...prev, [pageNum]: objectUrl }));
+
+      // Safely revoke previous lower-res blob URL after swap so image never flashes blank
+      if (prevUrl && prevUrl !== objectUrl) {
+        window.setTimeout(() => {
+          URL.revokeObjectURL(prevUrl);
+        }, 400);
+      }
+    } catch (err: any) {
+      if (err?.name !== 'RenderingCancelledException' && docVersionRef.current === myVersion) {
+        console.error(`Error rendering PDF page ${pageNum}:`, err);
+      }
     } finally {
       inFlightRef.current.delete(pageNum);
+      const queuedWidth = queuedTargetRef.current.get(pageNum);
+      if (queuedWidth && docVersionRef.current === myVersion && pdfDocRef.current) {
+        queuedTargetRef.current.delete(pageNum);
+        const nowRendered = renderedWidthRef.current.get(pageNum) || 0;
+        if (queuedWidth > nowRendered + 60) {
+          void renderPage(pageNum, queuedWidth);
+        }
+      }
     }
   }, []);
 
-  // Pre-render current view + adjacent spreads (sharper when zoomed in)
+  // Pre-render current spread/page immediately + nearby spreads for instant flipping
   useEffect(() => {
     if (!numPages || isLoading) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
-    const baseTarget = isSpread ? 960 : 880;
-    const activeTarget = Math.min(1800, Math.round(baseTarget * dpr * Math.min(zoom, 1.9)));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2.25);
+    const basePagePx = Math.max(pageW, isSpread ? 560 : 420);
+    const baseTarget = Math.round(basePagePx * dpr);
 
     const currentPages: number[] = [];
     const nearbyPages: number[] = [];
@@ -521,15 +583,46 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
       for (let p = startP; p <= endP; p++) nearbyPages.push(p);
     }
 
+    // Always ensure baseline crisp pages are loaded right away with zero delay
     currentPages.forEach((p) => {
-      if (p >= 1 && p <= numPages) void renderPage(p, activeTarget);
+      if (p >= 1 && p <= numPages) void renderPage(p, baseTarget);
     });
     nearbyPages.forEach((p) => {
       if (p >= 1 && p <= numPages && !currentPages.includes(p)) {
-        void renderPage(p, Math.min(1150, Math.round(baseTarget * dpr)));
+        void renderPage(p, Math.min(1300, baseTarget));
       }
     });
-  }, [numPages, isLoading, currentIndex, isSpread, maxIndex, zoom, renderPage]);
+  }, [numPages, isLoading, currentIndex, isSpread, maxIndex, pageW, renderPage]);
+
+  // Upgrade visible pages to razor-sharp ultra-high-res PNG shortly after zoom changes
+  useEffect(() => {
+    if (!numPages || isLoading || zoom <= 1.08) return;
+    if (zoomRenderTimerRef.current) window.clearTimeout(zoomRenderTimerRef.current);
+
+    zoomRenderTimerRef.current = window.setTimeout(() => {
+      zoomRenderTimerRef.current = null;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2.25);
+      const basePagePx = Math.max(pageW, isSpread ? 560 : 420);
+      const zoomedTarget = Math.min(3400, Math.round(basePagePx * dpr * zoom));
+
+      const visiblePages = isSpread
+        ? [currentIndex * 2 + 1, currentIndex * 2 + 2]
+        : [currentIndex + 1];
+
+      visiblePages.forEach((p) => {
+        if (p >= 1 && p <= numPages) {
+          void renderPage(p, zoomedTarget);
+        }
+      });
+    }, 110);
+
+    return () => {
+      if (zoomRenderTimerRef.current) {
+        window.clearTimeout(zoomRenderTimerRef.current);
+        zoomRenderTimerRef.current = null;
+      }
+    };
+  }, [numPages, isLoading, currentIndex, isSpread, pageW, zoom, renderPage]);
 
   // Direct DOM painter for silky 120fps folded paper physics (zero React rerenders per frame!)
   const paintFold = useCallback(
@@ -995,16 +1088,16 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
   const canNext = currentIndex < maxIndex;
   const zoomPercent = Math.round(zoom * 100);
 
-  return (
+  const readerContent = (
     <div
       ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label={`Reading ${ebook.title}`}
-      className="fixed inset-0 z-[120] flex flex-col bg-[#111214] text-white select-none overflow-hidden"
+      className="fixed inset-0 h-[100dvh] w-full z-[9999] flex flex-col bg-[#111214] text-white select-none overflow-hidden"
     >
       {/* Top Bar: Title + Zoom Controls + Close */}
-      <div className="relative z-40 shrink-0 h-[60px] px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4 border-b border-white/[0.08] bg-[#111214]">
+      <div className="relative z-40 shrink-0 min-h-[60px] pt-[env(safe-area-inset-top)] px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4 border-b border-white/[0.08] bg-[#111214]">
         <div className="flex items-center gap-2 min-w-0 flex-1">
           <BookOpen className="h-4 w-4 text-[#8AB4F8] shrink-0" />
           <h2 className="font-display font-semibold text-sm sm:text-base text-white truncate">
@@ -1094,23 +1187,22 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
             </button>
           </div>
         ) : (
-          /* Zoom & Pan Transform Layer (only the book zooms, never the webpage!) */
+          /* Pan-Only Layer — true layout dimensions keep lossless PDF PNGs razor-sharp at every zoom level! */
           <div
             style={{
-              transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
-              transformOrigin: 'center center',
-              transition: isSmoothZoom ? `transform 220ms ${FLIP_EASING}` : 'none',
+              transform: `translate3d(${pan.x}px, ${pan.y}px, 0)`,
+              transition: isSmoothZoom ? `transform 200ms ${FLIP_EASING}` : 'none',
             }}
-            className="will-change-transform flex items-center justify-center"
+            className="flex items-center justify-center"
           >
             {isSpread ? (
               /* ================= DESKTOP 2-PAGE OPEN BOOK SPREAD ================= */
               <div
                 ref={bookRef}
                 style={{
-                  width: pageW * 2,
-                  height: pageH,
-                  perspective: '2600px',
+                  width: scaledPageW * 2,
+                  height: scaledPageH,
+                  perspective: `${Math.round(2600 * Math.max(1, zoom))}px`,
                 }}
                 className="relative cursor-grab active:cursor-grabbing"
               >
@@ -1130,7 +1222,7 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
 
                 {/* Static Base Left Page */}
                 <div
-                  style={{ width: pageW, height: pageH }}
+                  style={{ width: scaledPageW, height: scaledPageH }}
                   className="absolute top-0 left-0 overflow-hidden rounded-l-[4px]"
                 >
                   <RenderedPageFace
@@ -1157,7 +1249,7 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
 
                 {/* Static Base Right Page */}
                 <div
-                  style={{ width: pageW, height: pageH }}
+                  style={{ width: scaledPageW, height: scaledPageH }}
                   className="absolute top-0 right-0 overflow-hidden rounded-r-[4px]"
                 >
                   <RenderedPageFace
@@ -1187,9 +1279,9 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
                   <div
                     ref={leafRef}
                     style={{
-                      width: pageW,
-                      height: pageH,
-                      left: pageW,
+                      width: scaledPageW,
+                      height: scaledPageH,
+                      left: scaledPageW,
                       transformOrigin: 'left center',
                       transformStyle: 'preserve-3d',
                       transform: 'translate3d(0,0,0) rotateY(0deg)',
@@ -1239,8 +1331,8 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
                   <div
                     ref={leafRef}
                     style={{
-                      width: pageW,
-                      height: pageH,
+                      width: scaledPageW,
+                      height: scaledPageH,
                       left: 0,
                       transformOrigin: 'right center',
                       transformStyle: 'preserve-3d',
@@ -1297,9 +1389,9 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
               <div
                 ref={bookRef}
                 style={{
-                  width: pageW,
-                  height: pageH,
-                  perspective: '2000px',
+                  width: scaledPageW,
+                  height: scaledPageH,
+                  perspective: `${Math.round(2000 * Math.max(1, zoom))}px`,
                 }}
                 className="relative"
               >
@@ -1408,4 +1500,7 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
       </div>
     </div>
   );
+
+  if (typeof document === 'undefined') return null;
+  return createPortal(readerContent, document.body);
 }
