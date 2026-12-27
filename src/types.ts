@@ -83,6 +83,7 @@ export interface Ebook {
   id: string;
   title: string;
   cover_url: string;
+  front_cover_url?: string | null;
   pdf_url: string;
   file_size?: number | null;
   page_count?: number | null;

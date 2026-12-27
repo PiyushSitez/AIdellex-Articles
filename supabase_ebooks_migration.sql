@@ -9,11 +9,16 @@ CREATE TABLE IF NOT EXISTS public.ebooks (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   title text NOT NULL,
   cover_url text NOT NULL,
+  front_cover_url text,
   pdf_url text NOT NULL,
   file_size bigint,
   page_count integer,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- Safely add optional book front cover column on existing installs
+ALTER TABLE public.ebooks
+  ADD COLUMN IF NOT EXISTS front_cover_url text;
 
 -- Index for fast newest-first listing
 CREATE INDEX IF NOT EXISTS idx_ebooks_created_at_desc

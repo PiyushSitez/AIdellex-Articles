@@ -103,6 +103,65 @@ function RenderedPageFace({
   );
 }
 
+function FrontCoverFace({
+  src,
+  title,
+  isCustomCover,
+  isLoadingFallback,
+}: {
+  src?: string;
+  title: string;
+  isCustomCover: boolean;
+  isLoadingFallback?: boolean;
+}) {
+  return (
+    <div
+      className={`relative w-full h-full overflow-hidden select-none ${
+        isCustomCover ? 'bg-[#181A1F]' : 'bg-[#FFFDF9]'
+      }`}
+    >
+      {src ? (
+        <img
+          src={src}
+          alt={`${title} front cover`}
+          draggable={false}
+          className={`w-full h-full block pointer-events-none select-none ${
+            isCustomCover ? 'object-cover' : 'object-contain bg-[#FFFDF9]'
+          }`}
+        />
+      ) : (
+        <div className="w-full h-full flex items-center justify-center bg-[#FAF7F0] text-zinc-400">
+          {isLoadingFallback ? (
+            <Loader2 className="h-5 w-5 animate-spin opacity-60" />
+          ) : (
+            <BookOpen className="h-8 w-8 opacity-40" />
+          )}
+        </div>
+      )}
+
+      {/* Hardcover left spine hinge groove */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-y-0 left-0 w-[14%]"
+        style={{
+          background:
+            'linear-gradient(to right, rgba(0,0,0,0.42) 0%, rgba(0,0,0,0.18) 14%, rgba(255,255,255,0.2) 22%, rgba(0,0,0,0.24) 30%, rgba(0,0,0,0.06) 44%, rgba(0,0,0,0) 100%)',
+        }}
+      />
+
+      {/* Subtle cover outer edge sheen */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0"
+        style={{
+          boxShadow:
+            'inset -1px 0 0 rgba(255,255,255,0.14), inset 0 1px 0 rgba(255,255,255,0.12), inset 0 -1px 0 rgba(0,0,0,0.22)',
+        }}
+      />
+    </div>
+  );
+}
+
 export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
   const [numPages, setNumPages] = useState(0);
   const [pageAspect, setPageAspect] = useState(0.72);
@@ -137,6 +196,8 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const bookRef = useRef<HTMLDivElement | null>(null);
+  const openDeskLeftRef = useRef<HTMLDivElement | null>(null);
+  const centerSpineRef = useRef<HTMLDivElement | null>(null);
 
   // Direct DOM refs for silky zero-rerender 3D page fold animation
   const leafRef = useRef<HTMLDivElement | null>(null);
@@ -202,7 +263,13 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
   const lastTapRef = useRef<{ time: number; x: number; y: number }>({ time: 0, x: 0, y: 0 });
   const zoomSnapTimerRef = useRef<number | null>(null);
 
-  const totalViews = isSpread ? Math.max(1, Math.ceil(numPages / 2)) : Math.max(1, numPages);
+  const hasCustomCover = Boolean(ebook.front_cover_url);
+
+  // View 0 is ALWAYS the closed front cover (custom uploaded cover OR PDF Page 1).
+  // Interior reading strictly starts at PDF Page 2 (view 1) so Page 1 NEVER repeats inside.
+  const totalViews = isSpread
+    ? 1 + (numPages > 1 ? Math.ceil((numPages - 1) / 2) : 0)
+    : Math.max(1, numPages);
   const maxIndex = Math.max(0, totalViews - 1);
 
   // Track viewport size & switch between 2-page spread (desktop) and 1-page (mobile)
@@ -215,8 +282,11 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
       setIsSpread((prevSpread) => {
         if (prevSpread !== nextSpread) {
           setCurrentIndex((prevIdx) => {
-            const currentPage = prevSpread ? prevIdx * 2 : prevIdx;
-            return nextSpread ? Math.floor(currentPage / 2) : currentPage;
+            if (prevIdx === 0) return 0; // Keep closed front cover closed across resizes
+            const pageNum = prevSpread ? prevIdx * 2 : prevIdx + 1;
+            return nextSpread
+              ? Math.max(1, Math.floor(pageNum / 2))
+              : Math.max(1, pageNum - 1);
           });
           setActiveFlipDir(null);
           pendingFlipRef.current = null;
@@ -267,7 +337,8 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
   const scaledPageW = Math.round(pageW * zoom);
   const scaledPageH = Math.round(pageH * zoom);
 
-  const bookTotalW = isSpread ? pageW * 2 : pageW;
+  const isClosedCover = currentIndex === 0;
+  const bookTotalW = isSpread && !isClosedCover ? pageW * 2 : pageW;
   const bookTotalH = pageH;
 
   // Clamp pan softly so zoomed book always stays reachable on screen
@@ -559,7 +630,7 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
     }
   }, []);
 
-  // Pre-render current spread/page immediately + nearby spreads for instant flipping
+  // Pre-render current cover/spread/page immediately + nearby spreads for instant opening & flipping
   useEffect(() => {
     if (!numPages || isLoading) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2.25);
@@ -569,18 +640,31 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
     const currentPages: number[] = [];
     const nearbyPages: number[] = [];
 
-    if (isSpread) {
-      currentPages.push(currentIndex * 2 + 1, currentIndex * 2 + 2);
-      const startSpread = Math.max(0, currentIndex - 1);
+    if (currentIndex === 0) {
+      // Closed front cover: render PDF Page 1 only when no custom cover was uploaded
+      if (!hasCustomCover) currentPages.push(1);
+      // Eagerly pre-render opening interior pages (2 & 3 on desktop, 2 & 3 on mobile)
+      if (isSpread) {
+        currentPages.push(2, 3);
+        nearbyPages.push(4, 5);
+      } else {
+        currentPages.push(2);
+        nearbyPages.push(3, 4);
+      }
+    } else if (isSpread) {
+      currentPages.push(currentIndex * 2, currentIndex * 2 + 1);
+      const startSpread = Math.max(1, currentIndex - 1);
       const endSpread = Math.min(maxIndex, currentIndex + 2);
       for (let s = startSpread; s <= endSpread; s++) {
-        nearbyPages.push(s * 2 + 1, s * 2 + 2);
+        nearbyPages.push(s * 2, s * 2 + 1);
       }
+      if (!hasCustomCover && currentIndex === 1) nearbyPages.push(1);
     } else {
       currentPages.push(currentIndex + 1);
-      const startP = Math.max(1, currentIndex);
+      const startP = Math.max(2, currentIndex);
       const endP = Math.min(numPages, currentIndex + 4);
       for (let p = startP; p <= endP; p++) nearbyPages.push(p);
+      if (!hasCustomCover && currentIndex === 1) nearbyPages.push(1);
     }
 
     // Always ensure baseline crisp pages are loaded right away with zero delay
@@ -592,7 +676,7 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
         void renderPage(p, Math.min(1300, baseTarget));
       }
     });
-  }, [numPages, isLoading, currentIndex, isSpread, maxIndex, pageW, renderPage]);
+  }, [numPages, isLoading, currentIndex, isSpread, maxIndex, pageW, hasCustomCover, renderPage]);
 
   // Upgrade visible pages to razor-sharp ultra-high-res PNG shortly after zoom changes
   useEffect(() => {
@@ -605,9 +689,14 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
       const basePagePx = Math.max(pageW, isSpread ? 560 : 420);
       const zoomedTarget = Math.min(3400, Math.round(basePagePx * dpr * zoom));
 
-      const visiblePages = isSpread
-        ? [currentIndex * 2 + 1, currentIndex * 2 + 2]
-        : [currentIndex + 1];
+      const visiblePages =
+        currentIndex === 0
+          ? hasCustomCover
+            ? []
+            : [1]
+          : isSpread
+            ? [currentIndex * 2, currentIndex * 2 + 1]
+            : [currentIndex + 1];
 
       visiblePages.forEach((p) => {
         if (p >= 1 && p <= numPages) {
@@ -622,9 +711,9 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
         zoomRenderTimerRef.current = null;
       }
     };
-  }, [numPages, isLoading, currentIndex, isSpread, pageW, zoom, renderPage]);
+  }, [numPages, isLoading, currentIndex, isSpread, pageW, zoom, hasCustomCover, renderPage]);
 
-  // Direct DOM painter for silky 120fps folded paper physics (zero React rerenders per frame!)
+  // Direct DOM painter for silky 120fps folded paper & cover open/close physics (zero React rerenders per frame!)
   const paintFold = useCallback(
     (dir: FlipDirection, rawProgress: number) => {
       const p = clamp(rawProgress, 0, 1);
@@ -633,14 +722,38 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
       const frontShade = frontShadeRef.current;
       const backShade = backShadeRef.current;
       const castShadow = castShadowRef.current;
+      const bookEl = bookRef.current;
+      const openDeskLeft = openDeskLeftRef.current;
+      const centerSpine = centerSpineRef.current;
+
+      const curIdx = currentIndexRef.current;
+      const openingCover = isSpread && curIdx === 0 && dir === 'next';
+      const closingCover = isSpread && curIdx === 1 && dir === 'prev';
+
+      // Smoothly slide the desktop book between centered closed cover (-scaledPageW/2) and full open spread (0)
+      if (isSpread && bookEl) {
+        const halfW = scaledPageW / 2;
+        if (openingCover) {
+          const shiftX = -halfW * (1 - p);
+          bookEl.style.transform = `translate3d(${shiftX.toFixed(1)}px, 0, 0)`;
+          if (openDeskLeft) openDeskLeft.style.opacity = String(clamp((p - 0.12) / 0.55, 0, 1));
+          if (centerSpine) centerSpine.style.opacity = String(clamp((p - 0.08) / 0.4, 0, 1));
+        } else if (closingCover) {
+          const shiftX = -halfW * p;
+          bookEl.style.transform = `translate3d(${shiftX.toFixed(1)}px, 0, 0)`;
+          if (openDeskLeft) openDeskLeft.style.opacity = String(clamp(1 - p / 0.55, 0, 1));
+          if (centerSpine) centerSpine.style.opacity = String(clamp(1 - p / 0.4, 0, 1));
+        }
+      }
 
       if (leaf) {
         if (isSpread) {
           const deg = dir === 'next' ? -p * 180 : p * 180;
-          const liftZ = arc * 26;
-          // Subtle bow/skew gives the turning sheet a supple curved paper feel
-          const bendSkew = (dir === 'next' ? -1 : 1) * arc * 2.2;
-          const bendScaleY = 1 + arc * 0.016;
+          const liftZ = arc * (openingCover || closingCover ? 34 : 26);
+          // Slightly stiffer hardcover bend on front cover open/close vs supple interior paper fold
+          const bendFactor = openingCover || closingCover ? 1.0 : 2.2;
+          const bendSkew = (dir === 'next' ? -1 : 1) * arc * bendFactor;
+          const bendScaleY = 1 + arc * (openingCover || closingCover ? 0.008 : 0.016);
           leaf.style.transform = `translate3d(0, 0, ${liftZ.toFixed(1)}px) rotateY(${deg.toFixed(2)}deg) skewY(${bendSkew.toFixed(2)}deg) scaleY(${bendScaleY.toFixed(4)})`;
           leaf.style.opacity = '1';
         } else {
@@ -690,7 +803,7 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
         }
       }
     },
-    [isSpread]
+    [isSpread, scaledPageW]
   );
 
   // Immediately complete any in-progress animation cleanly (prevents stuck arrows!)
@@ -890,9 +1003,11 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
 
     const rect = bookRef.current?.getBoundingClientRect();
     if (!rect || rect.width <= 0) return;
-    // Ensure pointer started reasonably near/on the book
+
+    const hitLeft = isSpread && currentIndex === 0 ? rect.left + rect.width / 2 : rect.left;
+    // Ensure pointer started reasonably near/on the visible book or closed cover
     if (
-      e.clientX < rect.left - 24 ||
+      e.clientX < hitLeft - 24 ||
       e.clientX > rect.right + 24 ||
       e.clientY < rect.top - 24 ||
       e.clientY > rect.bottom + 24
@@ -903,8 +1018,13 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
     const relX = (e.clientX - rect.left) / rect.width;
     let initialDir: FlipDirection | null = null;
     if (isSpread) {
-      if (relX >= 0.5 && currentIndex < maxIndex) initialDir = 'next';
-      else if (relX < 0.5 && currentIndex > 0) initialDir = 'prev';
+      if (currentIndex === 0) {
+        // Closed front cover: grabbing anywhere on the cover opens the book forward (to Page 2–3)
+        if (maxIndex > 0) initialDir = 'next';
+      } else {
+        if (relX >= 0.5 && currentIndex < maxIndex) initialDir = 'next';
+        else if (relX < 0.5 && currentIndex > 0) initialDir = 'prev';
+      }
       if (!initialDir) return;
     }
 
@@ -1040,44 +1160,55 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
     }
   };
 
-  // Resolve page numbers for current & adjacent views
-  const curLeftNum = isSpread ? currentIndex * 2 + 1 : null;
+  // Resolve front cover & strictly interior page numbers (PDF Page 1 NEVER repeats inside!)
+  const coverSrc = ebook.front_cover_url || pageImages[1];
+  const isOpeningCover = isSpread && activeFlipDir === 'next' && currentIndex === 0;
+  const isClosingCover = isSpread && activeFlipDir === 'prev' && currentIndex === 1;
+  const isMobileOpeningCover = !isSpread && activeFlipDir === 'next' && currentIndex === 0;
+  const isMobileClosingCover = !isSpread && activeFlipDir === 'prev' && currentIndex === 1;
+
+  const curLeftNum = isSpread ? (currentIndex === 0 ? null : currentIndex * 2) : null;
   const curRightNum = isSpread
-    ? currentIndex * 2 + 2 <= numPages
-      ? currentIndex * 2 + 2
-      : null
-    : currentIndex + 1;
+    ? currentIndex === 0
+      ? null
+      : currentIndex * 2 + 1 <= numPages
+        ? currentIndex * 2 + 1
+        : null
+    : currentIndex === 0
+      ? null
+      : currentIndex + 1;
 
   const nextLeftNum = isSpread
-    ? (currentIndex + 1) * 2 + 1 <= numPages
-      ? (currentIndex + 1) * 2 + 1
+    ? (currentIndex + 1) * 2 <= numPages
+      ? (currentIndex + 1) * 2
       : null
     : null;
   const nextRightNum = isSpread
-    ? (currentIndex + 1) * 2 + 2 <= numPages
-      ? (currentIndex + 1) * 2 + 2
+    ? (currentIndex + 1) * 2 + 1 <= numPages
+      ? (currentIndex + 1) * 2 + 1
       : null
     : currentIndex + 2 <= numPages
       ? currentIndex + 2
       : null;
 
   const prevLeftNum = isSpread
-    ? (currentIndex - 1) * 2 + 1 >= 1
-      ? (currentIndex - 1) * 2 + 1
+    ? currentIndex >= 2 && (currentIndex - 1) * 2 >= 2
+      ? (currentIndex - 1) * 2
       : null
     : null;
   const prevRightNum = isSpread
-    ? (currentIndex - 1) * 2 + 2 >= 1
-      ? (currentIndex - 1) * 2 + 2
+    ? currentIndex >= 2 && (currentIndex - 1) * 2 + 1 <= numPages
+      ? (currentIndex - 1) * 2 + 1
       : null
-    : currentIndex >= 1
+    : currentIndex >= 2
       ? currentIndex
       : null;
 
   const activeLabel = (() => {
     if (!numPages) return '—';
+    if (currentIndex === 0) return `Cover / ${numPages}`;
     if (isSpread) {
-      const p1 = currentIndex * 2 + 1;
+      const p1 = currentIndex * 2;
       const p2 = Math.min(numPages, p1 + 1);
       return p1 === p2 ? `${p1} / ${numPages}` : `${p1}–${p2} / ${numPages}`;
     }
@@ -1087,6 +1218,9 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
   const canPrev = currentIndex > 0;
   const canNext = currentIndex < maxIndex;
   const zoomPercent = Math.round(zoom * 100);
+  const restingBookShiftX = isSpread && currentIndex === 0 ? -scaledPageW / 2 : 0;
+  const showStaticLeft =
+    isSpread && currentIndex > 0 && !isClosingCover && !isOpeningCover;
 
   const readerContent = (
     <div
@@ -1196,75 +1330,103 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
             className="flex items-center justify-center"
           >
             {isSpread ? (
-              /* ================= DESKTOP 2-PAGE OPEN BOOK SPREAD ================= */
+              /* ================= DESKTOP CLOSED COVER / 2-PAGE OPEN BOOK SPREAD ================= */
               <div
                 ref={bookRef}
                 style={{
                   width: scaledPageW * 2,
                   height: scaledPageH,
                   perspective: `${Math.round(2600 * Math.max(1, zoom))}px`,
+                  transform: `translate3d(${restingBookShiftX}px, 0, 0)`,
                 }}
                 className="relative cursor-grab active:cursor-grabbing"
               >
-                {/* Hardcover Outer Desk Shadow + Stacked Paper Thickness */}
+                {/* Left Half Outer Desk Shadow + Stacked Paper Thickness (fades in when opening cover) */}
                 <div
+                  ref={openDeskLeftRef}
                   aria-hidden="true"
-                  className="pointer-events-none absolute -inset-x-2.5 -inset-y-2 rounded-[10px] bg-[#1C1E22] shadow-[0_32px_72px_-12px_rgba(0,0,0,0.88)]"
-                />
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute -left-1.5 top-1 bottom-1 w-2 rounded-l-[3px] bg-gradient-to-r from-[#CFC7B9] via-[#E8E2D6] to-[#FAF7F0]"
-                />
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute -right-1.5 top-1 bottom-1 w-2 rounded-r-[3px] bg-gradient-to-l from-[#CFC7B9] via-[#E8E2D6] to-[#FAF7F0]"
-                />
-
-                {/* Static Base Left Page */}
-                <div
-                  style={{ width: scaledPageW, height: scaledPageH }}
-                  className="absolute top-0 left-0 overflow-hidden rounded-l-[4px]"
+                  style={{ opacity: currentIndex === 0 ? 0 : 1 }}
+                  className="pointer-events-none absolute top-0 bottom-0 left-0 w-1/2"
                 >
-                  <RenderedPageFace
-                    src={
-                      activeFlipDir === 'prev'
-                        ? prevLeftNum
-                          ? pageImages[prevLeftNum]
-                          : undefined
-                        : curLeftNum
-                          ? pageImages[curLeftNum]
-                          : undefined
-                    }
-                    pageNumber={activeFlipDir === 'prev' ? prevLeftNum : curLeftNum}
-                    side="left"
-                  />
-                  {activeFlipDir === 'next' && (
-                    <div
-                      ref={castShadowRef}
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0"
-                    />
-                  )}
+                  <div className="absolute -left-2.5 right-0 -inset-y-2 rounded-l-[10px] bg-[#1C1E22] shadow-[-18px_32px_68px_-14px_rgba(0,0,0,0.88)]" />
+                  <div className="absolute -left-1.5 top-1 bottom-1 w-2 rounded-l-[3px] bg-gradient-to-r from-[#CFC7B9] via-[#E8E2D6] to-[#FAF7F0]" />
                 </div>
 
-                {/* Static Base Right Page */}
+                {/* Right Half Outer Desk Shadow + Stacked Paper Thickness (always hugs closed cover & open right side) */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-0 bottom-0 right-0 w-1/2"
+                >
+                  <div
+                    className={`absolute left-0 -right-2.5 -inset-y-2 bg-[#1C1E22] shadow-[18px_32px_68px_-14px_rgba(0,0,0,0.88)] ${
+                      currentIndex === 0 && !activeFlipDir
+                        ? '-left-2 rounded-[10px]'
+                        : 'rounded-r-[10px]'
+                    }`}
+                  />
+                  <div className="absolute -right-1.5 top-1 bottom-1 w-2 rounded-r-[3px] bg-gradient-to-l from-[#CFC7B9] via-[#E8E2D6] to-[#FAF7F0]" />
+                </div>
+
+                {/* Static Base Left Page (hidden on closed cover & during cover open/close flips) */}
+                {showStaticLeft && (
+                  <div
+                    style={{ width: scaledPageW, height: scaledPageH }}
+                    className="absolute top-0 left-0 overflow-hidden rounded-l-[4px]"
+                  >
+                    <RenderedPageFace
+                      src={
+                        activeFlipDir === 'prev'
+                          ? prevLeftNum
+                            ? pageImages[prevLeftNum]
+                            : undefined
+                          : curLeftNum
+                            ? pageImages[curLeftNum]
+                            : undefined
+                      }
+                      pageNumber={activeFlipDir === 'prev' ? prevLeftNum : curLeftNum}
+                      side="left"
+                    />
+                    {activeFlipDir === 'next' && (
+                      <div
+                        ref={castShadowRef}
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0"
+                      />
+                    )}
+                  </div>
+                )}
+
+                {/* Static Base Right Page (shows Front Cover when resting closed; Page 3 when opening!) */}
                 <div
                   style={{ width: scaledPageW, height: scaledPageH }}
-                  className="absolute top-0 right-0 overflow-hidden rounded-r-[4px]"
+                  className={`absolute top-0 right-0 overflow-hidden ${
+                    currentIndex === 0 && !activeFlipDir
+                      ? 'rounded-r-[6px] rounded-l-[3px]'
+                      : 'rounded-r-[4px]'
+                  }`}
                 >
-                  <RenderedPageFace
-                    src={
-                      activeFlipDir === 'next'
-                        ? nextRightNum
-                          ? pageImages[nextRightNum]
-                          : undefined
-                        : curRightNum
-                          ? pageImages[curRightNum]
-                          : undefined
-                    }
-                    pageNumber={activeFlipDir === 'next' ? nextRightNum : curRightNum}
-                    side="right"
-                  />
+                  {currentIndex === 0 && activeFlipDir !== 'next' ? (
+                    <FrontCoverFace
+                      src={coverSrc}
+                      title={ebook.title}
+                      isCustomCover={hasCustomCover}
+                      isLoadingFallback={!hasCustomCover && !pageImages[1]}
+                    />
+                  ) : (
+                    <RenderedPageFace
+                      src={
+                        activeFlipDir === 'next'
+                          ? nextRightNum
+                            ? pageImages[nextRightNum]
+                            : undefined
+                          : curRightNum
+                            ? pageImages[curRightNum]
+                            : undefined
+                      }
+                      pageNumber={activeFlipDir === 'next' ? nextRightNum : curRightNum}
+                      side="right"
+                    />
+                  )}
                   {activeFlipDir === 'prev' && (
                     <div
                       ref={castShadowRef}
@@ -1274,7 +1436,7 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
                   )}
                 </div>
 
-                {/* 3D Folding Leaf (Forward: Right -> Left) */}
+                {/* 3D Folding Leaf (Forward: Right -> Left; opens Cover -> Page 2–3 on view 0!) */}
                 {activeFlipDir === 'next' && (
                   <div
                     ref={leafRef}
@@ -1291,13 +1453,24 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
                   >
                     <div
                       style={{ backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden' }}
-                      className="absolute inset-0 overflow-hidden rounded-r-[4px] shadow-[8px_0_28px_rgba(0,0,0,0.34)]"
+                      className={`absolute inset-0 overflow-hidden shadow-[8px_0_28px_rgba(0,0,0,0.34)] ${
+                        isOpeningCover ? 'rounded-r-[6px] rounded-l-[3px]' : 'rounded-r-[4px]'
+                      }`}
                     >
-                      <RenderedPageFace
-                        src={curRightNum ? pageImages[curRightNum] : undefined}
-                        pageNumber={curRightNum}
-                        side="right"
-                      />
+                      {isOpeningCover ? (
+                        <FrontCoverFace
+                          src={coverSrc}
+                          title={ebook.title}
+                          isCustomCover={hasCustomCover}
+                          isLoadingFallback={!hasCustomCover && !pageImages[1]}
+                        />
+                      ) : (
+                        <RenderedPageFace
+                          src={curRightNum ? pageImages[curRightNum] : undefined}
+                          pageNumber={curRightNum}
+                          side="right"
+                        />
+                      )}
                       <div
                         ref={frontShadeRef}
                         aria-hidden="true"
@@ -1326,7 +1499,7 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
                   </div>
                 )}
 
-                {/* 3D Folding Leaf (Backward: Left -> Right) */}
+                {/* 3D Folding Leaf (Backward: Left -> Right; closes Page 2 back to Cover on view 1!) */}
                 {activeFlipDir === 'prev' && (
                   <div
                     ref={leafRef}
@@ -1362,13 +1535,24 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
                         WebkitBackfaceVisibility: 'hidden',
                         transform: 'rotateY(180deg)',
                       }}
-                      className="absolute inset-0 overflow-hidden rounded-r-[4px] shadow-[8px_0_28px_rgba(0,0,0,0.34)]"
+                      className={`absolute inset-0 overflow-hidden shadow-[8px_0_28px_rgba(0,0,0,0.34)] ${
+                        isClosingCover ? 'rounded-r-[6px] rounded-l-[3px]' : 'rounded-r-[4px]'
+                      }`}
                     >
-                      <RenderedPageFace
-                        src={prevRightNum ? pageImages[prevRightNum] : undefined}
-                        pageNumber={prevRightNum}
-                        side="right"
-                      />
+                      {isClosingCover ? (
+                        <FrontCoverFace
+                          src={coverSrc}
+                          title={ebook.title}
+                          isCustomCover={hasCustomCover}
+                          isLoadingFallback={!hasCustomCover && !pageImages[1]}
+                        />
+                      ) : (
+                        <RenderedPageFace
+                          src={prevRightNum ? pageImages[prevRightNum] : undefined}
+                          pageNumber={prevRightNum}
+                          side="right"
+                        />
+                      )}
                       <div
                         ref={backShadeRef}
                         aria-hidden="true"
@@ -1378,14 +1562,16 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
                   </div>
                 )}
 
-                {/* Center Spine Crease */}
+                {/* Center Spine Crease (hidden when closed) */}
                 <div
+                  ref={centerSpineRef}
                   aria-hidden="true"
+                  style={{ opacity: currentIndex === 0 ? 0 : 1 }}
                   className="pointer-events-none absolute top-0 bottom-0 left-1/2 -translate-x-1/2 w-[2px] bg-black/25 z-30"
                 />
               </div>
             ) : (
-              /* ================= MOBILE 1-PAGE BOOK VIEW ================= */
+              /* ================= MOBILE CLOSED COVER / 1-PAGE BOOK VIEW ================= */
               <div
                 ref={bookRef}
                 style={{
@@ -1395,21 +1581,38 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
                 }}
                 className="relative"
               >
-                {/* Underneath Revealed Page */}
-                <div className="absolute inset-0 rounded-[8px] overflow-hidden shadow-[0_24px_60px_-14px_rgba(0,0,0,0.88)]">
-                  <RenderedPageFace
-                    src={
-                      activeFlipDir === 'next'
-                        ? nextRightNum
-                          ? pageImages[nextRightNum]
-                          : undefined
-                        : curRightNum
-                          ? pageImages[curRightNum]
-                          : undefined
-                    }
-                    pageNumber={activeFlipDir === 'next' ? nextRightNum : curRightNum}
-                    side="single"
+                {/* Hardcover stacked paper right edge on mobile closed cover */}
+                {currentIndex === 0 && (
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -right-1 top-1.5 bottom-1.5 w-1.5 rounded-r-[3px] bg-gradient-to-l from-[#CFC7B9] via-[#E8E2D6] to-[#FAF7F0]"
                   />
+                )}
+
+                {/* Underneath Revealed Page (Cover when resting at view 0; Page 2 when opening!) */}
+                <div className="absolute inset-0 rounded-[8px] overflow-hidden shadow-[0_24px_60px_-14px_rgba(0,0,0,0.88)]">
+                  {currentIndex === 0 && activeFlipDir !== 'next' ? (
+                    <FrontCoverFace
+                      src={coverSrc}
+                      title={ebook.title}
+                      isCustomCover={hasCustomCover}
+                      isLoadingFallback={!hasCustomCover && !pageImages[1]}
+                    />
+                  ) : (
+                    <RenderedPageFace
+                      src={
+                        activeFlipDir === 'next'
+                          ? nextRightNum
+                            ? pageImages[nextRightNum]
+                            : undefined
+                          : curRightNum
+                            ? pageImages[curRightNum]
+                            : undefined
+                      }
+                      pageNumber={activeFlipDir === 'next' ? nextRightNum : curRightNum}
+                      side="single"
+                    />
+                  )}
                   {activeFlipDir === 'next' && (
                     <div
                       ref={castShadowRef}
@@ -1419,7 +1622,7 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
                   )}
                 </div>
 
-                {/* Turning Page Forward */}
+                {/* Turning Page Forward (Cover -> Page 2 on view 0!) */}
                 {activeFlipDir === 'next' && (
                   <div
                     ref={leafRef}
@@ -1430,11 +1633,20 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
                     }}
                     className="pointer-events-none absolute inset-0 rounded-[8px] overflow-hidden shadow-[14px_0_34px_rgba(0,0,0,0.48)] will-change-transform"
                   >
-                    <RenderedPageFace
-                      src={curRightNum ? pageImages[curRightNum] : undefined}
-                      pageNumber={curRightNum}
-                      side="single"
-                    />
+                    {isMobileOpeningCover ? (
+                      <FrontCoverFace
+                        src={coverSrc}
+                        title={ebook.title}
+                        isCustomCover={hasCustomCover}
+                        isLoadingFallback={!hasCustomCover && !pageImages[1]}
+                      />
+                    ) : (
+                      <RenderedPageFace
+                        src={curRightNum ? pageImages[curRightNum] : undefined}
+                        pageNumber={curRightNum}
+                        side="single"
+                      />
+                    )}
                     <div
                       ref={frontShadeRef}
                       aria-hidden="true"
@@ -1443,7 +1655,7 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
                   </div>
                 )}
 
-                {/* Incoming Previous Page Backward */}
+                {/* Incoming Previous Page Backward (Page 2 -> Cover on view 1!) */}
                 {activeFlipDir === 'prev' && (
                   <div
                     ref={leafRef}
@@ -1454,11 +1666,20 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
                     }}
                     className="pointer-events-none absolute inset-0 rounded-[8px] overflow-hidden shadow-[14px_0_34px_rgba(0,0,0,0.48)] will-change-transform"
                   >
-                    <RenderedPageFace
-                      src={prevRightNum ? pageImages[prevRightNum] : undefined}
-                      pageNumber={prevRightNum}
-                      side="single"
-                    />
+                    {isMobileClosingCover ? (
+                      <FrontCoverFace
+                        src={coverSrc}
+                        title={ebook.title}
+                        isCustomCover={hasCustomCover}
+                        isLoadingFallback={!hasCustomCover && !pageImages[1]}
+                      />
+                    ) : (
+                      <RenderedPageFace
+                        src={prevRightNum ? pageImages[prevRightNum] : undefined}
+                        pageNumber={prevRightNum}
+                        side="single"
+                      />
+                    )}
                     <div
                       ref={frontShadeRef}
                       aria-hidden="true"

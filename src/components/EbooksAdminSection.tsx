@@ -17,6 +17,7 @@ import { Ebook } from '../types';
 import {
   getSupabaseEbooks,
   uploadEbookCover,
+  uploadEbookFrontCover,
   uploadEbookPdf,
   createSupabaseEbook,
   deleteSupabaseEbook,
@@ -56,6 +57,8 @@ export function EbooksAdminSection({ onNotify, onCountChange }: EbooksAdminSecti
   const [title, setTitle] = useState('');
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [coverPreviewUrl, setCoverPreviewUrl] = useState<string>('');
+  const [frontCoverFile, setFrontCoverFile] = useState<File | null>(null);
+  const [frontCoverPreviewUrl, setFrontCoverPreviewUrl] = useState<string>('');
   const [pdfFile, setPdfFile] = useState<File | null>(null);
   const [pdfPageCount, setPdfPageCount] = useState<number | null>(null);
   const [isUploading, setIsUploading] = useState(false);
@@ -68,6 +71,7 @@ export function EbooksAdminSection({ onNotify, onCountChange }: EbooksAdminSecti
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const coverInputRef = useRef<HTMLInputElement>(null);
+  const frontCoverInputRef = useRef<HTMLInputElement>(null);
   const pdfInputRef = useRef<HTMLInputElement>(null);
 
   const loadEbooks = async () => {
@@ -84,14 +88,17 @@ export function EbooksAdminSection({ onNotify, onCountChange }: EbooksAdminSecti
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Cleanup object URL preview
+  // Cleanup object URL previews
   useEffect(() => {
     return () => {
       if (coverPreviewUrl && coverPreviewUrl.startsWith('blob:')) {
         URL.revokeObjectURL(coverPreviewUrl);
       }
+      if (frontCoverPreviewUrl && frontCoverPreviewUrl.startsWith('blob:')) {
+        URL.revokeObjectURL(frontCoverPreviewUrl);
+      }
     };
-  }, [coverPreviewUrl]);
+  }, [coverPreviewUrl, frontCoverPreviewUrl]);
 
   const filteredEbooks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -106,11 +113,17 @@ export function EbooksAdminSection({ onNotify, onCountChange }: EbooksAdminSecti
       URL.revokeObjectURL(coverPreviewUrl);
     }
     setCoverPreviewUrl('');
+    setFrontCoverFile(null);
+    if (frontCoverPreviewUrl && frontCoverPreviewUrl.startsWith('blob:')) {
+      URL.revokeObjectURL(frontCoverPreviewUrl);
+    }
+    setFrontCoverPreviewUrl('');
     setPdfFile(null);
     setPdfPageCount(null);
     setFormError(null);
     setUploadStatus('');
     if (coverInputRef.current) coverInputRef.current.value = '';
+    if (frontCoverInputRef.current) frontCoverInputRef.current.value = '';
     if (pdfInputRef.current) pdfInputRef.current.value = '';
   };
 
@@ -124,6 +137,17 @@ export function EbooksAdminSection({ onNotify, onCountChange }: EbooksAdminSecti
     }
     setCoverFile(squared);
     setCoverPreviewUrl(URL.createObjectURL(squared));
+  };
+
+  const handleFrontCoverSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setFormError(null);
+    if (frontCoverPreviewUrl && frontCoverPreviewUrl.startsWith('blob:')) {
+      URL.revokeObjectURL(frontCoverPreviewUrl);
+    }
+    setFrontCoverFile(file);
+    setFrontCoverPreviewUrl(URL.createObjectURL(file));
   };
 
   const handlePdfSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -163,6 +187,12 @@ export function EbooksAdminSection({ onNotify, onCountChange }: EbooksAdminSecti
       setUploadStatus('Uploading cover...');
       const coverUrl = await uploadEbookCover(coverFile);
 
+      let frontCoverUrl: string | null = null;
+      if (frontCoverFile) {
+        setUploadStatus('Uploading front cover...');
+        frontCoverUrl = await uploadEbookFrontCover(frontCoverFile);
+      }
+
       setUploadStatus('Uploading PDF...');
       const pdfUrl = await uploadEbookPdf(pdfFile);
 
@@ -170,6 +200,7 @@ export function EbooksAdminSection({ onNotify, onCountChange }: EbooksAdminSecti
       const created = await createSupabaseEbook({
         title: cleanTitle,
         cover_url: coverUrl,
+        front_cover_url: frontCoverUrl,
         pdf_url: pdfUrl,
         file_size: pdfFile.size,
         page_count: pdfPageCount,
@@ -283,11 +314,11 @@ export function EbooksAdminSection({ onNotify, onCountChange }: EbooksAdminSecti
               </button>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-[220px_1fr] gap-6">
-              {/* 1:1 Cover Image Upload */}
+            <div className="grid grid-cols-1 md:grid-cols-[200px_165px_1fr] gap-5 sm:gap-6">
+              {/* 1:1 Card Cover Image Upload */}
               <div className="space-y-2">
                 <label className="block text-xs font-sans font-semibold text-[#5F6368] dark:text-zinc-400">
-                  Cover Image (1:1)
+                  Card Image (1:1)
                 </label>
                 <input
                   ref={coverInputRef}
@@ -305,7 +336,7 @@ export function EbooksAdminSection({ onNotify, onCountChange }: EbooksAdminSecti
                     <>
                       <img
                         src={coverPreviewUrl}
-                        alt="Ebook cover preview"
+                        alt="Ebook card image preview"
                         className="w-full h-full object-cover"
                       />
                       <span className="absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white text-xs font-medium">
@@ -315,12 +346,72 @@ export function EbooksAdminSection({ onNotify, onCountChange }: EbooksAdminSecti
                   ) : (
                     <>
                       <ImageIcon className="h-7 w-7 text-[#5F6368] dark:text-zinc-500" />
-                      <span className="text-xs font-sans font-medium text-[#5F6368] dark:text-zinc-400 px-4">
-                        Upload 1:1 Cover
+                      <span className="text-xs font-sans font-medium text-[#5F6368] dark:text-zinc-400 px-3">
+                        Upload 1:1 Image
                       </span>
                     </>
                   )}
                 </button>
+              </div>
+
+              {/* Optional Book Front Cover Page (Closed Book View) */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block text-xs font-sans font-semibold text-[#5F6368] dark:text-zinc-400">
+                    Front Cover (Optional)
+                  </label>
+                  {frontCoverPreviewUrl && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFrontCoverFile(null);
+                        if (frontCoverPreviewUrl.startsWith('blob:')) {
+                          URL.revokeObjectURL(frontCoverPreviewUrl);
+                        }
+                        setFrontCoverPreviewUrl('');
+                        if (frontCoverInputRef.current) frontCoverInputRef.current.value = '';
+                      }}
+                      className="text-[11px] font-sans text-red-500 hover:underline cursor-pointer"
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+                <input
+                  ref={frontCoverInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/avif,image/gif"
+                  onChange={handleFrontCoverSelect}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => frontCoverInputRef.current?.click()}
+                  className="group relative w-full aspect-[3/4] max-h-[210px] rounded-2xl overflow-hidden bg-white dark:bg-[#181A22] border-2 border-dashed border-gray-300 dark:border-white/15 hover:border-[#1A73E8] dark:hover:border-[#8AB4F8] flex flex-col items-center justify-center gap-1.5 text-center transition-colors cursor-pointer"
+                >
+                  {frontCoverPreviewUrl ? (
+                    <>
+                      <img
+                        src={frontCoverPreviewUrl}
+                        alt="Book front cover preview"
+                        className="w-full h-full object-cover"
+                      />
+                      <span className="absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white text-xs font-medium">
+                        Change Cover
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <BookOpen className="h-6 w-6 text-[#5F6368] dark:text-zinc-500" />
+                      <span className="text-[11px] font-sans font-medium text-[#5F6368] dark:text-zinc-400 px-3 leading-snug">
+                        Book Front Cover
+                      </span>
+                    </>
+                  )}
+                </button>
+                <p className="text-[11px] font-sans text-[#5F6368] dark:text-zinc-500 leading-snug">
+                  Uses PDF Page 1 if left empty.
+                </p>
               </div>
 
               {/* Title + PDF File Upload */}

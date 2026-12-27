@@ -118,12 +118,27 @@ export function formatFileSize(bytes?: number | null): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+function isMissingColumnError(error: any, col: string): boolean {
+  const code = String(error?.code || '');
+  const msg = String(error?.message || '').toLowerCase();
+  return (code === '42703' || code === 'PGRST204' || msg.includes('column')) && msg.includes(col.toLowerCase());
+}
+
 export async function getSupabaseEbooks(): Promise<{ ebooks: Ebook[]; missingTable?: boolean; error?: string }> {
   try {
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('ebooks')
-      .select('id, title, cover_url, pdf_url, file_size, page_count, created_at')
+      .select('id, title, cover_url, front_cover_url, pdf_url, file_size, page_count, created_at')
       .order('created_at', { ascending: false });
+
+    if (error && isMissingColumnError(error, 'front_cover_url')) {
+      const retry = await supabase
+        .from('ebooks')
+        .select('id, title, cover_url, pdf_url, file_size, page_count, created_at')
+        .order('created_at', { ascending: false });
+      data = retry.data as any;
+      error = retry.error;
+    }
 
     if (error) {
       if (isMissingTableError(error)) {
@@ -178,6 +193,47 @@ export async function uploadEbookCover(file: File): Promise<string> {
   return data.publicUrl;
 }
 
+/**
+ * Uploads an optional dedicated book front cover (preserves portrait/book aspect ratio)
+ * under covers/ so it satisfies existing storage bucket RLS policies.
+ */
+export async function uploadEbookFrontCover(file: File): Promise<string> {
+  if (!file) throw new Error('Please choose a front cover image.');
+  const mimeLower = (file.type || '').toLowerCase();
+  if (mimeLower && !ALLOWED_COVER_MIMES.has(mimeLower)) {
+    throw new Error('Unsupported front cover format. Please upload a JPG, PNG, WebP, AVIF, or GIF image.');
+  }
+  if (file.size <= 0) throw new Error('Selected front cover image is empty.');
+  if (file.size > MAX_COVER_BYTES) {
+    throw new Error('Front cover image exceeds the 10 MB limit.');
+  }
+
+  const extMap: Record<string, string> = {
+    'image/jpeg': 'jpg',
+    'image/jpg': 'jpg',
+    'image/png': 'png',
+    'image/webp': 'webp',
+    'image/avif': 'avif',
+    'image/gif': 'gif',
+  };
+  const rawExt = (file.name.split('.').pop() || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const ext = extMap[mimeLower] || (['jpg', 'jpeg', 'png', 'webp', 'avif', 'gif'].includes(rawExt) ? rawExt : 'webp');
+  const path = generateSafeFilename('covers', ext);
+
+  const { error } = await supabase.storage.from(EBOOKS_BUCKET).upload(path, file, {
+    contentType: mimeLower || `image/${ext === 'jpg' ? 'jpeg' : ext}`,
+    cacheControl: '31536000',
+    upsert: false,
+  });
+
+  if (error) {
+    throw new Error(error.message || 'Front cover upload failed.');
+  }
+
+  const { data } = supabase.storage.from(EBOOKS_BUCKET).getPublicUrl(path);
+  return data.publicUrl;
+}
+
 export async function uploadEbookPdf(file: File): Promise<string> {
   if (!file) throw new Error('Please choose a PDF file.');
   const ext = (file.name.split('.').pop() || '').toLowerCase();
@@ -209,6 +265,7 @@ export async function uploadEbookPdf(file: File): Promise<string> {
 export async function createSupabaseEbook(payload: {
   title: string;
   cover_url: string;
+  front_cover_url?: string | null;
   pdf_url: string;
   file_size?: number | null;
   page_count?: number | null;
@@ -218,17 +275,34 @@ export async function createSupabaseEbook(payload: {
   if (!payload.cover_url) throw new Error('Cover image URL is missing.');
   if (!payload.pdf_url) throw new Error('PDF URL is missing.');
 
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from('ebooks')
     .insert({
       title: cleanTitle,
       cover_url: payload.cover_url,
+      front_cover_url: payload.front_cover_url || null,
       pdf_url: payload.pdf_url,
       file_size: payload.file_size ?? null,
       page_count: payload.page_count ?? null,
     })
-    .select('id, title, cover_url, pdf_url, file_size, page_count, created_at')
+    .select('id, title, cover_url, front_cover_url, pdf_url, file_size, page_count, created_at')
     .single();
+
+  if (error && isMissingColumnError(error, 'front_cover_url')) {
+    const retry = await supabase
+      .from('ebooks')
+      .insert({
+        title: cleanTitle,
+        cover_url: payload.cover_url,
+        pdf_url: payload.pdf_url,
+        file_size: payload.file_size ?? null,
+        page_count: payload.page_count ?? null,
+      })
+      .select('id, title, cover_url, pdf_url, file_size, page_count, created_at')
+      .single();
+    data = retry.data as any;
+    error = retry.error;
+  }
 
   if (error) {
     if (isMissingTableError(error)) {
@@ -257,6 +331,7 @@ export async function deleteSupabaseEbook(ebook: Ebook): Promise<void> {
   // Best-effort cleanup of uploaded files inside the 'ebooks' bucket
   const paths = [
     extractEbooksBucketPath(ebook.cover_url),
+    ebook.front_cover_url ? extractEbooksBucketPath(ebook.front_cover_url) : null,
     extractEbooksBucketPath(ebook.pdf_url),
   ].filter(Boolean) as string[];
 
