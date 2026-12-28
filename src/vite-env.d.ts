@@ -4,3 +4,59 @@ declare module 'pdfjs-dist/build/pdf.worker.min.mjs?url' {
   const src: string;
   export default src;
 }
+
+declare module 'page-flip/dist/js/page-flip.module.js' {
+  export interface PageFlipSettings {
+    startPage?: number;
+    size?: 'fixed' | 'stretch';
+    width: number;
+    height: number;
+    minWidth?: number;
+    maxWidth?: number;
+    minHeight?: number;
+    maxHeight?: number;
+    drawShadow?: boolean;
+    flippingTime?: number;
+    usePortrait?: boolean;
+    startZIndex?: number;
+    autoSize?: boolean;
+    maxShadowOpacity?: number;
+    showCover?: boolean;
+    mobileScrollSupport?: boolean;
+    clickEventForward?: boolean;
+    useMouseEvents?: boolean;
+    swipeDistance?: number;
+    showPageCorners?: boolean;
+    disableFlipByClick?: boolean;
+  }
+
+  export interface PageFlipEvent {
+    data: number | string | { page: number; mode: 'portrait' | 'landscape' };
+    object: PageFlip;
+  }
+
+  export class PageFlip {
+    constructor(element: HTMLElement, settings: PageFlipSettings);
+    loadFromHTML(items: NodeListOf<HTMLElement> | HTMLElement[]): void;
+    loadFromImages(imagesHref: string[]): void;
+    updateFromHtml(items: NodeListOf<HTMLElement> | HTMLElement[]): void;
+    update(): void;
+    destroy(): void;
+    flipNext(corner?: 'top' | 'bottom'): void;
+    flipPrev(corner?: 'top' | 'bottom'): void;
+    flip(page: number, corner?: 'top' | 'bottom'): void;
+    turnToPage(page: number): void;
+    turnToNextPage(): void;
+    turnToPrevPage(): void;
+    getPageCount(): number;
+    getCurrentPageIndex(): number;
+    getOrientation(): 'portrait' | 'landscape';
+    getState(): 'user_fold' | 'fold_corner' | 'flipping' | 'read';
+    on(
+      eventName: 'flip' | 'changeState' | 'changeOrientation' | 'init' | 'update',
+      handler: (event: PageFlipEvent) => void
+    ): void;
+    off(eventName: string): void;
+  }
+}
+
