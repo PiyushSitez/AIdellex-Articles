@@ -1046,59 +1046,382 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
     return () => window.removeEventListener('keydown', handleKey);
   }, [handleClose, triggerFlip, applyZoom]);
 
-  // Intercept 2-finger pinch touches before StPageFlip's touchstart listener can start a page flip
+  // Safely cancel an in-progress StPageFlip drag without triggering a page turn (used on pinch start & quick swipe handoff)
+  const abortActiveFlip = useCallback((pf: PageFlip) => {
+    try {
+      pf.userStop({ x: 0, y: 0 }, true);
+      const render = pf.getRender?.();
+      const fc = pf.getFlipController?.();
+      render?.finishAnimation?.();
+      render?.setBottomPage?.(null);
+      render?.setFlippingPage?.(null);
+      render?.clearShadow?.();
+      fc?.reset?.();
+      fc?.setState?.('read');
+      pf.update?.();
+      isFlippingRef.current = false;
+      soundPlayedForFlipRef.current = false;
+    } catch {
+      // Safe ignore
+    }
+  }, []);
+
+  // Unified capture-phase touch controller for mobile & tablet:
+  // Completely replaces StPageFlip's built-in touch handlers (which had a 250ms drag delay,
+  // rejected diagonal swipes > 32px, flipped backward from the left 40% in portrait mode,
+  // and accidentally turned pages when lifting fingers after pinch-zoom!).
   useEffect(() => {
     const el = stageRef.current;
     if (!el) return;
 
-    const handleTouchCapture = (e: TouchEvent) => {
-      if (e.touches.length >= 2 || zoomRef.current > ZOOM_OVERLAY_THRESHOLD) {
-        e.stopPropagation();
-        if (e.cancelable) e.preventDefault();
+    type TouchGesture = {
+      mode: 'idle' | 'pending' | 'flip' | 'pan' | 'pinch';
+      isMultiTouch: boolean;
+      startX: number;
+      startY: number;
+      lastX: number;
+      lastY: number;
+      startTime: number;
+      flipDir: 'next' | 'prev' | null;
+      anchorX: number;
+      anchorY: number;
+      startPanX: number;
+      startPanY: number;
+      pinchDist: number;
+      pinchZoom: number;
+      pinchMidX: number;
+      pinchMidY: number;
+      pinchPanX: number;
+      pinchPanY: number;
+    };
+
+    const g: TouchGesture = {
+      mode: 'idle',
+      isMultiTouch: false,
+      startX: 0,
+      startY: 0,
+      lastX: 0,
+      lastY: 0,
+      startTime: 0,
+      flipDir: null,
+      anchorX: 0,
+      anchorY: 0,
+      startPanX: 0,
+      startPanY: 0,
+      pinchDist: 10,
+      pinchZoom: 1,
+      pinchMidX: 0,
+      pinchMidY: 0,
+      pinchPanX: 0,
+      pinchPanY: 0,
+    };
+
+    const isInteractiveTarget = (target: EventTarget | null) => {
+      if (!(target instanceof Element)) return false;
+      return Boolean(target.closest('button, a, input, [role="button"]'));
+    };
+
+    const getBookBoxSize = () => {
+      const box = flipMountRef.current?.getBoundingClientRect();
+      return {
+        w: box?.width || (isSpreadRef.current ? pageW * 2 : pageW),
+        h: box?.height || pageH,
+      };
+    };
+
+    const beginPinch = (touches: TouchList) => {
+      const t0 = touches[0];
+      const t1 = touches[1];
+      const pf = pageFlipRef.current;
+
+      // Immediately abort any half-started 1-finger flip if fingers landed slightly staggered
+      if (g.mode === 'flip' && pf) {
+        abortActiveFlip(pf);
+      }
+
+      g.mode = 'pinch';
+      g.isMultiTouch = true;
+      g.flipDir = null;
+      g.pinchDist = Math.max(10, Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY));
+      g.pinchZoom = zoomRef.current;
+      g.pinchMidX = (t0.clientX + t1.clientX) / 2;
+      g.pinchMidY = (t0.clientY + t1.clientY) / 2;
+      g.pinchPanX = panRef.current.x;
+      g.pinchPanY = panRef.current.y;
+      setIsPinching(true);
+    };
+
+    const handleTouchStart = (e: TouchEvent) => {
+      if (isInteractiveTarget(e.target)) return;
+      if (isLoading || loadError || numPagesRef.current === 0) return;
+
+      // Always intercept touch events inside the stage so StPageFlip's buggy touch handlers never fire
+      e.stopPropagation();
+      if (e.cancelable) e.preventDefault();
+      unlockPageTurnAudio();
+
+      if (e.touches.length >= 2) {
+        beginPinch(e.touches);
+        return;
+      }
+
+      if (g.isMultiTouch) return;
+
+      const t = e.touches[0];
+      g.startX = t.clientX;
+      g.startY = t.clientY;
+      g.lastX = t.clientX;
+      g.lastY = t.clientY;
+      g.startTime = performance.now();
+      g.flipDir = null;
+
+      if (zoomRef.current > ZOOM_OVERLAY_THRESHOLD) {
+        g.mode = 'pan';
+        g.startPanX = panRef.current.x;
+        g.startPanY = panRef.current.y;
+      } else {
+        g.mode = 'pending';
       }
     };
 
-    el.addEventListener('touchstart', handleTouchCapture, { capture: true, passive: false });
-    el.addEventListener('touchmove', handleTouchCapture, { capture: true, passive: false });
-    return () => {
-      el.removeEventListener('touchstart', handleTouchCapture, { capture: true });
-      el.removeEventListener('touchmove', handleTouchCapture, { capture: true });
-    };
-  }, []);
+    const handleTouchMove = (e: TouchEvent) => {
+      if (isInteractiveTarget(e.target) && g.mode === 'idle') return;
+      if (isLoading || loadError || numPagesRef.current === 0) return;
 
-  // Stage pointer handlers for 2-finger pinch zoom, double-tap zoom, and panning while zoomed in.
-  // At 1x zoom, single mouse/touch events flow straight through to StPageFlip!
+      e.stopPropagation();
+      if (e.cancelable) e.preventDefault();
+
+      if (e.touches.length >= 2) {
+        if (g.mode !== 'pinch') {
+          beginPinch(e.touches);
+          return;
+        }
+        const t0 = e.touches[0];
+        const t1 = e.touches[1];
+        const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+        const targetZ = clamp(g.pinchZoom * (dist / g.pinchDist), MIN_ZOOM, MAX_ZOOM);
+
+        const rect = el.getBoundingClientRect();
+        const cx = g.pinchMidX - (rect.left + rect.width / 2);
+        const cy = g.pinchMidY - (rect.top + rect.height / 2);
+        const ratio = targetZ / g.pinchZoom;
+        const curMidX = (t0.clientX + t1.clientX) / 2;
+        const curMidY = (t0.clientY + t1.clientY) / 2;
+        const rawX = cx - (cx - g.pinchPanX) * ratio + (curMidX - g.pinchMidX);
+        const rawY = cy - (cy - g.pinchPanY) * ratio + (curMidY - g.pinchMidY);
+        const safePan = clampPan(rawX, rawY, targetZ);
+
+        zoomRef.current = targetZ;
+        panRef.current = safePan;
+        setIsSmoothZoom(false);
+        setZoom(targetZ);
+        setPan(safePan);
+        return;
+      }
+
+      if (g.isMultiTouch || e.touches.length !== 1) return;
+
+      const t = e.touches[0];
+      const dx = t.clientX - g.startX;
+      const dy = t.clientY - g.startY;
+      g.lastX = t.clientX;
+      g.lastY = t.clientY;
+
+      if (g.mode === 'pan') {
+        const nextPan = clampPan(g.startPanX + dx, g.startPanY + dy, zoomRef.current);
+        panRef.current = nextPan;
+        setIsSmoothZoom(false);
+        setPan(nextPan);
+        return;
+      }
+
+      const pf = pageFlipRef.current;
+      if (!pf) return;
+
+      if (g.mode === 'pending') {
+        // Require a tiny deliberate horizontal move before starting live curved page peel
+        if (Math.abs(dx) < 8) return;
+        if (Math.abs(dx) < Math.abs(dy) * 0.55) return;
+
+        const dir: 'next' | 'prev' = dx < 0 ? 'next' : 'prev';
+        const curSlot = currentSlotRef.current;
+        const target = dir === 'next' ? getNextSlot(curSlot) : getPrevSlot(curSlot);
+        if (target === null) return;
+
+        const { w: bookW, h: bookH } = getBookBoxSize();
+        const stageRect = flipMountRef.current?.getBoundingClientRect();
+        const relY = stageRect
+          ? clamp(g.startY - stageRect.top, 24, bookH - 24)
+          : bookH * 0.85;
+
+        // Anchor the synthetic corner cleanly on the RIGHT edge for NEXT or LEFT edge for PREV
+        // so swiping left/right works from ANYWHERE on the phone screen (fixes StPageFlip portrait bug!)
+        g.mode = 'flip';
+        g.flipDir = dir;
+        g.anchorX = dir === 'next' ? bookW - 8 : 8;
+        g.anchorY = relY >= bookH * 0.4 ? Math.max(bookH * 0.65, relY) : Math.min(bookH * 0.35, relY);
+
+        try {
+          pf.startUserTouch({ x: g.anchorX, y: g.anchorY });
+        } catch {
+          g.mode = 'idle';
+          return;
+        }
+      }
+
+      if (g.mode === 'flip' && g.flipDir) {
+        const { w: bookW, h: bookH } = getBookBoxSize();
+        // Smooth 1:1.2 horizontal drag mapping so thumb reaches halfway effortlessly
+        const mappedX =
+          g.flipDir === 'next'
+            ? clamp(g.anchorX + dx * 1.2, -bookW * 0.85, bookW - 2)
+            : clamp(g.anchorX + dx * 1.2, 2, bookW * 1.85);
+        const mappedY = clamp(g.anchorY + dy * 0.35, 8, bookH - 8);
+        try {
+          pf.userMove({ x: mappedX, y: mappedY }, true);
+        } catch {
+          // Ignore transient drag errors
+        }
+      }
+    };
+
+    const handleTouchEnd = (e: TouchEvent) => {
+      if (g.mode === 'idle' && isInteractiveTarget(e.target)) return;
+
+      e.stopPropagation();
+
+      // Wait until ALL fingers leave the screen after a pinch-zoom — never turn a page!
+      if (g.isMultiTouch) {
+        if (e.touches.length === 0) {
+          g.mode = 'idle';
+          g.isMultiTouch = false;
+          g.flipDir = null;
+          setIsPinching(false);
+          // Gently snap back to 100% if pinched slightly below 104%
+          if (zoomRef.current <= ZOOM_OVERLAY_THRESHOLD && zoomRef.current > 0.96) {
+            applyZoom(1, undefined, undefined, true);
+          }
+        }
+        return;
+      }
+
+      if (e.touches.length > 0) return;
+
+      const changed = e.changedTouches[0];
+      const endX = changed ? changed.clientX : g.lastX;
+      const endY = changed ? changed.clientY : g.lastY;
+      const dx = endX - g.startX;
+      const dy = endY - g.startY;
+      const elapsed = performance.now() - g.startTime;
+      const pf = pageFlipRef.current;
+
+      if (g.mode === 'flip' && g.flipDir && pf) {
+        const dir = g.flipDir;
+        const { w: bookW, h: bookH } = getBookBoxSize();
+        const velocity = Math.abs(dx) / Math.max(1, elapsed);
+        const isIntentionalSwipe =
+          (dir === 'next' && dx < -24) || (dir === 'prev' && dx > 24);
+        const shouldCompleteFlip =
+          isIntentionalSwipe && (Math.abs(dx) >= bookW * 0.22 || velocity >= 0.28 || elapsed < 420);
+
+        const endMappedX =
+          dir === 'next'
+            ? clamp(g.anchorX + dx * 1.2, -bookW * 0.85, bookW - 2)
+            : clamp(g.anchorX + dx * 1.2, 2, bookW * 1.85);
+        const endMappedY = clamp(g.anchorY + dy * 0.35, 8, bookH - 8);
+        const draggedPastMid =
+          dir === 'next' ? endMappedX <= bookW * 0.5 : endMappedX >= bookW * 0.5;
+
+        if (draggedPastMid && isIntentionalSwipe) {
+          // Seamless continuation straight from the user's exact finger position!
+          try {
+            pf.userStop({ x: endMappedX, y: endMappedY }, false);
+          } catch {
+            abortActiveFlip(pf);
+          }
+        } else if (shouldCompleteFlip) {
+          abortActiveFlip(pf);
+          const corner: 'top' | 'bottom' = g.anchorY < bookH * 0.45 ? 'top' : 'bottom';
+          try {
+            if (dir === 'next') pf.flipNext(corner);
+            else pf.flipPrev(corner);
+          } catch {
+            // Safe ignore
+          }
+        } else {
+          // Gentle release before threshold: let StPageFlip settle smoothly back flat
+          try {
+            pf.userStop({ x: endMappedX, y: endMappedY }, false);
+          } catch {
+            abortActiveFlip(pf);
+          }
+        }
+      } else if (g.mode === 'pending' || g.mode === 'pan') {
+        // Quick tap: handle double-tap zoom toggle cleanly (zero accidental page turn!)
+        const moved = Math.hypot(dx, dy);
+        if (moved < 14 && elapsed < 320) {
+          const now = performance.now();
+          const lastTap = lastTapRef.current;
+          if (
+            now - lastTap.time < 300 &&
+            Math.hypot(endX - lastTap.x, endY - lastTap.y) < 40
+          ) {
+            lastTapRef.current = { time: 0, x: 0, y: 0 };
+            applyZoom(zoomRef.current > 1.25 ? 1 : 1.85, endX, endY, true);
+          } else {
+            lastTapRef.current = { time: now, x: endX, y: endY };
+          }
+        }
+      }
+
+      g.mode = 'idle';
+      g.flipDir = null;
+    };
+
+    const handleTouchCancel = (e: TouchEvent) => {
+      e.stopPropagation();
+      const pf = pageFlipRef.current;
+      if (g.mode === 'flip' && pf) {
+        abortActiveFlip(pf);
+      }
+      g.mode = 'idle';
+      g.isMultiTouch = false;
+      g.flipDir = null;
+      setIsPinching(false);
+    };
+
+    el.addEventListener('touchstart', handleTouchStart, { capture: true, passive: false });
+    el.addEventListener('touchmove', handleTouchMove, { capture: true, passive: false });
+    el.addEventListener('touchend', handleTouchEnd, { capture: true, passive: false });
+    el.addEventListener('touchcancel', handleTouchCancel, { capture: true, passive: false });
+    return () => {
+      el.removeEventListener('touchstart', handleTouchStart, { capture: true });
+      el.removeEventListener('touchmove', handleTouchMove, { capture: true });
+      el.removeEventListener('touchend', handleTouchEnd, { capture: true });
+      el.removeEventListener('touchcancel', handleTouchCancel, { capture: true });
+    };
+  }, [
+    isLoading,
+    loadError,
+    pageW,
+    pageH,
+    applyZoom,
+    clampPan,
+    getNextSlot,
+    getPrevSlot,
+    abortActiveFlip,
+  ]);
+
+  // Stage pointer handlers for DESKTOP mouse double-click zoom and panning while zoomed in.
+  // Touch input is 100% handled by the dedicated capture-phase touch controller above.
   const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'touch') return;
     if (isLoading || loadError || numPages === 0) return;
     unlockPageTurnAudio();
 
     activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
-    if (activePointersRef.current.size === 2) {
-      panDragRef.current.active = false;
-      setIsPinching(true);
-      const pts = Array.from(activePointersRef.current.values()) as Array<{ x: number; y: number }>;
-      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
-      pinchRef.current = {
-        initialDist: Math.max(10, dist),
-        initialZoom: zoomRef.current,
-        midX: (pts[0].x + pts[1].x) / 2,
-        midY: (pts[0].y + pts[1].y) / 2,
-        initialPanX: panRef.current.x,
-        initialPanY: panRef.current.y,
-      };
-      // Capture both pointers on the stage so StPageFlip cannot accidentally turn a page mid-pinch
-      for (const pid of activePointersRef.current.keys()) {
-        try {
-          e.currentTarget.setPointerCapture(pid);
-        } catch {
-          // Ignore
-        }
-      }
-      return;
-    }
-
-    // Double-tap / double-click quick zoom toggle
+    // Double-click quick zoom toggle
     const now = performance.now();
     const lastTap = lastTapRef.current;
     if (
@@ -1129,35 +1452,9 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
   };
 
   const handleStagePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'touch') return;
     if (activePointersRef.current.has(e.pointerId)) {
       activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    }
-
-    if (activePointersRef.current.size === 2 && pinchRef.current) {
-      const pts = Array.from(activePointersRef.current.values()) as Array<{ x: number; y: number }>;
-      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
-      const scaleFactor = dist / pinchRef.current.initialDist;
-      const targetZ = clamp(pinchRef.current.initialZoom * scaleFactor, MIN_ZOOM, MAX_ZOOM);
-
-      if (stageRef.current) {
-        const rect = stageRef.current.getBoundingClientRect();
-        const cx = pinchRef.current.midX - (rect.left + rect.width / 2);
-        const cy = pinchRef.current.midY - (rect.top + rect.height / 2);
-        const ratio = targetZ / pinchRef.current.initialZoom;
-        const curMidX = (pts[0].x + pts[1].x) / 2;
-        const curMidY = (pts[0].y + pts[1].y) / 2;
-        const rawX =
-          cx - (cx - pinchRef.current.initialPanX) * ratio + (curMidX - pinchRef.current.midX);
-        const rawY =
-          cy - (cy - pinchRef.current.initialPanY) * ratio + (curMidY - pinchRef.current.midY);
-        const safePan = clampPan(rawX, rawY, targetZ);
-        zoomRef.current = targetZ;
-        panRef.current = safePan;
-        setIsSmoothZoom(false);
-        setZoom(targetZ);
-        setPan(safePan);
-      }
-      return;
     }
 
     const drag = panDragRef.current;
@@ -1174,11 +1471,8 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
   };
 
   const handleStagePointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'touch') return;
     activePointersRef.current.delete(e.pointerId);
-    if (activePointersRef.current.size < 2) {
-      pinchRef.current = null;
-      setIsPinching(false);
-    }
     if (panDragRef.current.active && panDragRef.current.pointerId === e.pointerId) {
       panDragRef.current.active = false;
     }

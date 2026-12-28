@@ -52,6 +52,20 @@ declare module 'page-flip/dist/js/page-flip.module.js' {
     getCurrentPageIndex(): number;
     getOrientation(): 'portrait' | 'landscape';
     getState(): 'user_fold' | 'fold_corner' | 'flipping' | 'read';
+    startUserTouch(pos: { x: number; y: number }): void;
+    userMove(pos: { x: number; y: number }, isTouch: boolean): void;
+    userStop(pos: { x: number; y: number }, isSwipe?: boolean): void;
+    getRender(): {
+      finishAnimation?: () => void;
+      setBottomPage?: (page: unknown) => void;
+      setFlippingPage?: (page: unknown) => void;
+      clearShadow?: () => void;
+      clear?: () => void;
+    };
+    getFlipController(): {
+      reset?: () => void;
+      setState?: (state: 'user_fold' | 'fold_corner' | 'flipping' | 'read') => void;
+    };
     on(
       eventName: 'flip' | 'changeState' | 'changeOrientation' | 'init' | 'update',
       handler: (event: PageFlipEvent) => void
