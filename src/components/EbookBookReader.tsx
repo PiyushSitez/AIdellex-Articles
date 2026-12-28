@@ -1271,12 +1271,12 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
 
       if (g.mode === 'flip' && g.flipDir) {
         const { w: bookW, h: bookH } = getBookBoxSize();
-        // Smooth 1:1.2 horizontal drag mapping so thumb reaches halfway effortlessly
+        // Responsive 1.35x horizontal drag mapping so both NEXT and PREV turn effortlessly with a thumb
         const mappedX =
           g.flipDir === 'next'
-            ? clamp(g.anchorX + dx * 1.2, -bookW * 0.85, bookW - 2)
-            : clamp(g.anchorX + dx * 1.2, 2, bookW * 1.85);
-        const mappedY = clamp(g.anchorY + dy * 0.35, 8, bookH - 8);
+            ? clamp(g.anchorX + dx * 1.35, -bookW * 0.85, bookW - 2)
+            : clamp(g.anchorX + dx * 1.35, 2, bookW * 1.85);
+        const mappedY = clamp(g.anchorY + dy * 0.3, 8, bookH - 8);
         try {
           pf.userMove({ x: mappedX, y: mappedY }, true);
         } catch {
@@ -1320,24 +1320,33 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
         const { w: bookW, h: bookH } = getBookBoxSize();
         const velocity = Math.abs(dx) / Math.max(1, elapsed);
         const isIntentionalSwipe =
-          (dir === 'next' && dx < -24) || (dir === 'prev' && dx > 24);
+          (dir === 'next' && dx <= -22) || (dir === 'prev' && dx >= 22);
+        // Symmetric, light threshold for BOTH next and previous pages (~56px drag or gentle flick!)
+        const minDragToFlip = Math.min(60, bookW * 0.16);
         const shouldCompleteFlip =
-          isIntentionalSwipe && (Math.abs(dx) >= bookW * 0.22 || velocity >= 0.28 || elapsed < 420);
+          isIntentionalSwipe && (Math.abs(dx) >= minDragToFlip || velocity >= 0.22);
 
-        const endMappedX =
-          dir === 'next'
-            ? clamp(g.anchorX + dx * 1.2, -bookW * 0.85, bookW - 2)
-            : clamp(g.anchorX + dx * 1.2, 2, bookW * 1.85);
-        const endMappedY = clamp(g.anchorY + dy * 0.35, 8, bookH - 8);
-        const draggedPastMid =
-          dir === 'next' ? endMappedX <= bookW * 0.5 : endMappedX >= bookW * 0.5;
+        const fc = pf.getFlipController?.();
+        const calc = fc?.getCalculation?.();
+        const bounds = pf.getBoundsRect?.();
 
-        if (draggedPastMid && isIntentionalSwipe) {
-          // Seamless continuation straight from the user's exact finger position!
-          try {
-            pf.userStop({ x: endMappedX, y: endMappedY }, false);
-          } catch {
-            abortActiveFlip(pf);
+        // Bypass StPageFlip's buggy stopMove() (which requires dragging ALL the way to x <= 0
+        // off the left edge of the phone for NEXT page!) and animate seamlessly from the exact release point.
+        try {
+          pf.userStop({ x: 0, y: 0 }, true);
+        } catch {
+          // Ignore
+        }
+
+        if (calc && bounds && fc?.animateFlippingTo) {
+          const pos = calc.getPosition();
+          const corner = calc.getCorner();
+          const destY = corner === 'bottom' ? bounds.height : 0;
+          if (shouldCompleteFlip) {
+            fc.setState?.('flipping');
+            fc.animateFlippingTo(pos, { x: -bounds.pageWidth, y: destY }, true);
+          } else {
+            fc.animateFlippingTo(pos, { x: bounds.pageWidth, y: destY }, false);
           }
         } else if (shouldCompleteFlip) {
           abortActiveFlip(pf);
@@ -1349,12 +1358,7 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
             // Safe ignore
           }
         } else {
-          // Gentle release before threshold: let StPageFlip settle smoothly back flat
-          try {
-            pf.userStop({ x: endMappedX, y: endMappedY }, false);
-          } catch {
-            abortActiveFlip(pf);
-          }
+          abortActiveFlip(pf);
         }
       } else if (g.mode === 'pending' || g.mode === 'pan') {
         // Quick tap: handle double-tap zoom toggle cleanly (zero accidental page turn!)

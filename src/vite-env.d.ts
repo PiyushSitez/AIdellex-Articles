@@ -62,9 +62,26 @@ declare module 'page-flip/dist/js/page-flip.module.js' {
       clearShadow?: () => void;
       clear?: () => void;
     };
+    getBoundsRect(): {
+      left: number;
+      top: number;
+      width: number;
+      height: number;
+      pageWidth: number;
+    };
     getFlipController(): {
       reset?: () => void;
       setState?: (state: 'user_fold' | 'fold_corner' | 'flipping' | 'read') => void;
+      getCalculation?: () => {
+        getPosition: () => { x: number; y: number };
+        getCorner: () => 'top' | 'bottom';
+      } | null;
+      animateFlippingTo?: (
+        start: { x: number; y: number },
+        dest: { x: number; y: number },
+        isTurned: boolean,
+        needReset?: boolean
+      ) => void;
     };
     on(
       eventName: 'flip' | 'changeState' | 'changeOrientation' | 'init' | 'update',
