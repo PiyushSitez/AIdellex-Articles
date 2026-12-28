@@ -30,6 +30,54 @@ const MAX_ZOOM = 3.0;
 const ZOOM_STEP = 0.25;
 const ZOOM_OVERLAY_THRESHOLD = 1.04;
 const EASE_OUT = 'cubic-bezier(0.22, 1, 0.36, 1)';
+const TOP_BAR_H = 60;
+const BOTTOM_BAR_H = 74;
+const VERT_PAD = 18;
+const MIN_SPREAD_PAGE_W = 270;
+
+function computeBookLayout(vpW: number, vpH: number, aspect: number) {
+  const safeAspect = clamp(aspect || 0.72, 0.56, 1.45);
+  const availH = Math.max(220, vpH - TOP_BAR_H - BOTTOM_BAR_H - VERT_PAD * 2);
+
+  // Comfortable breathing room on left & right sides when showing two pages side-by-side
+  const spreadSidePad = vpW >= 1080 ? 56 : vpW >= 820 ? 36 : vpW >= 680 ? 28 : 20;
+  const maxSpreadPageW = Math.min((vpW - spreadSidePad * 2) / 2, 580);
+  const twoPageW = Math.min(availH * safeAspect, maxSpreadPageW);
+
+  // Show both pages side-by-side whenever the display fits left + right pages with breathing room left over:
+  // 1) Tablets, foldables, laptops & desktops where each page stays comfortably readable (>= 270px wide)
+  // 2) Wide landscape screens (e.g. phone sideways >= 600px) where significant empty side space remains
+  const hasComfortableSpread =
+    twoPageW >= MIN_SPREAD_PAGE_W && twoPageW * 2 + spreadSidePad * 2 <= vpW;
+  const hasLandscapeRoom =
+    vpW >= 600 && twoPageW >= 145 && vpW - twoPageW * 2 >= 120;
+
+  if (hasComfortableSpread || hasLandscapeRoom) {
+    return {
+      isSpread: true,
+      pageW: Math.round(twoPageW),
+      pageH: Math.round(twoPageW / safeAspect),
+      sidePad: spreadSidePad,
+    };
+  }
+
+  // Compact / mobile screen: show 1 full, readable page
+  const singleSidePad = vpW >= 520 ? 20 : 12;
+  const singleAvailW = Math.max(240, vpW - singleSidePad * 2);
+  let pageH = availH;
+  let pageW = pageH * safeAspect;
+  if (pageW > singleAvailW) {
+    pageW = singleAvailW;
+    pageH = pageW / safeAspect;
+  }
+
+  return {
+    isSpread: false,
+    pageW: Math.round(pageW),
+    pageH: Math.round(pageH),
+    sidePad: singleSidePad,
+  };
+}
 
 function clamp(val: number, min: number, max: number) {
   return Math.max(min, Math.min(max, val));
@@ -115,13 +163,13 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
   const [pageAspect, setPageAspect] = useState(0.72);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [isSpread, setIsSpread] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth >= 860 : true
-  );
   const [viewport, setViewport] = useState(() => ({
     w: typeof window !== 'undefined' ? window.innerWidth : 1280,
     h: typeof window !== 'undefined' ? window.innerHeight : 800,
   }));
+
+  // Dynamically decide single-page (compact/mobile) vs two-page spread (space left on both sides)
+  const { isSpread, pageW, pageH } = computeBookLayout(viewport.w, viewport.h, pageAspect);
 
   // Slot 0 = Front Cover (custom uploaded cover OR PDF Page 1).
   // Slot k (k >= 1) = PDF Page k + 1 (so PDF Page 1 NEVER repeats inside!).
@@ -238,6 +286,7 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
     startPanX: 0,
     startPanY: 0,
   });
+  const [isPinching, setIsPinching] = useState(false);
   const lastTapRef = useRef<{ time: number; x: number; y: number }>({ time: 0, x: 0, y: 0 });
   const zoomSnapTimerRef = useRef<number | null>(null);
 
@@ -266,9 +315,7 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
     const handleResize = () => {
       const nextW = window.innerWidth;
       const nextH = window.innerHeight;
-      const nextSpread = nextW >= 860;
       setViewport({ w: nextW, h: nextH });
-      setIsSpread(nextSpread);
 
       if (resizeTimerRef.current) window.clearTimeout(resizeTimerRef.current);
       resizeTimerRef.current = window.setTimeout(() => {
@@ -284,34 +331,7 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
     };
   }, []);
 
-  // Compute crisp book page dimensions fitted inside viewport at 1x zoom
-  const topBarH = 60;
-  const bottomBarH = 74;
-  const sidePad = isSpread ? 52 : 12;
-  const vertPad = 18;
-  const availW = Math.max(240, viewport.w - sidePad * 2);
-  const availH = Math.max(220, viewport.h - topBarH - bottomBarH - vertPad * 2);
-
-  let pageW: number;
-  let pageH: number;
-  if (isSpread) {
-    const maxPageW = Math.min(availW / 2, 580);
-    pageH = availH;
-    pageW = pageH * pageAspect;
-    if (pageW > maxPageW) {
-      pageW = maxPageW;
-      pageH = pageW / pageAspect;
-    }
-  } else {
-    pageH = availH;
-    pageW = pageH * pageAspect;
-    if (pageW > availW) {
-      pageW = availW;
-      pageH = pageW / pageAspect;
-    }
-  }
-  pageW = Math.round(pageW);
-  pageH = Math.round(pageH);
+  // Page dimensions & spread mode are dynamically computed by computeBookLayout above
 
   const scaledPageW = Math.round(pageW * zoom);
   const scaledPageH = Math.round(pageH * zoom);
@@ -325,10 +345,11 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
       if (z <= 1.001) return { x: 0, y: 0 };
       const scaledW = bookTotalW * z;
       const scaledH = bookTotalH * z;
-      const stageW = viewport.w - 32;
-      const stageH = viewport.h - topBarH - bottomBarH - 24;
-      const maxX = Math.max(0, (scaledW - stageW) / 2 + 80);
-      const maxY = Math.max(0, (scaledH - stageH) / 2 + 80);
+      const stageRect = stageRef.current?.getBoundingClientRect();
+      const stageW = stageRect?.width ?? viewport.w;
+      const stageH = stageRect?.height ?? Math.max(220, viewport.h - TOP_BAR_H - BOTTOM_BAR_H);
+      const maxX = scaledW > stageW ? (scaledW - stageW) / 2 + 24 : 0;
+      const maxY = scaledH > stageH ? (scaledH - stageH) / 2 + 24 : 0;
       return {
         x: clamp(nextX, -maxX, maxX),
         y: clamp(nextY, -maxY, maxY),
@@ -369,6 +390,8 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
       }
 
       const safePan = clampPan(nextX, nextY, clampedZ);
+      zoomRef.current = clampedZ;
+      panRef.current = safePan;
       if (zoomSnapTimerRef.current) window.clearTimeout(zoomSnapTimerRef.current);
       setIsSmoothZoom(smooth);
       setZoom(clampedZ);
@@ -1023,6 +1046,26 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
     return () => window.removeEventListener('keydown', handleKey);
   }, [handleClose, triggerFlip, applyZoom]);
 
+  // Intercept 2-finger pinch touches before StPageFlip's touchstart listener can start a page flip
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+
+    const handleTouchCapture = (e: TouchEvent) => {
+      if (e.touches.length >= 2 || zoomRef.current > ZOOM_OVERLAY_THRESHOLD) {
+        e.stopPropagation();
+        if (e.cancelable) e.preventDefault();
+      }
+    };
+
+    el.addEventListener('touchstart', handleTouchCapture, { capture: true, passive: false });
+    el.addEventListener('touchmove', handleTouchCapture, { capture: true, passive: false });
+    return () => {
+      el.removeEventListener('touchstart', handleTouchCapture, { capture: true });
+      el.removeEventListener('touchmove', handleTouchCapture, { capture: true });
+    };
+  }, []);
+
   // Stage pointer handlers for 2-finger pinch zoom, double-tap zoom, and panning while zoomed in.
   // At 1x zoom, single mouse/touch events flow straight through to StPageFlip!
   const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -1033,6 +1076,7 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
 
     if (activePointersRef.current.size === 2) {
       panDragRef.current.active = false;
+      setIsPinching(true);
       const pts = Array.from(activePointersRef.current.values()) as Array<{ x: number; y: number }>;
       const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
       pinchRef.current = {
@@ -1043,6 +1087,14 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
         initialPanX: panRef.current.x,
         initialPanY: panRef.current.y,
       };
+      // Capture both pointers on the stage so StPageFlip cannot accidentally turn a page mid-pinch
+      for (const pid of activePointersRef.current.keys()) {
+        try {
+          e.currentTarget.setPointerCapture(pid);
+        } catch {
+          // Ignore
+        }
+      }
       return;
     }
 
@@ -1099,6 +1151,8 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
         const rawY =
           cy - (cy - pinchRef.current.initialPanY) * ratio + (curMidY - pinchRef.current.midY);
         const safePan = clampPan(rawX, rawY, targetZ);
+        zoomRef.current = targetZ;
+        panRef.current = safePan;
         setIsSmoothZoom(false);
         setZoom(targetZ);
         setPan(safePan);
@@ -1113,6 +1167,7 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
         drag.startPanY + (e.clientY - drag.startY),
         zoomRef.current
       );
+      panRef.current = nextPan;
       setIsSmoothZoom(false);
       setPan(nextPan);
     }
@@ -1122,14 +1177,15 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
     activePointersRef.current.delete(e.pointerId);
     if (activePointersRef.current.size < 2) {
       pinchRef.current = null;
+      setIsPinching(false);
     }
     if (panDragRef.current.active && panDragRef.current.pointerId === e.pointerId) {
       panDragRef.current.active = false;
-      try {
-        e.currentTarget.releasePointerCapture(e.pointerId);
-      } catch {
-        // Ignore
-      }
+    }
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // Ignore
     }
   };
 
@@ -1278,99 +1334,138 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
             </button>
           </div>
         ) : (
-          <div
-            style={{
-              transform: isZoomedCrisp
-                ? `translate3d(${pan.x}px, ${pan.y}px, 0)`
-                : `translate3d(0, ${isEntered ? 0 : 12}px, 0) scale(${isEntered ? zoom : 0.96})`,
-              transition: isSmoothZoom
-                ? `transform 220ms ${EASE_OUT}`
-                : !isEntered || isClosing
-                  ? `transform 280ms ${EASE_OUT}`
-                  : 'none',
-            }}
-            className="relative flex items-center justify-center"
-          >
+          <>
             {/* Live StPageFlip Interactive Book — NO CSS filter:drop-shadow on animated container (huge mobile FPS boost!) */}
             <div
-              ref={flipMountRef}
               style={{
-                width: isSpread ? pageW * 2 : pageW,
-                height: pageH,
-                touchAction: 'none',
-                opacity: isZoomedCrisp ? 0 : 1,
-                pointerEvents: isZoomedCrisp ? 'none' : 'auto',
-                transform: isSpread
-                  ? currentSlot === 0
-                    ? `translate3d(${-pageW / 2}px, 0, 0)`
-                    : isStandaloneBack
-                      ? `translate3d(${pageW / 2}px, 0, 0)`
-                      : 'translate3d(0, 0, 0)'
-                  : 'translate3d(0, 0, 0)',
-                transition: isSpread
-                  ? `opacity 140ms ease, transform 420ms ${EASE_OUT}`
-                  : 'opacity 120ms ease',
+                transform: isZoomedCrisp
+                  ? 'translate3d(0, 0, 0)'
+                  : `translate3d(0, ${isEntered ? 0 : 12}px, 0) scale(${isEntered ? zoom : 0.96})`,
+                transition: isSmoothZoom
+                  ? `transform 220ms ${EASE_OUT}`
+                  : !isEntered || isClosing
+                    ? `transform 280ms ${EASE_OUT}`
+                    : 'none',
               }}
-              className="relative"
-            />
+              className="relative flex items-center justify-center shrink-0"
+            >
+              <div
+                ref={flipMountRef}
+                style={{
+                  width: isSpread ? pageW * 2 : pageW,
+                  height: pageH,
+                  touchAction: 'none',
+                  opacity: isZoomedCrisp ? 0 : 1,
+                  pointerEvents: isZoomedCrisp || isPinching ? 'none' : 'auto',
+                  transform: isSpread
+                    ? currentSlot === 0
+                      ? `translate3d(${-pageW / 2}px, 0, 0)`
+                      : isStandaloneBack
+                        ? `translate3d(${pageW / 2}px, 0, 0)`
+                        : 'translate3d(0, 0, 0)'
+                    : 'translate3d(0, 0, 0)',
+                  transition: isSpread
+                    ? `opacity 140ms ease, transform 420ms ${EASE_OUT}`
+                    : 'opacity 120ms ease',
+                }}
+                className="relative shrink-0"
+              />
+            </div>
 
-            {/* Razor-Sharp Native-Layout Zoom Overlay (active only above 104% zoom) */}
+            {/* Razor-Sharp Native-Layout Zoom Overlay — mounted directly in stageRef with shrink-0 so flexbox NEVER squishes width while keeping zoomed height! */}
             {isZoomedCrisp && (
-              <div className="absolute inset-0 flex items-center justify-center">
-                {currentSlot === 0 ? (
-                  <div
-                    style={{ width: scaledPageW, height: scaledPageH }}
-                    className="rounded-[6px] overflow-hidden shadow-[0_32px_72px_rgba(0,0,0,0.88)]"
-                  >
-                    <ZoomedPageFace
-                      src={coverSrc}
-                      alt={`${ebook.title} front cover`}
-                      side="cover"
-                      isCustomCover={hasCustomCover}
-                    />
-                  </div>
-                ) : isSpread ? (
-                  <div
-                    style={{
-                      width: zRightSlot !== null ? scaledPageW * 2 : scaledPageW,
-                      height: scaledPageH,
-                    }}
-                    className="flex overflow-hidden rounded-[6px] shadow-[0_32px_72px_rgba(0,0,0,0.88)]"
-                  >
-                    {zLeftSlot !== null && (
-                      <div style={{ width: scaledPageW, height: scaledPageH }} className="shrink-0">
-                        <ZoomedPageFace
-                          src={pageImages[zLeftSlot + 1]}
-                          alt={`Page ${zLeftSlot + 1}`}
-                          side={zRightSlot !== null ? 'left' : 'single'}
-                        />
-                      </div>
-                    )}
-                    {zRightSlot !== null && (
-                      <div style={{ width: scaledPageW, height: scaledPageH }} className="shrink-0">
-                        <ZoomedPageFace
-                          src={pageImages[zRightSlot + 1]}
-                          alt={`Page ${zRightSlot + 1}`}
-                          side="right"
-                        />
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <div
-                    style={{ width: scaledPageW, height: scaledPageH }}
-                    className="rounded-[8px] overflow-hidden shadow-[0_32px_72px_rgba(0,0,0,0.88)]"
-                  >
-                    <ZoomedPageFace
-                      src={pageImages[currentSlot + 1]}
-                      alt={`Page ${currentSlot + 1}`}
-                      side="single"
-                    />
-                  </div>
-                )}
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden">
+                <div
+                  style={{
+                    transform: `translate3d(${pan.x}px, ${pan.y}px, 0)`,
+                    transition: isSmoothZoom ? `transform 220ms ${EASE_OUT}` : 'none',
+                    willChange: 'transform',
+                  }}
+                  className="shrink-0 flex-none flex items-center justify-center"
+                >
+                  {currentSlot === 0 ? (
+                    <div
+                      style={{
+                        width: scaledPageW,
+                        height: scaledPageH,
+                        minWidth: scaledPageW,
+                        minHeight: scaledPageH,
+                      }}
+                      className="shrink-0 flex-none rounded-[6px] overflow-hidden shadow-[0_32px_72px_rgba(0,0,0,0.88)]"
+                    >
+                      <ZoomedPageFace
+                        src={coverSrc}
+                        alt={`${ebook.title} front cover`}
+                        side="cover"
+                        isCustomCover={hasCustomCover}
+                      />
+                    </div>
+                  ) : isSpread ? (
+                    <div
+                      style={{
+                        width: zRightSlot !== null ? scaledPageW * 2 : scaledPageW,
+                        height: scaledPageH,
+                        minWidth: zRightSlot !== null ? scaledPageW * 2 : scaledPageW,
+                        minHeight: scaledPageH,
+                      }}
+                      className="shrink-0 flex-none flex overflow-hidden rounded-[6px] shadow-[0_32px_72px_rgba(0,0,0,0.88)]"
+                    >
+                      {zLeftSlot !== null && (
+                        <div
+                          style={{
+                            width: scaledPageW,
+                            height: scaledPageH,
+                            minWidth: scaledPageW,
+                            minHeight: scaledPageH,
+                          }}
+                          className="shrink-0 flex-none"
+                        >
+                          <ZoomedPageFace
+                            src={pageImages[zLeftSlot + 1]}
+                            alt={`Page ${zLeftSlot + 1}`}
+                            side={zRightSlot !== null ? 'left' : 'single'}
+                          />
+                        </div>
+                      )}
+                      {zRightSlot !== null && (
+                        <div
+                          style={{
+                            width: scaledPageW,
+                            height: scaledPageH,
+                            minWidth: scaledPageW,
+                            minHeight: scaledPageH,
+                          }}
+                          className="shrink-0 flex-none"
+                        >
+                          <ZoomedPageFace
+                            src={pageImages[zRightSlot + 1]}
+                            alt={`Page ${zRightSlot + 1}`}
+                            side="right"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div
+                      style={{
+                        width: scaledPageW,
+                        height: scaledPageH,
+                        minWidth: scaledPageW,
+                        minHeight: scaledPageH,
+                      }}
+                      className="shrink-0 flex-none rounded-[8px] overflow-hidden shadow-[0_32px_72px_rgba(0,0,0,0.88)]"
+                    >
+                      <ZoomedPageFace
+                        src={pageImages[currentSlot + 1]}
+                        alt={`Page ${currentSlot + 1}`}
+                        side="single"
+                      />
+                    </div>
+                  )}
+                </div>
               </div>
             )}
-          </div>
+          </>
         )}
       </div>
 
