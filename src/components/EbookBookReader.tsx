@@ -12,8 +12,11 @@ import {
   ZoomIn,
   ZoomOut,
   RotateCcw,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { Ebook } from '../types';
+import { playPageTurnSound, unlockPageTurnAudio } from '../lib/pageTurnSound';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
@@ -165,6 +168,42 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
   const bgQueueTimerRef = useRef<number | null>(null);
   const isFlippingRef = useRef(false);
   const isMountedRef = useRef(true);
+  const lastSoundAtRef = useRef(0);
+  const soundPlayedForFlipRef = useRef(false);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('aidellex-ebook-sound') !== 'off';
+    } catch {
+      return true;
+    }
+  });
+  const soundEnabledRef = useRef(soundEnabled);
+  soundEnabledRef.current = soundEnabled;
+
+  const triggerTurnSound = useCallback((isHardcover = false) => {
+    if (!soundEnabledRef.current) return;
+    const now = performance.now();
+    if (now - lastSoundAtRef.current < 190) return;
+    lastSoundAtRef.current = now;
+    playPageTurnSound({ isHardcover });
+  }, []);
+
+  const toggleSound = useCallback(() => {
+    setSoundEnabled((prev) => {
+      const next = !prev;
+      soundEnabledRef.current = next;
+      try {
+        localStorage.setItem('aidellex-ebook-sound', next ? 'on' : 'off');
+      } catch {
+        // Ignore storage restrictions
+      }
+      if (next) {
+        unlockPageTurnAudio();
+        playPageTurnSound({ isHardcover: false });
+      }
+      return next;
+    });
+  }, []);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -722,13 +761,27 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
     pf.on('changeState', (e) => {
       const state = typeof e.data === 'string' ? e.data : 'read';
       isFlippingRef.current = state === 'flipping' || state === 'user_fold';
+      if (state === 'flipping' && !soundPlayedForFlipRef.current) {
+        soundPlayedForFlipRef.current = true;
+        triggerTurnSound(currentSlotRef.current === 0);
+      } else if (state === 'user_fold') {
+        soundPlayedForFlipRef.current = false;
+        unlockPageTurnAudio();
+      } else if (state === 'read') {
+        soundPlayedForFlipRef.current = false;
+      }
     });
 
     pf.on('flip', (e) => {
       const nextSlot = typeof e.data === 'number' ? e.data : 0;
+      const prevSlot = currentSlotRef.current;
       isFlippingRef.current = false;
       currentSlotRef.current = nextSlot;
       setCurrentSlot(nextSlot);
+      if (nextSlot !== prevSlot && !soundPlayedForFlipRef.current) {
+        triggerTurnSound(prevSlot === 0 || nextSlot === 0);
+      }
+      soundPlayedForFlipRef.current = false;
     });
 
     pf.loadFromHTML(pageNodes);
@@ -916,6 +969,7 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
       if (target === null) return;
 
       if (zoomRef.current > ZOOM_OVERLAY_THRESHOLD) {
+        triggerTurnSound(cur === 0 || target === 0);
         currentSlotRef.current = target;
         setCurrentSlot(target);
         try {
@@ -928,6 +982,7 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
 
       const pf = pageFlipRef.current;
       if (!pf) return;
+      unlockPageTurnAudio();
       try {
         if (dir === 'next') {
           pf.flipNext('bottom');
@@ -938,7 +993,7 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
         // Ignore rapid click race inside StPageFlip
       }
     },
-    [isLoading, loadError, numPages, getNextSlot, getPrevSlot]
+    [isLoading, loadError, numPages, getNextSlot, getPrevSlot, triggerTurnSound]
   );
 
   // Keyboard shortcuts
@@ -972,6 +1027,7 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
   // At 1x zoom, single mouse/touch events flow straight through to StPageFlip!
   const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (isLoading || loadError || numPages === 0) return;
+    unlockPageTurnAudio();
 
     activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
@@ -1165,14 +1221,32 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
           </div>
         )}
 
-        <button
-          type="button"
-          onClick={handleClose}
-          aria-label="Close reader"
-          className="h-9 w-9 rounded-full bg-white/[0.08] hover:bg-white/[0.16] active:scale-[0.95] flex items-center justify-center text-zinc-200 hover:text-white transition-all cursor-pointer shrink-0 touch-manipulation"
-        >
-          <X className="h-4 w-4" />
-        </button>
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {!isLoading && !loadError && (
+            <button
+              type="button"
+              onClick={toggleSound}
+              aria-label={soundEnabled ? 'Mute page turn sound' : 'Unmute page turn sound'}
+              title={soundEnabled ? 'Sound on' : 'Sound off'}
+              className="h-9 w-9 rounded-full bg-white/[0.06] hover:bg-white/[0.14] active:scale-[0.95] flex items-center justify-center text-zinc-200 hover:text-white transition-all cursor-pointer shrink-0 touch-manipulation"
+            >
+              {soundEnabled ? (
+                <Volume2 className="h-4 w-4 text-[#8AB4F8]" />
+              ) : (
+                <VolumeX className="h-4 w-4 text-zinc-400" />
+              )}
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={handleClose}
+            aria-label="Close reader"
+            className="h-9 w-9 rounded-full bg-white/[0.08] hover:bg-white/[0.16] active:scale-[0.95] flex items-center justify-center text-zinc-200 hover:text-white transition-all cursor-pointer shrink-0 touch-manipulation"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
       </div>
 
       {/* Center Book Stage */}
