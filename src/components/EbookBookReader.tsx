@@ -162,6 +162,17 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
   const queuedTargetRef = useRef<Map<number, number>>(new Map());
   const blobUrlsRef = useRef<Map<number, string>>(new Map());
   const zoomRenderTimerRef = useRef<number | null>(null);
+  const bgQueueTimerRef = useRef<number | null>(null);
+  const isFlippingRef = useRef(false);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (bgQueueTimerRef.current) window.clearTimeout(bgQueueTimerRef.current);
+    };
+  }, []);
 
   // Touch pinch & zoom-pan pointer state
   const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
@@ -467,9 +478,10 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
     const myVersion = docVersionRef.current;
     if (!pdf || pageNum < 1 || pageNum > pdf.numPages) return;
 
-    const MAX_CANVAS_WIDTH = 3400;
-    const MAX_CANVAS_PIXELS = 12_000_000;
-    const clampedTarget = Math.min(MAX_CANVAS_WIDTH, Math.max(820, Math.round(minTargetWidth)));
+    const isMobileLayout = !isSpreadRef.current;
+    const MAX_CANVAS_WIDTH = isMobileLayout ? 2200 : 3400;
+    const MAX_CANVAS_PIXELS = isMobileLayout ? 7_500_000 : 12_000_000;
+    const clampedTarget = Math.min(MAX_CANVAS_WIDTH, Math.max(720, Math.round(minTargetWidth)));
 
     const prevWidth = renderedWidthRef.current.get(pageNum) || 0;
     if (prevWidth >= clampedTarget - 60) return;
@@ -483,6 +495,7 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
     }
 
     inFlightRef.current.add(pageNum);
+    let canvas: HTMLCanvasElement | null = null;
     try {
       const page = await pdf.getPage(pageNum);
       if (docVersionRef.current !== myVersion || !pdfDocRef.current) return;
@@ -497,9 +510,10 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
         vp = page.getViewport({ scale: rawScale * shrink });
       }
 
-      const canvas = document.createElement('canvas');
+      canvas = document.createElement('canvas');
       canvas.width = Math.max(1, Math.floor(vp.width));
       canvas.height = Math.max(1, Math.floor(vp.height));
+      const renderedW = canvas.width;
 
       await page.render({
         canvas,
@@ -509,15 +523,30 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
 
       if (docVersionRef.current !== myVersion || !pdfDocRef.current) return;
 
-      const blob = await new Promise<Blob | null>((resolve) => {
-        canvas.toBlob((b) => resolve(b), 'image/png');
+      // Fast, low-RAM WebP at 1x browsing resolution; lossless PNG for razor-sharp zoomed reading
+      const useLossless = renderedW > 1350;
+      const mimeType = useLossless ? 'image/png' : 'image/webp';
+      let blob = await new Promise<Blob | null>((resolve) => {
+        canvas?.toBlob((b) => resolve(b), mimeType, useLossless ? undefined : 0.88);
       });
+      // Safe fallback to PNG if browser doesn't support WebP canvas encoding
+      if (!blob && mimeType !== 'image/png') {
+        blob = await new Promise<Blob | null>((resolve) => {
+          canvas?.toBlob((b) => resolve(b), 'image/png');
+        });
+      }
+
+      // Immediately release mobile canvas backing store RAM instead of waiting for GC
+      canvas.width = 0;
+      canvas.height = 0;
+      canvas = null;
+
       if (!blob || docVersionRef.current !== myVersion) return;
 
       const objectUrl = URL.createObjectURL(blob);
       const prevUrl = blobUrlsRef.current.get(pageNum);
       blobUrlsRef.current.set(pageNum, objectUrl);
-      renderedWidthRef.current.set(pageNum, canvas.width);
+      renderedWidthRef.current.set(pageNum, renderedW);
 
       // Update StPageFlip live DOM img immediately (zero flipbook re-init!)
       const liveImg = pageImgElsRef.current.get(pageNum);
@@ -536,6 +565,10 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
         console.error(`Error rendering PDF page ${pageNum}:`, err);
       }
     } finally {
+      if (canvas) {
+        canvas.width = 0;
+        canvas.height = 0;
+      }
       inFlightRef.current.delete(pageNum);
       const queuedWidth = queuedTargetRef.current.get(pageNum);
       if (queuedWidth && docVersionRef.current === myVersion && pdfDocRef.current) {
@@ -577,6 +610,7 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
 
     const bookEl = document.createElement('div');
     bookEl.className = 'aidellex-flipbook';
+    bookEl.style.touchAction = 'none';
     mount.appendChild(bookEl);
 
     const pageNodes: HTMLElement[] = [];
@@ -594,12 +628,15 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
       pageDiv.style.backgroundColor = isCover && hasCustomCover ? '#181A1F' : '#FFFDF9';
       pageDiv.style.position = 'relative';
       pageDiv.style.userSelect = 'none';
-      pageDiv.style.boxShadow = isCover
-        ? '0 24px 60px -12px rgba(0,0,0,0.75)'
-        : 'inset 0 0 0 1px rgba(0,0,0,0.04)';
+      pageDiv.style.contain = 'layout paint';
+      pageDiv.style.boxShadow =
+        isCover && isSpread
+          ? '0 18px 42px -12px rgba(0,0,0,0.62)'
+          : 'inset 0 0 0 1px rgba(0,0,0,0.035)';
 
       const img = document.createElement('img');
       img.draggable = false;
+      img.decoding = 'async';
       img.alt = isCover ? `${ebook.title} cover` : `Page ${pdfPageNum}`;
       img.style.width = '100%';
       img.style.height = '100%';
@@ -607,7 +644,8 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
       img.style.pointerEvents = 'none';
       img.style.userSelect = 'none';
       img.style.objectFit = isCover && hasCustomCover ? 'cover' : 'contain';
-      img.style.transition = 'opacity 180ms ease';
+      img.style.transform = 'translateZ(0)';
+      img.style.backfaceVisibility = 'hidden';
 
       if (isCover && ebook.front_cover_url) {
         img.src = ebook.front_cover_url;
@@ -636,7 +674,7 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
         hinge.style.width = '14%';
         hinge.style.pointerEvents = 'none';
         hinge.style.background =
-          'linear-gradient(to right, rgba(0,0,0,0.4) 0%, rgba(0,0,0,0.16) 15%, rgba(255,255,255,0.18) 23%, rgba(0,0,0,0.22) 32%, rgba(0,0,0,0) 100%)';
+          'linear-gradient(to right, rgba(0,0,0,0.38) 0%, rgba(0,0,0,0.14) 15%, rgba(255,255,255,0.16) 23%, rgba(0,0,0,0.2) 32%, rgba(0,0,0,0) 100%)';
         pageDiv.appendChild(hinge);
       } else if (isSpread) {
         // Subtle realistic inner spine gutter shading
@@ -668,21 +706,27 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
       maxHeight: pageH,
       startPage: startSlot,
       drawShadow: true,
-      maxShadowOpacity: 0.48,
-      flippingTime: 780,
+      maxShadowOpacity: isSpread ? 0.44 : 0.26,
+      flippingTime: isSpread ? 680 : 500,
       usePortrait: !isSpread,
       showCover: true,
       autoSize: true,
       mobileScrollSupport: false,
       clickEventForward: false,
       useMouseEvents: true,
-      swipeDistance: 24,
+      swipeDistance: isSpread ? 24 : 16,
       showPageCorners: false,
       disableFlipByClick: false,
     });
 
+    pf.on('changeState', (e) => {
+      const state = typeof e.data === 'string' ? e.data : 'read';
+      isFlippingRef.current = state === 'flipping' || state === 'user_fold';
+    });
+
     pf.on('flip', (e) => {
       const nextSlot = typeof e.data === 'number' ? e.data : 0;
+      isFlippingRef.current = false;
       currentSlotRef.current = nextSlot;
       setCurrentSlot(nextSlot);
     });
@@ -705,46 +749,95 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
     };
   }, [isLoading, loadError, numPages, isSpread, pageW, pageH, hasCustomCover, ebook.front_cover_url, ebook.title, flipSizeVersion]);
 
-  // Eagerly pre-render visible pages & nearby spreads for instant buttery flipping
+  // Priority sequential render queue: renders visible pages immediately, then pre-renders
+  // nearby pages ONE AT A TIME with breathing room (pauses during active page turns!)
   useEffect(() => {
     if (!numPages || isLoading) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2.25);
-    const basePagePx = Math.max(pageW, isSpread ? 560 : 420);
-    const baseTarget = Math.round(basePagePx * dpr);
+    let cancelled = false;
+    if (bgQueueTimerRef.current) {
+      window.clearTimeout(bgQueueTimerRef.current);
+      bgQueueTimerRef.current = null;
+    }
+
+    const dpr = Math.min(window.devicePixelRatio || 1, isSpread ? 2.0 : 1.6);
+    const basePagePx = isSpread ? Math.max(pageW, 520) : Math.max(pageW, 380);
+    const baseTarget = isSpread
+      ? Math.min(1320, Math.round(basePagePx * dpr))
+      : Math.min(1040, Math.round(basePagePx * dpr));
+    const preloadTarget = isSpread ? Math.min(1150, baseTarget) : Math.min(920, baseTarget);
 
     const priorityPages: number[] = [];
     const nearbyPages: number[] = [];
 
     if (currentSlot === 0) {
       if (!hasCustomCover) priorityPages.push(1);
-      priorityPages.push(2, 3);
-      nearbyPages.push(4, 5, 6);
+      priorityPages.push(2);
+      if (isSpread) priorityPages.push(3);
+      else nearbyPages.push(3);
+      nearbyPages.push(4, 5);
     } else if (isSpread) {
       const { leftSlot, rightSlot } = getDesktopSpreadSlots(currentSlot, numPages);
       if (leftSlot !== null) priorityPages.push(leftSlot + 1);
       if (rightSlot !== null) priorityPages.push(rightSlot + 1);
       const centerPdf = leftSlot !== null ? leftSlot + 1 : currentSlot + 1;
-      for (let p = Math.max(2, centerPdf - 2); p <= Math.min(numPages, centerPdf + 5); p++) {
-        nearbyPages.push(p);
-      }
+      for (let p = centerPdf + 2; p <= Math.min(numPages, centerPdf + 4); p++) nearbyPages.push(p);
+      if (centerPdf - 1 >= 2) nearbyPages.push(centerPdf - 1, centerPdf - 2);
       if (!hasCustomCover && centerPdf <= 3) nearbyPages.push(1);
     } else {
       const curPdf = currentSlot + 1;
       priorityPages.push(curPdf);
-      for (let p = Math.max(2, curPdf - 1); p <= Math.min(numPages, curPdf + 4); p++) {
-        nearbyPages.push(p);
-      }
-      if (!hasCustomCover && curPdf <= 2) nearbyPages.push(1);
+      // Light mobile window: next 2 pages ahead + 1 page behind (huge RAM & CPU savings!)
+      if (curPdf + 1 <= numPages) nearbyPages.push(curPdf + 1);
+      if (curPdf - 1 >= 2) nearbyPages.push(curPdf - 1);
+      if (curPdf + 2 <= numPages) nearbyPages.push(curPdf + 2);
+      if (!hasCustomCover && curPdf === 2) nearbyPages.push(1);
     }
 
+    const queue: Array<{ page: number; target: number }> = [];
+    const seen = new Set<number>();
     priorityPages.forEach((p) => {
-      if (p >= 1 && p <= numPages) void renderPage(p, baseTarget);
-    });
-    nearbyPages.forEach((p) => {
-      if (p >= 1 && p <= numPages && !priorityPages.includes(p)) {
-        void renderPage(p, Math.min(1400, baseTarget));
+      if (p >= 1 && p <= numPages && !seen.has(p)) {
+        seen.add(p);
+        queue.push({ page: p, target: baseTarget });
       }
     });
+    nearbyPages.forEach((p) => {
+      if (p >= 1 && p <= numPages && !seen.has(p)) {
+        seen.add(p);
+        queue.push({ page: p, target: preloadTarget });
+      }
+    });
+
+    const runNext = async () => {
+      if (cancelled || !isMountedRef.current || queue.length === 0) return;
+
+      // Never fight the user's finger or page-turn animation on mobile CPU
+      if (isFlippingRef.current) {
+        bgQueueTimerRef.current = window.setTimeout(() => void runNext(), 160);
+        return;
+      }
+
+      const item = queue.shift()!;
+      const alreadyW = renderedWidthRef.current.get(item.page) || 0;
+      if (alreadyW < item.target - 60) {
+        await renderPage(item.page, item.target);
+        if (cancelled || !isMountedRef.current) return;
+        // Brief idle gap lets mobile compositor flush frames smoothly before next preload
+        bgQueueTimerRef.current = window.setTimeout(() => void runNext(), isSpread ? 60 : 120);
+      } else {
+        void runNext();
+      }
+    };
+
+    void runNext();
+
+    return () => {
+      cancelled = true;
+      if (bgQueueTimerRef.current) {
+        window.clearTimeout(bgQueueTimerRef.current);
+        bgQueueTimerRef.current = null;
+      }
+    };
   }, [numPages, isLoading, currentSlot, isSpread, pageW, hasCustomCover, renderPage]);
 
   // Upgrade visible pages to razor-sharp ultra-high-res PNG when zoomed in
@@ -754,9 +847,12 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
 
     zoomRenderTimerRef.current = window.setTimeout(() => {
       zoomRenderTimerRef.current = null;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2.25);
+      const dpr = Math.min(window.devicePixelRatio || 1, isSpread ? 2.25 : 2.0);
       const basePagePx = Math.max(pageW, isSpread ? 560 : 420);
-      const zoomedTarget = Math.min(3400, Math.round(basePagePx * dpr * zoom));
+      const zoomedTarget = Math.min(
+        isSpread ? 3400 : 2200,
+        Math.round(basePagePx * dpr * zoom)
+      );
 
       const visiblePages: number[] = [];
       if (currentSlot === 0) {
@@ -1121,12 +1217,13 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
             }}
             className="relative flex items-center justify-center"
           >
-            {/* Live StPageFlip Interactive Book (mounted at all times; hidden softly while zoomed in for razor-sharp PNG layer) */}
+            {/* Live StPageFlip Interactive Book — NO CSS filter:drop-shadow on animated container (huge mobile FPS boost!) */}
             <div
               ref={flipMountRef}
               style={{
                 width: isSpread ? pageW * 2 : pageW,
                 height: pageH,
+                touchAction: 'none',
                 opacity: isZoomedCrisp ? 0 : 1,
                 pointerEvents: isZoomedCrisp ? 'none' : 'auto',
                 transform: isSpread
@@ -1136,9 +1233,11 @@ export function EbookBookReader({ ebook, onClose }: EbookBookReaderProps) {
                       ? `translate3d(${pageW / 2}px, 0, 0)`
                       : 'translate3d(0, 0, 0)'
                   : 'translate3d(0, 0, 0)',
-                transition: `opacity 140ms ease, transform 480ms ${EASE_OUT}`,
+                transition: isSpread
+                  ? `opacity 140ms ease, transform 420ms ${EASE_OUT}`
+                  : 'opacity 120ms ease',
               }}
-              className="drop-shadow-[0_32px_68px_rgba(0,0,0,0.82)]"
+              className="relative"
             />
 
             {/* Razor-Sharp Native-Layout Zoom Overlay (active only above 104% zoom) */}
